@@ -9,12 +9,13 @@ import { reducedMotion } from './effects.js';
 
 const SHADE={base:.82,y:.18,z:.06}; // cyber.js가 굽는 면 음영과 같은 값
 const {green:CYAN,copper:PINK,amber:YELLOW}=METAL,DARK=0x191c2c,COAL=0x0e101b,STEEL=0x4a5474,PALE=0xa9bbdc,RED=0xff2038,WHITE=0xf2fbff,SHELL=0x272d48;
-const NEON=1,BRAKE=2,HOT=3; // 꼭짓점의 빛 종류: 늘 켜짐, 브레이크등, 부스트 때 밝아짐
-const WHEEL=.46,AXLE=.9,SCAN=.42,FADE=.36,LIFE=.6,POINTS=40;
+export const NEON=1,BRAKE=2,HOT=3; // 꼭짓점의 빛 종류: 늘 켜짐, 브레이크등, 부스트 때 밝아짐
+export const WHEEL=.46,AXLE=.9;
+const SCAN=.42,FADE=.36,LIFE=.6,POINTS=40;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k);
 
 // ---------- 도형 ----------
-class Kit extends Parts{
+export class Kit extends Parts{
   constructor(){super();this.g=[];}
   geo(g,color,o={}){super.geo(g,color,o);while(this.g.length<this.p.length/3)this.g.push(o.g??0);return this;}
   // 가운데 (x,y,f)에 놓는 상자
@@ -30,7 +31,7 @@ class Kit extends Parts{
   build(){const g=super.build();g.setAttribute('aGlow',new T.Float32BufferAttribute(this.g,1));return g;}
 }
 // 속이 빈 고리 바퀴. x축을 보고 돈다. 끊어진 빛 조각과 안쪽 살이 있어서 도는 것이 보인다.
-function wheelShape(){
+export function wheelShape(){
   const p=new Kit(),n=20,arc=Math.PI*2/n;
   for(let i=0;i<n;i++){const a=i*arc,c=Math.cos(a),s=Math.sin(a),at=(r,w,h,l,color,g=0,x=0)=>p.box(x,s*r,c*r,w,h,l,color,{rx:Math.PI/2-a,g});
     at(WHEEL-.04,.24,.08,.15,COAL);if(i%5===4)at(WHEEL-.02,.18,.05,.05,PINK,NEON);else at(WHEEL-.02,.045,.05,.146,CYAN,NEON); // 바닥에 닿는 겉과 가운데 빛줄
@@ -39,7 +40,7 @@ function wheelShape(){
     if(i%4===0){at(WHEEL-.2,.1,.1,.07,CYAN,NEON);at(WHEEL-.265,.13,.05,.05,PALE);}}  // 안쪽 톱니 다섯
   return p.build();
 }
-function bikeShape(){
+export function bikeShape(){
   const p=new Kit();
   // 배터리 몸통과 아래 골조
   p.slab([[-.42,.3],[-.5,.62],[-.2,.8],[.35,.86],[.5,.6],[.36,.3],[.2,.22],[-.3,.22]],.3,DARK);
@@ -66,13 +67,13 @@ function bikeShape(){
   return p.build();
 }
 // 앞뒤 옆의 호버 추진기. y가 위. 네 개를 한 번에 그린다.
-function podShape(){
+export function podShape(){
   const p=new Kit();p.tube(0,.02,0,.27,.2,DARK,{sides:10,top:.24}).tube(0,-.09,0,.275,.035,CYAN,{sides:10,g:NEON}).tube(0,.125,0,.2,.03,COAL,{sides:10}).tube(0,.15,0,.06,.05,PALE,{sides:6});
   for(let i=0;i<5;i++){const a=i/5*Math.PI*2;p.box(Math.cos(a)*.11,.145,Math.sin(a)*.11,.15,.012,.04,i?STEEL:PINK,{ry:-a});}
   p.tube(0,-.115,0,.2,.02,0xbdf6ff,{sides:10,g:HOT});for(let i=0;i<5;i++){const a=(i+.5)/5*Math.PI*2;p.box(Math.cos(a)*.262,.02,Math.sin(a)*.262,.02,.1,.05,i%2?YELLOW:STEEL,{ry:-a});}return p.build();
 }
-const PODS=[[-.69,.42,1.24],[.69,.42,1.24],[-.69,.42,-1.24],[.69,.42,-1.24]];
-function carShape(){
+export const PODS=[[-.69,.42,1.24],[.69,.42,1.24],[-.69,.42,-1.24],[.69,.42,-1.24]];
+export function carShape(){
   const p=new Kit();
   // 바닥과 앞뒤 몸통. 가운데는 사람이 앉게 비워 둔다.
   p.slab([[-1.7,.26],[-1.75,.4],[1.72,.4],[1.6,.26]],.78,COAL).block(0,.25,0,.5,.03,2.6,CYAN,{g:NEON});
@@ -175,7 +176,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.12,.85,1.0)*(.55+.45*step(.4,fract(v
 }
 // 뼈로 구부린 뒤의 법선으로 하늘빛을 다시 잰다(model-library.js와 같다).
 function bent(m){const before=m.onBeforeCompile;m.onBeforeCompile=shader=>{before.call(m,shader);shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>','#include <skinnormal_vertex>\nvNwNormal=normalize(mat3(modelMatrix)*objectNormal);');};}
-class Paint{
+export class Paint{
   constructor(gfx,u,key,shade=SHADE,skinned=false){this.basic=scanned(new T.MeshBasicMaterial({vertexColors:true}),u,key+'-basic',true);this.high=scanned(gfx.litMaterial({vertexColors:true},shade),u,key+'-high',true);if(skinned)bent(this.high);}
 }
 
@@ -185,9 +186,10 @@ const POSES={
   bike:{hip:[0,.96,-.42],lean:.82,head:-.6,hand:[.385,1.08,.4],elbow:[.8,-.45,-.5],foot:[.255,.43,-.3],knee:[.35,.45,1],toe:.25},
   car:{hip:[0,.6,-.3],lean:-.06,head:.04,hand:[.2,.96,.27],elbow:[.75,-.8,-.2],foot:[.13,.5,.5],knee:[.18,1,.5],toe:-.35},
 };
-class Rider{
-  constructor(library,uniforms){
-    this.library=library;const file=library.templates.get('player').entry.texture;const p=this.skin=library.material(file);scanned(p.basic,uniforms,'skin-basic',false);scanned(p.high,uniforms,'skin-high',false);this.wear=new Paint(library.gfx,uniforms,'wear',OUTFIT_SHADE,true);
+// pairs를 주면 살갗과 옷 재질을 여럿이 같이 쓴다(traffic.js의 거리 사람들).
+export class Rider{
+  constructor(library,uniforms,pairs=null){
+    this.library=library;if(pairs)Object.assign(this,pairs);else{const file=library.templates.get('player').entry.texture;const p=this.skin=library.material(file);scanned(p.basic,uniforms,'skin-basic',false);scanned(p.high,uniforms,'skin-high',false);this.wear=new Paint(library.gfx,uniforms,'wear',OUTFIT_SHADE,true);}
     this.root=new T.Group();this.root.name='rider';this.key='';this.actor=null;this.kit=null;this.parts=[];this.head=null;this.pose=null;this.quality=null;this.own=[];
   }
   // 고른 얼굴로 새로 짓는다. 보이는 부위만 남겨 몸과 옷 두 덩이로 합친다.

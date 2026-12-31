@@ -143,3 +143,5 @@ button.primary,.button-row button,.entry-welcome button,dialog>button,#pause .pa
 .touch-on #pause .panel{padding:16px 20px 24px calc(var(--l) + 8px);gap:9px;align-content:start}.touch-on #pause-title{font-size:26px;margin:0}
 @media(max-height:520px){.touch-on .entry-splash h1,.touch-on .entry-welcome h1{font-size:40px}.touch-on .character-panel{padding:14px 18px}.touch-on .character-heading{margin-bottom:8px}.touch-on .character-stage,.touch-on #character-preview{min-height:220px;height:220px}.touch-on .entry-screen{padding:12px var(--r) 12px var(--l)}.touch-on .entry-screen[data-phase=loading],.touch-on .entry-screen[data-phase=welcome],.touch-on .entry-screen[data-phase=error]{padding:24px calc(var(--l) + 16px)}}
 @media(orientation:portrait){.touch-on #hud:not([hidden])~#turn-phone{display:grid;place-content:center;gap:8px;position:fixed;inset:0;z-index:9;padding:24px;text-align:center;word-break:keep-all;background:#070817ee}#turn-phone strong{font-size:24px;color:var(--hot)}}
+/* 거리 사람들의 말 */
+.float-talk{font-size:17px;font-weight:700;color:#e8f6ff;-webkit-text-stroke-width:4px}

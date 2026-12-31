@@ -107,6 +107,8 @@ export const SOUNDS={
   hurt:a=>{a.thump({gain:.5,freq:80});a.synth(196,.2,{gain:.11,to:120,type:'square',open:3});a.hiss(700,.09,{gain:.18});},
   death:a=>{a.synth(330,1.3,{gain:.15,to:41});a.glitch(10,.07,{gain:.035,delay:.2,freq:360});a.thump({gain:.5,delay:1,freq:58});},
   warn:a=>{for(const d of[0,.09])a.tone(740,740,.06,{type:'square',gain:.035,delay:d});},
+  // 길을 막은 플레이어에게 울리는 경적
+  honk:a=>{for(const d of[0,.2])a.synth(349,.15,{gain:.07,delay:d,type:'square',open:5});},
   // 단추와 가게
   switch:a=>{a.tone(660,880,.045,{type:'triangle',gain:.09});a.hiss(3000,.015,{gain:.05});},
   buy:a=>{[784,1175,1568].forEach((f,i)=>a.tone(f,f,.16,{type:'triangle',gain:.11,delay:i*.07}));},
