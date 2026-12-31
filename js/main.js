@@ -60,7 +60,7 @@ visuals.onLand=(m,tele)=>landing({effects,audio,player},m,tele);
 let dustAt=0;visuals.onDash=(m,p)=>{if(effects.time-dustAt<.05)return;dustAt=effects.time;effects.burst(p.x,p.y+.15,p.z,{count:m.boss?5:3,color:[0xcfc6b4,0xffffff],speed:1.2,size:m.boss?.16:.1,life:.45});};
 const ink=new Ink(renderer);$('ink').checked=ink.on;$('ink').addEventListener('change',e=>ink.toggle(e.target.checked));
 const places=new Places({scene,world,gfx,camera,library}),rides=new Rides({scene,world,gfx,library}),trains=new TrainView({scene,world,gfx,camera});
-const traffic=new Traffic({scene,world,gfx,library,onTalk:(text,x,y,z)=>effects.label(text,x,y,z,'talk',3),onHonk:()=>audio.play('honk')});
+const traffic=new Traffic({scene,world,gfx,library,onTalk:(text,x,y,z)=>effects.label(text,x,y,z,'talk',3),onSound:(...a)=>audio.play(...a)});
 // 탈것 화면에서 쓰는 값: s는 그림에 넘기는 상태, back은 카메라가 물러난 거리, y는 턱을 넘을 때 부드럽게 따라가는 높이, turn은 직전 기차 방향
 const lineGuide=new LineGuide($('line'));
 const rideView={pass:0,s:{kind:'',x:0,y:0,z:0,heading:0,speed:0,turn:0,climb:0,boost:false,grounded:true,appearance:null,time:0},back:0,y:null,turn:null,stop:0};
@@ -106,7 +106,7 @@ function freeze(){touch.release();keys={...EMPTY};lookKeys.clear();if(socket?.co
 function syncPause(){if(state!=='play')return;$('pause').hidden=locked||$('inventory').open||$('settings').open||story.open||travel.open||shop.open||entry.editing;const down=self?.hp<=0;$('pause-title').textContent=down?'쓰러졌어요':played?'멈춤':'이렇게 해요';$('controls').hidden=down;$('respawn').hidden=!down;$('respawn').className=down?'primary':'';$('resume').hidden=down;$('resume').textContent=played?'계속하기':'시작하기';const inside=self?.place.k==='dungeon';$('respawn').textContent=!inside?'가까운 도시에서 다시 일어나기':self.place.cleared?'밖으로 나가기':'다시 도전하기';$('give-up').hidden=inside?down&&self.place.cleared:down||!self;$('give-up').textContent=inside?'던전에서 나가기':'가까운 도시로 돌아가기';}
 function capture(){if(self?.hp>0&&state==='play'){played=true;if(touching){dragMode=true;locked=true;fullscreen();syncPause();return;}const fallback=()=>{dragMode=true;locked=true;syncPause();message('오른쪽 버튼을 누르고 움직이면 시점이 돌아가요.');};try{canvas.requestPointerLock()?.catch(fallback);}catch{fallback();}}}
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(!locked)freeze();syncPause();});
-window.addEventListener('blur',()=>{freeze();if(dragMode){locked=false;syncPause();}});document.addEventListener('visibilitychange',()=>{settings.resetGuard();if(document.hidden){freeze();music.update(null);}});
+window.addEventListener('blur',()=>{freeze();if(dragMode){locked=false;syncPause();}});document.addEventListener('visibilitychange',()=>{settings.resetGuard();if(document.hidden){freeze();music.update(null);}audio.sleep(document.hidden);});
 function apply(s){
   const before=lastSnapshot?.self;s=mergeSnapshot(lastSnapshot,s);lastSnapshot=s;
   self=s.self;list=s.monsters;library.zeroLook=self.progress.appearance;const moved=arrive(before,self);react(before,self);
@@ -210,6 +210,13 @@ const nearGate=()=>self&&self.hp>0&&self.place.k==='field'?gateAt(player.pos,sel
 const towerShut=id=>id===TOWER&&self.progress.cleared<REGIONS.length;
 function openTravel(show){if(!self||self.hp<=0||state!=='play')return;relock=locked;freeze();locked=false;document.exitPointerLock();show();$('pause').hidden=true;}
 // 탈것을 부르거나, 이미 타고 있으면 내린다.
+// 내 발소리, 점프, 착지. 걷거나 달린 거리를 재서 걸음마다 울린다.
+const feet={x:0,z:0,far:0,ground:true,fall:0};
+function footsteps(dt){
+  const p=player.pos,d=Math.hypot(p.x-feet.x,p.z-feet.z),ground=player.onGround,walking=state==='play'&&self?.hp>0&&!player.ride&&dt>0;
+  if(walking&&d<3){if(ground){feet.far+=d;if(feet.far>(d/dt>5?2.1:1.6)){feet.far=0;audio.play('step',.8);}}if(feet.ground&&!ground&&player.vel.y>2)audio.play('jump');if(ground&&!feet.ground&&feet.fall<-4)audio.play('land',Math.min(1,-feet.fall/14));}
+  if(!ground)feet.fall=player.vel.y;else feet.fall=0;feet.x=p.x;feet.z=p.z;feet.ground=ground;
+}
 function callRide(kind){if(!self||self.hp<=0||state!=='play')return;const off=player.ride===kind,p=self.progress;if(!off&&!p.freeRides&&!p.rides[kind]){audio.play('refuse');message(`${josa(RIDES[kind].name,'은','는')} 도시의 무기고에서 살 수 있어요.`);return;}action('ride',off?'':kind,()=>{audio.play(off?'unride':'ride');if(!off)message(touching?'화면을 밀어 방향을 바꿔요.':kind==='bike'?'마우스로 방향을 바꾸고 Space로 뛰어요.':'Space로 올라가고 C로 내려가요.');});}
 $('call-bike').onclick=()=>callRide('bike');$('call-car').onclick=()=>callRide('car');
 // F로 할 수 있는 기차 일. 던전 문과 가게가 먼저다.
@@ -323,7 +330,7 @@ function frame(now){requestAnimationFrame(frame);const raw=(now-last)/1000,dt=Ma
   // 물리는 1초에 60번, 화면은 그보다 자주 그려진다. 두 계산 자리 사이를 이어 그려야 카메라가 멈칫거리지 않는다.
   const mix=prev&&state==='play'?Math.min(1,acc/STEP):1,from=prev??player.pos;eye.x=from.x+(player.pos.x-from.x)*mix;eye.y=from.y+(player.pos.y-from.y)*mix;eye.z=from.z+(player.pos.z-from.z)*mix;
   const wide=72+(reducedMotion()?0:player.slipping?7:player.ride&&player.ride!=='train'?Math.min(14,Math.abs(player.speed)*.5):0);if(Math.abs(camera.fov-wide)>.05){camera.fov+=(wide-camera.fov)*(1-Math.exp(-dt*12));camera.updateProjectionMatrix();}
-  camera.position.set(eye.x,eye.y+1.62,eye.z);if(self)rideCamera(dt,mix,now);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');effects.applyShake(camera,dt);settings.update(raw,dt,state==='play'&&!entry.editing);avatars.update(dt,gfx.lightAt,(x,y,z)=>world.groundBelow(x,y,z));drawMonsters(dt);effects.update(dt,innerWidth,innerHeight);places.update(dt,self?.place,camera.position);traffic.update(dt,{on:self?.place.k==='field'&&(state==='play'||state==='loading'&&world.centerReady(2)),run:state==='play'&&locked,pos:player.pos,riding:!!player.ride,eye:camera});if(aim)$('arrow').style.transform=`rotate(${(-bearing(player.pos,player.yaw,aim).angle).toFixed(3)}rad)`;const held=Math.min(hitStop,dt);hitStop-=held;swingTime=Math.max(0,swingTime-(dt-held*.75));const charge=self?.ready?1:self?.charge??0;visuals.updateWeapon(self,state==='play'&&self?.hp>0&&!player.ride,swingTime/swingLength,charge,dt);hud.moves(charge,1-player.dashWait/DASH_WAIT);if(touching)touch.update(player.ride||'',charge,1-player.dashWait/DASH_WAIT);
+  camera.position.set(eye.x,eye.y+1.62,eye.z);if(self)rideCamera(dt,mix,now);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');effects.applyShake(camera,dt);settings.update(raw,dt,state==='play'&&!entry.editing);avatars.update(dt,gfx.lightAt,(x,y,z)=>world.groundBelow(x,y,z));drawMonsters(dt);effects.update(dt,innerWidth,innerHeight);places.update(dt,self?.place,camera.position);traffic.update(dt,{on:self?.place.k==='field'&&(state==='play'||state==='loading'&&world.centerReady(2)),run:state==='play'&&locked,pos:player.pos,riding:!!player.ride,train:player.ride==='train'?player.train:-1,clock:player.clock-1+mix,eye:camera});audio.around?.(traffic.near);footsteps(dt);if(aim)$('arrow').style.transform=`rotate(${(-bearing(player.pos,player.yaw,aim).angle).toFixed(3)}rad)`;const held=Math.min(hitStop,dt);hitStop-=held;swingTime=Math.max(0,swingTime-(dt-held*.75));const charge=self?.ready?1:self?.charge??0;visuals.updateWeapon(self,state==='play'&&self?.hp>0&&!player.ride,swingTime/swingLength,charge,dt);hud.moves(charge,1-player.dashWait/DASH_WAIT);if(touching)touch.update(player.ride||'',charge,1-player.dashWait/DASH_WAIT);
   ink.render(scene,camera);entry.render(dt);samples.push(raw);if(samples.length>60)samples.shift();if(self&&state==='play'&&now-lastMini>66){lastMini=now;travel.mini($('minimap'),self,player.pos,player.yaw,list);}if(now-lastHud>200){lastHud=now;drawHud();tellStory(now);places.setTower(!!self&&self.progress.cleared>=REGIONS.length);music.update(document.hidden?null:trackFor(state,self,music.name));$('fps').textContent=Math.round(samples.length/samples.reduce((a,b)=>a+b,0))+' fps';}
 }
 requestAnimationFrame(frame);

@@ -185,6 +185,9 @@ export class Paint{
 const POSES={
   bike:{hip:[0,.96,-.42],lean:.82,head:-.6,hand:[.385,1.08,.4],elbow:[.8,-.45,-.5],foot:[.255,.43,-.3],knee:[.35,.45,1],toe:.25},
   car:{hip:[0,.6,-.3],lean:-.06,head:.04,hand:[.2,.96,.27],elbow:[.75,-.8,-.2],foot:[.13,.5,.5],knee:[.18,1,.5],toe:-.35},
+  // 전철 의자. phone은 손에 든 것을 내려다본다.
+  seat:{hip:[0,.6,0],lean:-.05,head:.05,hand:[.15,.72,.3],elbow:[.8,-.5,-.4],foot:[.13,.1,.36],knee:[.1,1,.6],toe:0},
+  phone:{hip:[0,.6,0],lean:.04,head:.42,hand:[.09,.98,.32],elbow:[.7,-.8,-.1],foot:[.13,.1,.36],knee:[.1,1,.6],toe:0},
 };
 // pairs를 주면 살갗과 옷 재질을 여럿이 같이 쓴다(traffic.js의 거리 사람들).
 export class Rider{
@@ -223,6 +226,9 @@ export class Rider{
     }
     this.base=p.head;
   }
+  // 걷던 사람이 앉고 다시 일어선다. 동작이 붙잡고 있던 뼈를 놓아준 뒤 자세를 바꾼다.
+  sitDown(kind){if(this.pose===kind)return;if(!this.pose){this.actor.mixer.stopAllAction();this.stand=[...this.bones.values()].map(b=>[b,b.quaternion.clone()]);}this.sit(kind);}
+  standUp(){if(!this.pose)return;this.pose=null;for(const [b,q]of this.stand)b.quaternion.copy(q);this.actor.root.position.set(0,0,0);for(const name of['idle','walk','idle'])this.actor.sample(name,0);}
   update(high,light,turn,roll,time){
     if(this.quality!==high){this.quality=high;for(const [m,p]of this.parts)m.material=high?p.high:p.basic;}
     this.library.tint(this.skin,light);this.wear.basic.color.copy(light);

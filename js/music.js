@@ -3,7 +3,7 @@
 // 브라우저마다 mp3 앞의 빈 구간을 다르게 처리해도 loopStart~loopEnd는 늘 이어진다.
 import {protectedDistance} from './plaza.js';
 export const TRACKS={plaza:new URL('../assets/music/plaza.mp3',import.meta.url),dungeon:new URL('../assets/music/dungeon.mp3',import.meta.url)};
-const LENGTH=32,PAD=.2,LEVEL=.9,FADE_IN=.4,FADE_OUT=.6,LINGER=3;
+const LENGTH=32,PAD=.2,LEVEL=.6,FADE_IN=.4,FADE_OUT=.6,LINGER=3;
 // 광장에서 나갈 때는 들어올 때보다 넉넉히 멀어져야 끈다. 가장자리에서 켜졌다 꺼졌다 하지 않는다.
 export function trackFor(state,self,playing=null){
   if(!self||(state!=='play'&&state!=='loading'))return null;
