@@ -189,9 +189,12 @@ function closeWindows(){nextScene=null;story.close();$('inventory').close();$('s
 function leave(){
   state='entry';self=null;storyFrom=null;storyAt=0;relock=false;greeting=null;keys={...EMPTY};lookKeys.clear();document.exitPointerLock();closeWindows();places.show(null);settings.setIndoor(null);$('hud').hidden=true;$('loading').hidden=true;$('pause').hidden=true;entry.editing=false;rides.clear();audio.engine?.('',0,false);avatars.clear();visuals.clear();effects.clear();list=[];
 }
+// 새 버전을 다 받았으면 다시 열어 바로 적용한다. 노는 중에는 끊지 않고, 첫 화면이거나 던전 밖에서 화면을 내렸을 때 바꾼다.
+let updated=false;
+function renew(){if(!updated||!(state==='entry'?document.hidden||!$('nickname').value||$('join-form').hidden:document.hidden&&self?.place.k==='field'))return false;updated=false;location.reload();return true;}
 $('new-save').onclick=()=>{try{localStorage.removeItem(KEY);}catch{}$('new-save').hidden=true;entry.error('시작하면 새 기록을 만들어요.');};
 function action(type,value,done){if(!socket?.connected)return;socket.timeout(4000).emit('action',{type,value},(err,r)=>{const text=err?'요청이 전달되지 않았어요.':r?.ok?'':r?.error||'요청 오류';if(text)audio.play('refuse');else if(type==='potion'||type==='restock')audio.play('potion');if($('inventory').open)hud.note(text);else message(text);if(!text)done?.();if(type==='respawn'&&r?.ok)syncPause();});}
-$('resume').onclick=capture;$('respawn').onclick=()=>action('respawn');$('give-up').onclick=()=>self?.hp<=0?action('respawn','camp'):action(self?.place.k==='dungeon'?'exit':'home');$('leave').onclick=()=>{link?.close();leave();entry.show('welcome');};
+$('resume').onclick=capture;$('respawn').onclick=()=>action('respawn');$('give-up').onclick=()=>self?.hp<=0?action('respawn','camp'):action(self?.place.k==='dungeon'?'exit':'home');$('leave').onclick=()=>{link?.close();leave();entry.show('welcome');renew();};
 const equip=weapon=>{if(self&&!owns(self.progress.owned,weapon)){message(`${GEAR_NAMES[weapon]}는 도시의 무기고에서 살 수 있어요.`.replace('창는','창은'));return;}action('equip',weapon,()=>message(`${GEAR_NAMES[weapon]}: ${WEAPON_NOTES[weapon]}`));};
 for(const [id,name]of[...WEAPONS.map(w=>[w,w]),['potion','potion'],['equipment','gear'],['call-bike','bike'],['call-car','car'],['open-map','map']])$(id).prepend(icon(name));
 // 창 안의 단추를 누르면 스위치 소리가 난다. 사기, 올리기처럼 자기 소리가 있는 일은 그 소리가 뒤따른다.
@@ -235,8 +238,15 @@ if(touchOnly())useTouch();
 // 인터넷 주소(https)로 열면 게임을 기기에 받아 둔다(sw.js). 컴퓨터에서 고치며 볼 때는 옛 파일이 남지 않게 쓰지 않는다.
 if(navigator.serviceWorker&&(location.protocol==='https:'||new URLSearchParams(location.search).has('offline'))){
   const note=$('offline-note'),app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
-  navigator.serviceWorker.addEventListener('message',({data:d})=>{note.hidden=false;note.textContent=d.done<d.all?`게임을 받는 중 ${Math.floor(d.done/d.all*100)}%`:app?'다 받았어요. 인터넷 없이도 켜져요.':'다 받았어요. 공유 단추에서 “홈 화면에 추가”를 누르면 앱처럼 켜져요.';});
-  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  // 이미 받아 둔 게임으로 열렸으면 새로 받는 것은 모두 새 버전이다(옛 sw.js는 update를 알려 주지 않는다).
+  const had=!!navigator.serviceWorker.controller;let worker=null;
+  navigator.serviceWorker.addEventListener('message',({data:d})=>{
+    d.update||=had;note.hidden=false;if(d.done<d.all){note.textContent=`${d.update?'새 버전을':'게임을'} 받는 중 ${Math.floor(d.done/d.all*100)}%`;return;}
+    if(d.update){note.textContent='새 버전을 받았어요.';updated=true;if(!renew()&&state!=='entry')message('새 버전을 받았어요. 게임에서 나가면 바로 바뀌어요.');return;}
+    note.textContent=app?'다 받았어요. 인터넷 없이도 켜져요.':'다 받았어요. 공유 단추에서 “홈 화면에 추가”를 누르면 앱처럼 켜져요.';});
+  // 켜 둔 채로도 새 버전을 찾는다: 다시 화면으로 돌아왔을 때와 5분마다.
+  const check=()=>{if(document.hidden)return;worker?.update().catch(()=>{});navigator.serviceWorker.controller?.postMessage('check');};document.addEventListener('visibilitychange',()=>{renew();check();});setInterval(check,300000);
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{worker=r;return r.update();}).catch(()=>{});
 }window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')useTouch();},{capture:true});
 $('prompt').addEventListener('click',()=>press('KeyF'));
 $('touch-look').value=touch.speed;$('touch-look').addEventListener('input',e=>touch.setSpeed(Number(e.target.value)));
