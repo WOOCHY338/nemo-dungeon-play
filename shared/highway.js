@@ -17,6 +17,7 @@ export const RAMPS=DOWN.map(p=>makeWay({...p,half:RAMP_HALF}));
 export const HIGHWAYS=[RING,...RAMPS];
 const net=new Net(HIGHWAYS,26);
 // 가까운 고속도로 {n: 0이면 고리, 1~7이면 오르내리는 길, d, s, v, y}. roads.js의 Net.hits와 같다.
+export const highwaysIn=(x,z)=>net.near(x,z).length>0;
 export const highwayHits=(x,z,reach)=>net.hits(x,z,reach);
 // 고속도로 바깥 모서리까지의 거리(안이면 0보다 작다). 멀면 Infinity
 export function highwayGap(x,z){let best=Infinity;for(const h of net.hits(x,z,26))best=Math.min(best,h.d-h.way.half);return best;}

@@ -80,12 +80,31 @@ export class Pace{
   }
 }
 // three.js는 숨긴 물건의 자리까지 매번 계산한다. 보이는 것만 계산하고, 숨긴 것은 다시 보일 때 계산하게 표시해 둔다.
+// 안개가 다 덮어 하늘과 똑같아진 물건(far보다 먼 것)은 그리지 않는다. 따로 먼 안개를 쓰는 것(userData.deep)과 안개가 없는 것은 그대로 둔다.
+const _at=new T.Vector3(),_ball=new T.Sphere(),_view=new T.Frustum(),_pv=new T.Matrix4();
+function fogged(o,eye,far){
+  const m=o.material;if(!(o.isMesh||o.isSprite)||o.isInstancedMesh)return false;
+  // 뼈로 움직이는 몸은 three.js가 화면 밖에 있어도 그린다. 팔다리가 뻗을 몫까지 넉넉히 잡아 화면 밖이면 뺀다.
+  if(o.isSkinnedMesh&&!o.frustumCulled){const g=o.geometry;if(!g.attributes.position)return false;if(!g.boundingSphere)g.computeBoundingSphere();const b=g.boundingSphere;_ball.center.setFromMatrixPosition(o.matrixWorld);_ball.radius=(b.center.length()+b.radius)*o.matrixWorld.getMaxScaleOnAxis()*1.6+2;if(!(_ball.radius<1e4))return false;if(!_view.intersectsSphere(_ball))return true;}
+  else if(!o.frustumCulled)return false;
+  if(Array.isArray(m)||!m.fog||m.isShaderMaterial)return false;
+  let c=0,r=.75;if(!o.isSprite){const g=o.geometry;if(!g.boundingSphere)g.computeBoundingSphere();c=g.boundingSphere.center;r=g.boundingSphere.radius;}
+  if(c)_at.copy(c).applyMatrix4(o.matrixWorld);else _at.setFromMatrixPosition(o.matrixWorld);const reach=far+r*o.matrixWorld.getMaxScaleOnAxis()*1.05+(o.isSkinnedMesh?3:0);
+  // 안개는 거리가 아니라 앞쪽 깊이로 짙어지므로 화면 가장자리 몫까지 넉넉히 잡는다
+  return (_at.x-eye.x)*eye.fx+(_at.y-eye.y)*eye.fy+(_at.z-eye.z)*eye.fz>reach;
+}
+const eye={};
+function hide(o,far,cull){
+  const gone=cull&&fogged(o,eye,far);if(gone){if(o.layers.mask){o.userData.mask=o.layers.mask;o.layers.mask=0;}}else if(!o.layers.mask&&o.userData.mask)o.layers.mask=o.userData.mask;
+  for(const c of o.children)if(c.visible&&!c.userData.deep)hide(c,far,cull);
+}
 function settle(o,force){
   if(o.matrixAutoUpdate)o.updateMatrix();
   if(o.matrixWorldNeedsUpdate||force){if(o.parent)o.matrixWorld.multiplyMatrices(o.parent.matrixWorld,o.matrix);else o.matrixWorld.copy(o.matrix);o.matrixWorldNeedsUpdate=false;force=true;}
   if(o.isSkinnedMesh){if(o.bindMode==='attached')o.bindMatrixInverse.copy(o.matrixWorld).invert();else o.bindMatrixInverse.copy(o.bindMatrix).invert();}else if(o.isCamera)o.matrixWorldInverse.copy(o.matrixWorld).invert();
   for(const c of o.children){if(!c.visible)c.matrixWorldNeedsUpdate=true;else if(c.matrixWorldAutoUpdate||force)settle(c,force);}
 }
+const gfxGround=scene=>scene.userData.gfx?._world?.group; // 땅은 graphics.js가 따로 거른다
 const target=(w,h,extra={})=>new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,...extra});
 export class Ink{
   constructor(renderer,store=(()=>{try{return localStorage;}catch{return null;}})()){
@@ -107,6 +126,7 @@ export class Ink{
   draw(material,to){const r=this.renderer;this.quad.material=material;r.setRenderTarget(to);r.render(this.scene,this.camera);}
   render(scene,camera){
     settle(scene,false);scene.matrixWorldAutoUpdate=false;
+    if(scene.fog){const e=camera.matrixWorld.elements;eye.x=e[12];eye.y=e[13];eye.z=e[14];eye.fx=-e[8];eye.fy=-e[9];eye.fz=-e[10];_view.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));for(const o of scene.children)if(o.visible&&o!==gfxGround(scene)&&!o.userData.deep)hide(o,scene.fog.far,!this.plain);}
     const r=this.renderer,gfx=scene.userData.gfx,full=gfx?.quality==='high'&&r.capabilities.isWebGL2;if(!full&&(!this.on||!r.capabilities.isWebGL2)){r.render(scene,camera);return;}
     const now=performance.now();if(full&&!this.lock)this.pace.tick((now-this.last)/1000);this.last=now;
     const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height){this.target.setSize(W,H);this.low.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}

@@ -6,10 +6,13 @@ import { cut,NEONS,PLAIN,LED,SHOP } from './building-shapes.js';
 import { fadeAway } from './screens.js';
 import { townHouses,shopsOf } from './town-blocks.js';
 import { TOWNS } from '../shared/towns.js';
-import { LAMPS } from '../shared/roads.js';
-import { highwayGap } from '../shared/highway.js';
+import { LAMPS,alongWay,roadHits,VERGE } from '../shared/roads.js';
+import { HIGHWAYS,RING_HALF,RAMP_HALF,highwayGap,highwayHits } from '../shared/highway.js';
 import { lightGap } from '../shared/light-city.js';
 export const TILE=78,REACH=330;
+// 고속도로 난간의 단면 [바깥쪽으로, 위로] 둘씩과 색. neon은 길마다 다른 빛이다. 울퉁불퉁한 블록 옆면을 매끈하게 덮는다.
+const RAIL=[[[-1.02,-.7],[-.92,.72],0x3a3f6c],[[-.92,.72],[-.9,.86],'neon'],[[-.9,.86],[-.78,1.12],0x59608c],[[-.78,1.12],[.5,1.12],0x59608c],[[.5,1.12],[.82,.8],0x59608c],[[.82,.8],[.9,.3],0x2c3058],[[.9,.3],[.9,.06],'neon'],[[.9,.06],[.9,-1.25],0x454c7c],[[.9,-1.25],[.9,-1.4],0xffdc1c],[[.9,-1.4],[.45,-2.2],0x2c3058],[[.45,-2.2],[-1.3,-2.2],0x1a1c30]];
+const RAILS=new Map();
 const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1],TALL=[1,3.2,3.4,3.1,7.5,5,1],c0=new T.Color(),c1=new T.Color();
 // 도형을 모으는 곳. at으로 놓을 자리와 방향을 정하고 u,y,v 좌표로 그린다.
 export class Shell{
@@ -47,6 +50,18 @@ export class Shell{
   }
   // 가로등: 휘어진 기둥 끝에 둥근 등이 달린다. 앞(v)이 길 쪽이다.
   lamp(neon){const p=[[0,0,0],[0,4.6,.05],[0,5.6,.45],[0,6.1,1.2],[0,6.15,2.1]];for(let i=0;i+1<p.length;i++)this.beam(p[i],p[i+1],.2-.02*i,0x59608c);return this.tube(0,.25,0,.3,.5,0x1a1c30).box(0,1.7,.13,.1,2.2,.06,neon,{glow:.95}).box(0,6.08,1.9,.5,.16,1.3,0x1a1c30).box(0,5.98,1.9,.4,.07,1.15,0xfff2c8,{glow:1});}
+  // 고속도로 한 변(side)의 난간. own인 구간만 그리고, 다른 길과 이어지는 곳은 비운다.
+  rail(way,n,side,own){
+    const L=way.length,step=2.4,count=Math.ceil(L/step),half=way.half,level=(a,b)=>Math.abs(a-b)<=1.2,neon=n?n%2?0x00e5ff:0xffdc1c:0xff2e92;this.at(0,0,0,[0,1],{r:.5,neon:0,main:0});
+    // 길 전체를 한 번만 살펴 두고 칸마다 다시 쓴다
+    const at=i=>{const s=Math.min(L,i*step),p=alongWay(way,s);let y=0;for(const q of[-2.4,-1.2,0,1.2,2.4])y+=alongWay(way,s+q).y/5;return {x:p.x,z:p.z,y,c:Math.cos(p.yaw)*side,s:-Math.sin(p.yaw)*side};};
+    const open=e=>{const x=e.x+e.c*(half-.4),z=e.z+e.s*(half-.4),y=e.y-1;return n?highwayHits(x,z,8).some(o=>!o.n&&o.d<=RING_HALF+.5&&level(o.y,y))||roadHits(x,z,8).some(r=>r.d<=VERGE&&level(r.y,y)):highwayHits(x,z,8).some(o=>o.n&&o.d<=RAMP_HALF-.9&&level(o.y,y));};
+    const line=RAILS.get(way)?.[side]??(()=>{const l=[];for(let i=0;i<=count;i++){const e=at(i);e.open=open(e);l.push(e);}const all=RAILS.get(way)??{};all[side]=l;RAILS.set(way,all);return l;})();
+    let a=line[0],shut=a.open;for(let i=1;i<=count;i++){const b=line[i],next=b.open,mx=(a.x+b.x)/2,mz=(a.z+b.z)/2;
+      if(own(mx,mz)&&!(shut&&next))for(const [[u0,h0],[u1,h1],col]of RAIL){const l=Math.hypot(u1-u0,h1-h0),nu=-(h1-h0)/l,ny=(u1-u0)/l,glow=col==='neon'||col===0xffdc1c?.95:0,color=col==='neon'?neon:col,v=[[a,u0,h0],[b,u0,h0],[b,u1,h1],[a,u1,h1]].map(([e,u,h])=>this.put(e.x+e.c*(half+u),e.y+h,e.z+e.s*(half+u),nu*e.c,ny,nu*e.s,0,0,color,PLAIN,glow));
+        side<0?this.i.push(v[0],v[1],v[2],v[0],v[2],v[3]):this.i.push(v[0],v[2],v[1],v[0],v[3],v[2]);}
+      a=b;shut=next;}
+  }
   building(b){this.at(b.cx,b.floor+1,b.cz,b.face,b.spec);for(const t of b.tiers)this.tier(t);b.bits(this);return this;}
   build(){const g=new T.BufferGeometry();for(const [k,a,s]of[['position',this.p,3],['normal',this.n,3],['color',this.c,3],['uv',this.uv,2],['aFace',this.f,4]])g.setAttribute(k,new T.Float32BufferAttribute(a,s));g.setIndex(this.i);g.computeBoundingBox();g.computeBoundingSphere();return g;}
 }
@@ -109,23 +124,25 @@ function boardMesh(spots){
 export class Buildings{
   constructor({scene,world,gfx}){
     Object.assign(this,{scene,world,gfx});this.uniforms={uCity:{value:0},uEnd:{value:REACH}};this.basic=dressed(new T.MeshBasicMaterial({vertexColors:true}),this.uniforms,true);this.high=dressed(gfx.litMaterial({vertexColors:true},SHADE),this.uniforms,false);
-    this.root=new T.Group();this.root.name='buildings';this.root.matrixWorldAutoUpdate=false;scene.add(this.root);this.tiles=new Map();
+    this.root=new T.Group();this.root.name='buildings';this.root.userData.deep=true;this.root.matrixWorldAutoUpdate=false;scene.add(this.root);this.tiles=new Map();
   }
   set visible(on){this.root.visible=on;}
   // 한 칸의 건물을 모두 합친다. 건물이 없으면 null
-  make(i,j){
+  *make(i,j){
     const x0=i*TILE,z0=j*TILE,own=(x,z)=>x>=x0&&x<x0+TILE&&z>=z0&&z<z0+TILE,list=buildingsIn(this.world.gen,x0,z0,x0+TILE-1,z0+TILE-1).filter(b=>own(b.cx,b.cz)),shell=new Shell(),signs=[];
-    list.forEach(b=>{shell.building(b);const t=b.tiers[0];if(t.kind!==SHOP||b.kind==='light')return;const n=Math.floor(b.spec.r*16),flat=t.c<Math.min(t.w0,t.d0)*.6;if(!flat)return;
-      for(const [k,[a,e]]of[[0,1],[1,0],[-1,0],[0,-1]].entries()){const W=(a?t.d0:t.w0)-t.c,out=(a?t.w0:t.d0)+.42,count=Math.max(1,Math.floor(W*2/5));for(let m=0;m<count;m++){if((n+k*5+m*3)%4===3)continue;const s=(m-(count-1)/2)*(W*2/count),u=a*out+(a?0:s),v=e*out+(a?s:0),[fx,fz]=b.face;signs.push({x:b.cx+u*fz+v*fx,y:b.floor+1+4.42,z:b.cz-u*fx+v*fz,f:[a*fz+e*fx,-a*fx+e*fz],w:1.7,h:.62,i:(n+k*5+m*7)%16});}}});
-    for(const t of TOWNS){const c=t.at(0,0);if(!own(c.x,c.z))continue;for(const b of townHouses(t))shell.building(b);for(const s of shopsOf(t))s(shell);}
+    for(const b of list){yield;shell.building(b);const t=b.tiers[0];if(t.kind!==SHOP||b.kind==='light')continue;const n=Math.floor(b.spec.r*16),flat=t.c<Math.min(t.w0,t.d0)*.6;if(!flat)continue;
+      for(const [k,[a,e]]of[[0,1],[1,0],[-1,0],[0,-1]].entries()){const W=(a?t.d0:t.w0)-t.c,out=(a?t.w0:t.d0)+.42,count=Math.max(1,Math.floor(W*2/5));for(let m=0;m<count;m++){if((n+k*5+m*3)%4===3)continue;const s=(m-(count-1)/2)*(W*2/count),u=a*out+(a?0:s),v=e*out+(a?s:0),[fx,fz]=b.face;signs.push({x:b.cx+u*fz+v*fx,y:b.floor+1+4.42,z:b.cz-u*fx+v*fz,f:[a*fz+e*fx,-a*fx+e*fz],w:1.7,h:.62,i:(n+k*5+m*7)%16});}}}
+    for(const t of TOWNS){const c=t.at(0,0);if(!own(c.x,c.z))continue;for(const b of townHouses(t)){yield;shell.building(b);}for(const s of shopsOf(t)){yield;s(shell);}}
     for(const l of LAMPS){if(!own(l.x,l.z))continue;const q=this.world.gen.columnInfo(l.x,l.z);if(q.waterTop>q.h&&lightGap(l.x,l.z)>0||highwayGap(l.x+.5,l.z+.5)<=1.5)continue;const n=(l.x*7+l.z*3)&3;shell.at(l.x+.5,l.y+1,l.z+.5,l.out,{r:.5,neon:NEONS[n%2],main:0x4a5284}).lamp(NEONS[n%2]);}
-    if(!shell.p.length)return null;const mesh=new T.Mesh(shell.build(),this.basic);mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;this.root.add(mesh);const board=signs.length?boardMesh(signs):null;if(board){board.matrixAutoUpdate=false;this.root.add(board);}return {mesh,board};
+    for(const [n,w]of HIGHWAYS.entries())for(const side of[-1,1]){yield;shell.rail(w,n,side,own);}
+    if(!shell.p.length)return null;yield;const mesh=new T.Mesh(shell.build(),this.basic);mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;this.root.add(mesh);const board=signs.length?boardMesh(signs):null;if(board){board.matrixAutoUpdate=false;this.root.add(board);}return {mesh,board};
   }
-  // 멈칫하지 않게 한 프레임에 한 칸씩 만든다. all이면 가까운 칸을 모두 만든다(불러오는 화면).
+  // 멈칫하지 않게 한 프레임에 조금씩(1.5ms, 처음 몇 칸은 8ms) 나눠 만든다.
   update(time,eye,on){
     this.visible=on;if(!on)return;this.uniforms.uCity.value=time;this.basic.color.copy(this.world.matOpaque.color);const high=this.gfx.quality==='high',material=high?this.high:this.basic,ci=Math.floor(eye.x/TILE),cj=Math.floor(eye.z/TILE),n=Math.ceil(REACH/TILE);let best=null,near=Infinity;
     for(let i=ci-n;i<=ci+n;i++)for(let j=cj-n;j<=cj+n;j++){const key=i+','+j,d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);if(!this.tiles.has(key)&&d<REACH&&d<near){near=d;best=[i,j,key];}}
-    if(best){const t=this.make(best[0],best[1]);this.tiles.set(best[2],t);if(t)this.world._note?.(t.mesh);}
+    if(!this.job&&best)this.job={key:best[2],steps:this.make(best[0],best[1])};
+    if(this.job){const end=performance.now()+(this.tiles.size<9?8:1.5);let step;do step=this.job.steps.next();while(!step.done&&performance.now()<end);if(step.done){const t=step.value;this.tiles.set(this.job.key,t);if(t)this.world._note?.(t.mesh);this.job=null;}}
     for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.visible=d<REACH+TILE*.7;t.mesh.material=material;t.mesh.castShadow=high&&d<TILE*1.6;t.mesh.renderOrder=1+Math.round(d);if(t.board)t.board.visible=d<150;}
   }
 }

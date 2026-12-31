@@ -56,6 +56,7 @@ export const ROADS=PLANS.map(p=>makeWay({...p,half:ROAD_HALF}));
 const net=new Net(ROADS,26);
 // 가장 가까운 길 가운데까지의 거리. 26칸보다 멀면 Infinity일 수 있다.
 export const roadDistance=(x,z)=>net.distance(x,z);
+export const roadsIn=(x,z)=>net.near(x,z).length>0; // 이 자리가 든 32칸 안팎에 길이 있는가
 export const roadHits=(x,z,reach)=>net.hits(x,z,reach);
 // 가로등: 길을 따라 24칸마다 왼쪽과 오른쪽 갓길에 번갈아 선다. 다른 길을 막는 자리는 뺀다. out은 등이 뻗는 쪽(길 쪽)이다.
 const posts=new Map(),near=(x,z)=>(x>>4)*4096+(z>>4),_p={};

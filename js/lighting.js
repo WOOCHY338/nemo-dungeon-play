@@ -234,12 +234,17 @@ export const SURFACE_GLSL = /* glsl */`
 export const LIGHT_GLSL = /* glsl */`
 	vec3 nwV = normalize( cameraPosition - vNwWorld );
 	float nwNL = dot( nwN, uNwLightDir ), nwNV = max( dot( nwN, nwV ), 0.0 ), nwShade = 1.0;
+	#ifdef NW_HERO
+		float nwDim = - 0.05;
+	#else
+		float nwDim = nwRough < 0.45 ? - 0.05 : 0.03; // 해를 등진 면은 어차피 그늘이라 그림자를 찾아보지 않는다
+	#endif
 	#ifdef NW_FACE
 		float nwLeaf = vNwKind.y;
 	#else
 		float nwLeaf = 0.0;
 	#endif
-	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > - 0.05 && receiveShadow ) nwShade = smoothstep( 0.3, 0.6, nwSun( vNwWorld, nwFlatN ) );
+	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.3, 0.6, nwSun( vNwWorld, nwFlatN ) );
 	// 셀 음영: 밝은 면, 중간 면, 그늘 셋으로 딱 끊는다. 살과 옷은 경계에 붉은 띠가 얇게 남는다.
 	float nwBand = smoothstep( 0.03, 0.06, nwNL ) * 0.74 + smoothstep( 0.52, 0.55, nwNL ) * 0.26, nwOn = nwBand * nwShade;
 	reflectedLight.directDiffuse += uNwLightColor * nwOn * diffuseColor.rgb;

@@ -34,6 +34,7 @@ import { RIDES,trainNear,liftNear,turnstileNear,passing,passDoors } from '../sha
 import { trainAt,insidePoint,STATIONS,LINES,FARE } from '../shared/rail.js';
 import { isSolid } from './blocks.js';
 import { REGIONS,regionOf,confine,bearing } from '../shared/regions.js';
+import { LIGHT, inLight } from '../shared/light-city.js';
 import { dungeonOf } from '../shared/dungeons.js';
 import { TOWER_DUNGEON as TOWER,gateAt } from '../shared/tower.js';
 import { SCENES,ENDINGS,pendingStory } from '../shared/story.js';
@@ -112,7 +113,7 @@ function smash(){
   effects.burst(x,y+.9,z,{count:26,color:shell,speed:7,size:.24,life:1.5,up:6.5});effects.burst(x,y+1,z,{count:26,color:[0xffb020,0xfff0a0,0xff5a2a],speed:9,size:.07,life:.8,up:5,streak:5});effects.burst(x,y+1,z,{count:14,color:[0x4a3a6a,0x6a5a8a,0x2a2440],speed:2.4,size:.5,life:1.7,up:4.5});
   setTimeout(syncPause,1950);
 }
-function crashCamera(dt){const c=crashView,k=1-Math.exp(-(c.age+=dt)*1.6),a=.35*k;const dx=c.from.x-c.x,dz=c.from.z-c.z,l=Math.max(2.5,Math.hypot(dx,dz)),r=l+(6.4-l)*k,t=Math.atan2(dx,dz)+a,x=c.x+Math.sin(t)*r,z=c.z+Math.cos(t)*r;let y=c.y+2.6;if(isSolid(world.getBlock(Math.floor(x),Math.floor(y),Math.floor(z)))){camera.position.set(c.from.x,c.y+2.2+k,c.from.z);}else camera.position.set(x,y,z);camera.lookAt(c.x,c.y-.4,c.z);}
+function crashCamera(dt){const c=crashView,k=1-Math.exp(-(c.age+=dt)*1.6),a=.35*k;const dx=c.from.x-c.x,dz=c.from.z-c.z,l=Math.max(2.5,Math.hypot(dx,dz)),r=l+(6.4-l)*k,t=Math.atan2(dx,dz)+a,x=c.x+Math.sin(t)*r,z=c.z+Math.cos(t)*r;let y=c.y+2.6;if(isSolid(world.getBlock(Math.floor(x),Math.floor(y),Math.floor(z)))){camera.position.set(c.from.x,c.y+2.2+k,c.from.z);}else camera.position.set(x,y,z);camera.lookAt(c.x,c.y-.4,c.z);camera.rotateY(.22*k);}
 function syncPause(){if(state!=='play')return;$('pause').hidden=crashView&&performance.now()<crashView.until||locked||$('inventory').open||$('settings').open||story.open||travel.open||shop.open||entry.editing;const down=self?.hp<=0;const wreck=down&&self.crash;$('pause-title').textContent=wreck?'게임 오버':down?'쓰러졌어요':played?'멈춤':'이렇게 해요';$('pause-text').hidden=!wreck;$('pause-text').textContent=wreck?`사고가 났어요! ${self.crash.how==='car'?'다른 차와':'벽에'} 시속 ${Math.round(self.crash.speed*9)}km로 부딪혔어요.`:'';$('controls').hidden=down;$('respawn').hidden=!down;$('respawn').className=down?'primary':'';$('resume').hidden=down;$('resume').textContent=played?'계속하기':'시작하기';const inside=self?.place.k==='dungeon';$('respawn').textContent=!inside?'가까운 도시에서 다시 일어나기':self.place.cleared?'밖으로 나가기':'다시 도전하기';$('give-up').hidden=inside?down&&self.place.cleared:down||!self;$('give-up').textContent=inside?'던전에서 나가기':'가까운 도시로 돌아가기';}
 function capture(){if(self?.hp>0&&state==='play'){played=true;if(touching){dragMode=true;locked=true;fullscreen();syncPause();return;}const fallback=()=>{dragMode=true;locked=true;syncPause();message('오른쪽 버튼을 누르고 움직이면 시점이 돌아가요.');};try{canvas.requestPointerLock()?.catch(fallback);}catch{fallback();}}}
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(!locked)freeze();syncPause();});
@@ -137,21 +138,23 @@ function apply(s){
 // 다른 장소로 옮겨졌으면 그곳을 불러올 때까지 화면을 가린다. 옮겨진 경우에만 바라볼 방향을 돌려준다.
 const placeKey=q=>q.k==='field'?'f':'d'+q.id;
 let named=0,namedAt=-1e9; // 마지막으로 이름을 알려 준 구역
-const welcome=(r,text='')=>{named=r.id;namedAt=performance.now();effects.announce(r.name,text||`몬스터 레벨 ${r.levels[0]}~${r.levels[1]}`+(risky(self)?', 지금 레벨로는 위험해요':''),'place',3);};
+// 지금 있는 곳. 라이트 시티는 어느 구역에 있든 라이트 시티다.
+const whereNow=me=>me.place.k==='field'&&inLight(me.body.pos)?LIGHT:regionOf(me.place.region);
+const welcome=(r,text='')=>{named=r.id;namedAt=performance.now();effects.announce(r.name,text||(r===LIGHT?'섬에서 가장 큰 도시':`몬스터 레벨 ${r.levels[0]}~${r.levels[1]}`+(risky(self)?', 지금 레벨로는 위험해요':'')),'place',3);};
 function arrive(before,now){
   const q=now.place,changed=!before||placeKey(before.place)!==placeKey(q),far=before&&Math.hypot(before.body.pos.x-now.body.pos.x,before.body.pos.z-now.body.pos.z)>20;
   const a=before?.progress.found,found=a?now.progress.found.findIndex((v,k)=>v&&!a[k]):-1,cheer=()=>{const r=regionOf(found+1);named=r.id;namedAt=performance.now();effects.announce(`${josa(r.camp.name,'을','를')} 찾았어요`,'이제 지도에서 바로 올 수 있어요','clear',4);audio.play('found');};
   if(!changed&&!far){
     // 걸어서 이웃 구역으로 넘어갔을 때는 화면을 가리지 않고 이름만 알려 준다. 경계를 오가며 자꾸 뜨지 않게 조금 쉰다.
     if(found>=0)cheer();
-    else if(q.k==='field'&&q.region!==named&&performance.now()-namedAt>6000)welcome(regionOf(q.region));
+    else if(q.k==='field'&&whereNow(now).id!==named&&performance.now()-namedAt>6000)welcome(whereNow(now));
     return null;
   }
-  const inside=q.k==='dungeon',d=inside?dungeonOf(q.id):null,r=inside?null:regionOf(q.region);
+  const inside=q.k==='dungeon',d=inside?dungeonOf(q.id):null,r=inside?null:whereNow(now);
   {effects.dropBanners();places.show(q);settings.setIndoor(d?d.colors.fog:null);avatars.clear();visuals.clear();travel.close();shop.close();shownOpen=inside?q.opened:0;
     greeting=()=>{if(inside)effects.announce(d.name,`권장 레벨 ${d.recommend}. 방을 비우면 다음 문이 열려요`,'place',3);else if(found>=0)cheer();else welcome(r);if(before)audio.play('travel');};}
   pending=[];world.setCenter(now.body.pos.x,now.body.pos.z);if(state==='play'){state='loading';$('loading-title').textContent=inside?d.name:now.safe?r.camp.name:r.name;$('load-progress').value=0;$('loading').hidden=false;}
-  return inside?d.entry.yaw:Math.atan2(now.body.pos.x-r.center.x,now.body.pos.z-r.center.z);
+  return inside?d.entry.yaw:r===LIGHT?0:Math.atan2(now.body.pos.x-r.center.x,now.body.pos.z-r.center.z);
 }
 // 서버가 준 값이 지난번과 달라진 만큼만 보여 준다: 맞힌 피해, 얻은 경험치와 크레딧, 레벨 상승.
 function react(before,now){

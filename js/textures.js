@@ -16,9 +16,9 @@ export function buildAtlas(THREE,createCanvas=make){
   const layer=name=>tileIndex[name].toFixed(1);
   // 물은 천천히 흐르고 전광판은 뚝뚝 끊기며 넘어간다.
   const glsl=`uniform highp sampler2DArray uTiles;uniform float uTileTime;
-vec4 nwTile(vec2 uv){float l=floor(uv.y*.5);vec2 q=vec2(uv.x,uv.y-l*2.0-.5),a=dFdx(uv),b=dFdy(uv);
+vec4 nwTile(vec2 uv){float l=floor(uv.y*.5);vec2 q=vec2(uv.x,uv.y-l*2.0-.5);
 if(l==${layer('water')})q+=vec2(uTileTime*.012+sin(uTileTime*.5+q.y*6.283)*.012,uTileTime*.007);else if(l==${layer('city_green')})q.y-=floor(uTileTime*5.0)*.03125;else if(l==${layer('city_purple')})q.y+=floor(uTileTime*10.0)*.0125;
-return textureGrad(uTiles,vec3(q,l),a,b);}`;
+return texture(uTiles,vec3(q,l));}`;
   return {texture,uniforms,glsl,tileIndex,tileCount:n,tick:seconds=>{time.value=seconds%1000;}};
 }
 // 재질이 배열을 읽게 고친다. solid면 알파를 빛으로 쓴다.

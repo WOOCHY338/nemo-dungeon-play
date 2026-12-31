@@ -8,8 +8,8 @@ import { DUNGEON_Z, dungeonNear, lampsNear, lampLight } from '../shared/dungeons
 import { protectedDistance } from './plaza.js';
 import { buildingsIn } from './city.js';
 import { townBlock,townFloor,TOWN_TOP } from './town-blocks.js';
-import { roadDistance,roadHits,lampAt,alongWay,ROAD_HALF,VERGE } from '../shared/roads.js';
-import { highwayHits,highwayGap,RING_HALF,RAMP_HALF } from '../shared/highway.js';
+import { roadsIn,roadDistance,roadHits,lampAt,alongWay,ROAD_HALF,VERGE } from '../shared/roads.js';
+import { highwaysIn,highwayHits,highwayGap,RING_HALF,RAMP_HALF } from '../shared/highway.js';
 import { TOWNS } from '../shared/towns.js';
 import { LIGHT,lightGap } from '../shared/light-city.js';
 import { LIGHT_PARK } from './city.js';
@@ -70,6 +70,7 @@ export class GameWorldGen extends WorldGen{
  // 도시를 잇는 큰길. 길 너비와 갓길은 평평하게, 그 밖은 한 칸 멀어질 때마다 한 칸까지만 달라지게 깎거나 채운다. 물 위에는 다리를 놓는다.
  *roadSteps(chunk){
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data;
+  if(!roadsIn(x0,z0))return; // 표 한 칸(32)이 청크(16)로 나누어떨어져 한 번만 보면 된다
   for(let z=0;z<CHUNK;z++)for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,hit=roadHits(wx+.5,wz+.5,VERGE+SLOPE)[0];if(!hit||protectedDistance(wx,wz)<=0)continue;yield;
    const site=Math.min(...SITES.map(s=>Math.hypot(wx-s.x,wz-s.z)-s.radius));if(site<=.3)continue;
@@ -89,6 +90,7 @@ export class GameWorldGen extends WorldGen{
  // 하늘 고속도로와 오르내리는 길. 난간은 두 칸이라 오토바이가 넘어가지 않고, 두 길이 만나는 곳에서는 난간을 연다.
  *highwaySteps(chunk){
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data,level=(a,b)=>Math.abs(a.y-b.y)<=1;
+  if(!highwaysIn(x0,z0))return;
   for(let z=0;z<CHUNK;z++)for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,all=highwayHits(wx+.5,wz+.5,8);if(!all.length)continue;yield;
    const roads=roadHits(wx+.5,wz+.5,8),ring=all.find(o=>!o.n),on=all.filter(o=>o.d<=o.way.half&&!(o.n&&(o.s<=.01||o.s>=o.way.length-.01||ring&&ring.d<=RING_HALF&&level(o,ring)||roads.some(r=>r.d<=ROAD_HALF&&level(r,o))))).sort((p,q)=>p.y-q.y);
@@ -97,9 +99,9 @@ export class GameWorldGen extends WorldGen{
    for(const o of on){
     const {y,d,s,n}=o,half=o.way.half,edge=half-.9;
     for(let k=y+1;k<=Math.max(ground,y+5);k++)data[idx(x,k,z)]=AIR;
-    data[idx(x,y,z)]=d>edge?CITY_BRASS:roadTop(d*(ROAD_HALF/half),s,noise(wx,wz));if(y-1>ground)data[idx(x,y-1,z)]=d>edge?n?CITY_GREEN:CITY_PURPLE:BASALT;
+    data[idx(x,y,z)]=roadTop(d*(ROAD_HALF/half),s,noise(wx,wz));if(y-1>ground)data[idx(x,y-1,z)]=BASALT;
     const open=n?ring&&ring.d<=RING_HALF+.5&&level(o,ring)||roads.some(r=>r.d<=VERGE&&level(r,o)):all.some(q=>q.n&&q.d<=RAMP_HALF-.9&&level(q,o));
-    if(d>edge&&!open){data[idx(x,y+1,z)]=BASALT;data[idx(x,y+2,z)]=Math.round(s)%12<2?n?CITY_GREEN:CITY_PURPLE:GLASS;}
+    if(d>edge&&!open){data[idx(x,y+1,z)]=BUILDING;data[idx(x,y+2,z)]=BUILDING;} // 난간의 겉모습은 buildings.js의 sweep이 그린다
     if(y-ground<=5&&!wet&&!roads.some(r=>r.d<=VERGE)){for(let k=ground+1;k<y;k++)data[idx(x,k,z)]=STONE_BRICKS;continue;}
     // 24칸마다 받침 기둥. 아래로 다른 길이 지나가거나 역, 도시, 던전 문이 있으면 세우지 않는다.
     const q=s%24;if(q<2&&y-3>ground&&o===on[0]){

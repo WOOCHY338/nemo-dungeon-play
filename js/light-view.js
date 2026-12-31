@@ -22,7 +22,7 @@ const BEAM=`varying vec2 vUv;uniform vec3 uColor;void main(){gl_FragColor=vec4(u
 }`;
 export class LightCity{
   constructor({scene,world,gfx,library,metal,sign,townSigns}){
-    Object.assign(this,{scene,world,gfx,library,metal});this.root=new T.Group();this.root.name='light-city';scene.add(this.root);this.time={value:0};
+    Object.assign(this,{scene,world,gfx,library,metal});this.root=new T.Group();this.root.name='light-city';this.root.userData.deep=true;scene.add(this.root);this.time={value:0};
     const near=[...LIGHT_BUILDINGS].sort((a,b)=>Math.hypot(a.cx-LIGHT.x,a.cz-LIGHT.z)-Math.hypot(b.cx-LIGHT.x,b.cz-LIGHT.z)),{signs,screens}=dressWalls(near,64);this.root.add(signMesh([...townSigns(LIGHT.id),...signs]),screenMesh(screens));
     this.keepers=new Keepers({scene,world,library,sign,metal});this.keepers.show(LIGHT.id);this.smoke=new Smoke(scene,20);
     this.smoke.set([...Array(14)].map((_,i)=>{const l=lotAt(i%5,(i*3)%5);return {x:l.x+(i%2?16:-16),y:LIGHT.camp.y,z:l.z+(i%3-1)*9,size:.3,rise:3.4,drift:.5,speed:.26,color:0xb8a8e0};}));

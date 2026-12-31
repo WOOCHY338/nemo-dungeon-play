@@ -62,6 +62,7 @@ const lightMaterial=()=>new T.ShaderMaterial({transparent:true,depthWrite:false,
   vertexShader:'attribute vec3 aColor;varying vec2 vUv;varying vec3 vC;varying float vD;void main(){vUv=uv;vC=aColor;vec4 w=modelViewMatrix*instanceMatrix*vec4(position,1.0);vD=-w.z;gl_Position=projectionMatrix*w;}',
   fragmentShader:'varying vec2 vUv;varying vec3 vC;varying float vD;void main(){float d=max(0.0,1.0-length(vUv)),a=d*d*.6*(1.0-smoothstep(30.0,70.0,vD));if(a<.003)discard;gl_FragColor=vec4(vC,a);\n#include <colorspace_fragment>\n}'});
 
+const _view=new T.Frustum(),_ball=new T.Sphere();
 const _m=new T.Matrix4(),_w=new T.Matrix4(),_q=new T.Quaternion(),_e=new T.Euler(0,0,0,'YXZ'),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_to={x:0,y:0,z:0,yaw:0};
 export class Traffic{
   // onTalk(글, x, y, z): 사람이 말할 때, onSound(이름, 크기, …): 차, 발소리, 말소리, 열차 소리(audio.js의 SOUNDS)
@@ -111,7 +112,7 @@ export class Traffic{
     const camp=[...REGIONS,LIGHT].map(r=>r.camp).find(c=>Math.hypot(c.x-x,c.z-z)<far*.8),inTown=this.walkers.filter(w=>w.camp).length,townies=camp?Math.ceil(bodies*.55):0;
     for(let tries=fresh?200:12,town=inTown;tries--&&this.idle.length&&this.walkers.filter(w=>!w.metro).length<bodies;){
       const w={x:0,y:0,z:0,yaw:Math.random()*6.28,speed:0,pace:1.15+Math.random()*.6,phase:Math.random(),camp:null,goal:null,pause:0,talked:-99,blocked:0,lost:false};
-      if(town<townies){const a=Math.random()*6.28,d=3+Math.random()*6;w.x=camp.x+Math.cos(a)*d;w.z=camp.z+Math.sin(a)*d;w.y=camp.y;w.camp=camp;}
+      if(town<townies&&(fresh||tries%3===0)){const a=Math.random()*6.28,d=3+Math.random()*6;w.x=camp.x+Math.cos(a)*d;w.z=camp.z+Math.sin(a)*d;w.y=camp.y;w.camp=camp;}
       else{if(!near.length)break;const p=any(near),way=WAYS[p.n];if(p.n>=ROADS.length)continue;alongWay(way,p.s,_p);w.way=way;w.s=p.s;w.dir=Math.random()<.5?1:-1;w.side=Math.random()<.5?1:-1;w.v=w.side*5.3;w.x=_p.x+Math.cos(_p.yaw)*w.v;w.z=_p.z-Math.sin(_p.yaw)*w.v;w.y=_p.y;}
       if(Math.hypot(w.x-x,w.z-z)<4||!fresh&&!this.hidden(w.x,w.z,eye)||this.step(w.x,w.y,w.z,.6)===null||this.walkers.some(o=>Math.hypot(o.x-w.x,o.z-w.z)<2.5))continue;
       this.join(w);if(w.camp)town++;
@@ -207,8 +208,10 @@ export class Traffic{
   draw(high,eye){
     const M=this.meshes,light=this.world.matOpaque.color;for(const p of this.pairs)if(p!==this.walkSkin)p.basic.color.copy(light);this.library.tint(this.walkSkin,light);
     const all=[...Object.values(M),...Object.values(this.crew).flat(2)];for(const m of all){m.count=0;if(m.userData.pair)m.material=high?m.userData.pair.high:m.userData.pair.basic;}
+    const far=this.scene.fog?.far??1e9;_view.setFromProjectionMatrix(_w.multiplyMatrices(eye.projectionMatrix,_m.copy(eye.matrixWorld).invert()));const hidden=(x,y,z,r)=>{const m=eye.matrixWorld.elements;_ball.center.set(x,y,z);_ball.radius=r;return (eye.position.x-x)*m[8]+(eye.position.y-y)*m[9]+(eye.position.z-z)*m[10]>far+r||!_view.intersectsSphere(_ball);};
     const put=(m,matrix,tint)=>{m.setMatrixAt(m.count,matrix);if(tint)m.setColorAt(m.count,tint);m.count++;};
     for(const c of this.cars){
+      if(hidden(c.x,c.y+1.5,c.z,5))continue; // 화면 밖이거나 안개 속
       if(this.world.groundBelow(c.x,c.y+1,c.z,3)===null)continue; // 아직 불러오지 않은 땅 위에는 그리지 않는다
       const bike=c.kind==='bike',hover=bike?.04:.16+Math.sin(this.time*1.9+c.id*9)*.03;_m.compose(_v.set(c.x,c.y+hover,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,c.roll,'YXZ')),_one);put(M[c.kind],_m,c.tint);
       if(bike)for(const f of[AXLE,-AXLE])put(M.wheel,_w.makeRotationX(-c.spin).setPosition(0,WHEEL,-f).premultiply(_m));
@@ -218,7 +221,7 @@ export class Traffic{
     for(const w of this.walkers){
       const b=w.body,dx=w.x-eye.position.x,dz=w.z-eye.position.z,d=Math.hypot(dx,dz),m=eye.matrixWorld.elements,level=Math.abs(w.y-eye.position.y)<3;
       // 등 뒤에 있거나 카메라와 겹치거나 먼 열차 안에 있는 사람은 그리지 않는다.
-      const seen=!(d>4&&-(dx*m[8]+dz*m[10])<-3&&Math.abs(m[9])<.5)&&!(level&&d<.55)&&!(w.mode==='ride'&&d>46);b.root.visible=seen;if(!seen)continue;
+      const seen=!(d>4&&-(dx*m[8]+dz*m[10])<-3&&Math.abs(m[9])<.5)&&!(level&&d<.55)&&!(w.mode==='ride'&&d>46)&&!hidden(w.x,w.y+.9,w.z,1.8);b.root.visible=seen;if(!seen)continue;
       b.root.position.set(w.x,w.y,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();b.actor.sample(w.speed>.15?'walk':'idle',w.phase);}
       if(b.quality!==high){b.quality=high;for(const [m,p]of b.parts)m.material=high?p.high:p.basic;}
       if(w.mode!=='ride'&&w.mode!=='in')put(M.blob,_w.makeTranslation(w.x,(w.floor??w.y)+.03,w.z));
