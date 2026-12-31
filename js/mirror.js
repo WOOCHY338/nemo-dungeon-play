@@ -11,10 +11,10 @@ export class Mirror {
     renderer.setRenderTarget(target); renderer.clear(); renderer.setRenderTarget(null);
     this.camera = new T.PerspectiveCamera(); this.camera.matrixAutoUpdate = false; this.camera.matrixWorldAutoUpdate = false;
     // 뒤집은 장면은 면의 앞뒤가 바뀌므로 뒷면을 그린다. 색은 밝기의 제곱근으로 적어 어두운 색을 살린다.
-    this.material = new T.ShaderMaterial({ side: T.BackSide, toneMapped: false, uniforms: { uMap: { value: atlas.texture }, uGlowMap: { value: atlas.glow }, uY: { value: 0 }, uEye: { value: new T.Vector3() }, uLight: { value: new T.Color() } },
+    this.material = new T.ShaderMaterial({ side: T.BackSide, toneMapped: false, uniforms: { ...atlas.uniforms, uY: { value: 0 }, uEye: { value: new T.Vector3() }, uLight: { value: new T.Color() } },
       vertexShader: 'attribute vec3 color;varying vec2 vUv;varying vec3 vC,vP;void main(){vUv=uv;vC=color;vP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}',
-      fragmentShader: `uniform sampler2D uMap,uGlowMap;uniform float uY;uniform vec3 uEye,uLight;varying vec2 vUv;varying vec3 vC,vP;
-void main(){if(vP.y<uY-.02)discard;vec3 c=texture2D(uMap,vUv).rgb*vC*uLight+texture2D(uGlowMap,vUv).rgb*.95;gl_FragColor=vec4(sqrt(min(c,1.0)),1.0-smoothstep(${(FAR * .55).toFixed(1)},${FAR.toFixed(1)},distance(vP.xz,uEye.xz)));}` });
+      fragmentShader: atlas.glsl + `uniform float uY;uniform vec3 uEye,uLight;varying vec2 vUv;varying vec3 vC,vP;
+void main(){if(vP.y<uY-.02)discard;vec4 t=nwTile(vUv);vec3 c=mix(t.rgb*vC*uLight,t.rgb,t.a);gl_FragColor=vec4(sqrt(min(c,1.0)),1.0-smoothstep(${(FAR * .55).toFixed(1)},${FAR.toFixed(1)},distance(vP.xz,uEye.xz)));}` });
     // 물을 처음 보는 순간 멈칫하지 않게 셰이더를 미리 만든다
     const dot = new T.Mesh(new T.PlaneGeometry(.01, .01), this.material); dot.frustumCulled = false; renderer.setRenderTarget(target); renderer.render(dot, this.camera); renderer.setRenderTarget(null); dot.geometry.dispose();
   }

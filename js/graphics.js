@@ -4,6 +4,7 @@
 //         + 햇빛(밤에는 달빛) 조명·그림자·하늘색 그늘(lighting.js) + 톤 매핑. 물·텍스처는 이후 단계에서 더한다.
 import * as THREE from '../lib/three.module.js';
 import { CHUNK, worldMaterialOptions } from './world.js';
+import { useTiles } from './textures.js';
 import {
   FACE_PARS_GLSL, LIGHT_GLSL, LIT_PARS_GLSL, SHADOW, SHADOW_GLSL, SURFACE_GLSL, TONE, WATER_GLSL, TONE_MAPPINGS,
   bakedShadeGlsl, createLightState, lightState, shadeKey, shadowSteps, snapShadowCenter, sunVisible,
@@ -20,19 +21,19 @@ Object.defineProperty(THREE.Material.prototype, 'forceSinglePass', { configurabl
 
 // 기본 화질 색(도시 불빛이 번진 남색 밤하늘)
 const BASIC = {
-  skyDay: hex(0x1c2160), skyNight: hex(0x0a0c28),
-  tintDay: new THREE.Color(.8, .84, 1), tintNight: new THREE.Color(0.5, 0.5, 0.74),
+  skyDay: hex(0x8a3a92), skyNight: hex(0x123a5c),
+  tintDay: new THREE.Color(1, .94, 1), tintNight: new THREE.Color(0.62, 0.66, 0.92),
 };
 
 // 고화질 하늘 팔레트. night → day 로 섞은 뒤 해가 수평선 근처일수록 set 쪽으로 섞는다.
 const HQ = {
-  zenith: { night: hex(0x070816), day: hex(0x0c1040), set: hex(0x1a1048) },
-  horizon: { night: hex(0x161a4c), day: hex(0x2a3488), set: hex(0x6a2c86) },
-  cloudLight: { night: hex(0x32204e), day: hex(0x3c4690), set: hex(0x8a4a98) },
-  cloudShade: { night: hex(0x120c22), day: hex(0x171b4a), set: hex(0x2a1a4c) },
+  zenith: { night: hex(0x080a2c), day: hex(0x2b2f9a), set: hex(0x4a1a86) },
+  horizon: { night: hex(0x12607a), day: hex(0xe85a9e), set: hex(0xff8a3c) },
+  cloudLight: { night: hex(0x2b7f94), day: hex(0xffb0c8), set: hex(0xffd84a) },
+  cloudShade: { night: hex(0x14285a), day: hex(0x8a4ab4), set: hex(0xd83a7c) },
   glow: hex(0xff2e92),
-  haloDay: hex(0xc8b4ff), haloSet: hex(0xff8ac8),
-  sunDay: hex(0xe8dcff), sunSet: hex(0xff7ab8),
+  haloDay: hex(0xffe08a), haloSet: hex(0xfff06a),
+  sunDay: hex(0xfff4b0), sunSet: hex(0xfff04a),
   moon: hex(0xc4ecff),
 };
 
@@ -269,7 +270,8 @@ export class Graphics {
     this.lightAt = null;
 
     const opts = worldMaterialOptions(THREE, atlas);
-    this.worldMaterials = { opaque: this.litMaterial({ ...opts.opaque, emissive: 0xffffff, emissiveMap: atlas.glow, emissiveIntensity: 0.95 }, 'face'), transparent: this.litMaterial(opts.transparent, 'face', true) };
+    this.worldMaterials = { opaque: this.litMaterial(opts.opaque, 'face'), transparent: this.litMaterial(opts.transparent, 'face', true) };
+    for (const [k, m] of Object.entries(this.worldMaterials)) { const lit = m.onBeforeCompile, solid = k === 'opaque'; m.onBeforeCompile = (shader) => { lit(shader); useTiles(shader, atlas, solid); if (solid) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += nwTexel.rgb * nwTexel.a; diffuseColor.rgb *= 1.0 - nwTexel.a * 0.9;'); }; }
   }
 
   // 조명 재질: MeshLambertMaterial에 (1) 구운 면 음영 되돌리기 (2) 하늘빛 주변광 (3) 그림자 가장자리 흐림 (4) 하늘색 안개를 넣는다.

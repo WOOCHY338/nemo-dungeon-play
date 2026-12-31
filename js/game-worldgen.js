@@ -135,8 +135,6 @@ export class GameWorldGen extends WorldGen{
  // 구역 원 바깥의 네온 도시. 막힌 건물이라 사람과 몬스터는 사이의 골목으로 다닌다.
  *citySteps(chunk){
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data;
-  // 나무 역할을 하는 유리통: 창이 난 칸 사이에 녹슨 구리판을 섞는다. 둘 다 막힌 블록이라 지나다니는 데는 차이가 없다.
-  for(let i=0;i<data.length;i++)if((data[i]===LEAVES||data[i]===SPRUCE_LEAVES)&&noise(x0*31+i,z0*17+(i>>7))<.6)data[i]=CITY_ROOF;
   for(const b of buildingsIn(this,x0,z0,x0+CHUNK-1,z0+CHUNK-1)){yield;
    for(let z=Math.max(z0,b.z-b.reach);z<=Math.min(z0+CHUNK-1,b.z+b.reach);z++)for(let x=Math.max(x0,b.x-b.reach);x<=Math.min(x0+CHUNK-1,b.x+b.reach);x++){
     const dx=x-b.x,dz=z-b.z;if(!b.block(dx,dz,1))continue; // 건물이 닿지 않는 칸은 땅을 그대로 둔다

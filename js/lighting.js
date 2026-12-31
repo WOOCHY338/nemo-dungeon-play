@@ -9,16 +9,16 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // 빛 세기는 톤 매핑 전 값이다(알베도에 곱하는 배수). 해 1.0이면 해를 정면으로 받는 면이 텍스처 밝기 그대로 밝아진다.
 export const LIGHT = {
-  sun: 1.02,               // 정오 햇빛
-  moon: 0.6,             // 달빛
-  sunDay: 0xb8c4ff,       // 한낮 햇빛 색
-  sunSet: 0xff7ab0,       // 해 뜰 때·질 때 햇빛 색
-  moonColor: 0x8fb0ff,    // 달빛 색
-  ambDay: 0.8,           // 위를 향한 면이 받는 하늘빛(낮)
-  ambNight: 0.46,         // 같은 값(밤) — 밤에도 지형이 보이는 밝기
+  sun: 0.62,               // 정오 햇빛
+  moon: 0.4,             // 달빛
+  sunDay: 0xfff0d8,       // 한낮 햇빛 색
+  sunSet: 0xffb070,       // 해 뜰 때·질 때 햇빛 색
+  moonColor: 0x7fd8ff,    // 달빛 색
+  ambDay: 0.5,           // 위를 향한 면이 받는 하늘빛(낮)
+  ambNight: 0.5,         // 같은 값(밤) — 밤에도 지형이 보이는 밝기
   ground: 0.7,            // 아래를 향한 면은 하늘빛의 이만큼(땅에서 되비친 빛)
   side: 0.22,             // 옆면이 해 방위 쪽 하늘에서 더 받는 몫 — 그늘진 옆면끼리도 방향이 구분된다
-  sat: 0.35,              // 그늘의 하늘색 채도(0 회색 ~ 1 하늘색 그대로)
+  sat: 0.42,              // 그늘의 하늘색 채도(0 회색 ~ 1 하늘색 그대로)
 };
 
 // 그림자 맵: 플레이어 둘레 radius칸(가로·세로 2×radius)을 size 텍셀로. depth는 빛 쪽으로 카메라를 띄우는 거리.
@@ -34,7 +34,7 @@ export const SHADOW = { soft: 2.6, blend: 0.45, size: 2048, radius: 64, depth: 3
 // ACES는 어두운 값을 크게 누르고(노출 0.85에서 0.015 → 0.0035) 중간 밝기 채도를 올려 그늘진 기반암이 거의 검게 보였다
 // (2026-09-25 사용자 지적) → soft로 바꿨다.
 // 2026-12-31 사용자 결정으로 다시 ACES를 쓴다. 어두운 곳이 까맣게 눌리지 않게 노출과 주변광을 함께 올렸다.
-export const TONE = { mapping: 'filmic', exposure: 1.06 };
+export const TONE = { mapping: 'linear', exposure: 1 };
 export const TONE_MAPPINGS = {
   none: THREE.NoToneMapping, linear: THREE.LinearToneMapping, filmic: THREE.CustomToneMapping,
   aces: THREE.ACESFilmicToneMapping, agx: THREE.AgXToneMapping,
@@ -143,11 +143,7 @@ export function bakedShadeGlsl(shade) {
   if (shade === 'face') {
     const [nx, px, ny, py, nz, pz] = FACE_SHADE; // 면 순서 [-x,+x,-y,+y,-z,+z]
     return `float nwBakedShade( vec3 n ) {
-	if ( n.y > 0.5 ) return ${f(py)};
-	if ( n.y < -0.5 ) return ${f(ny)};
-	if ( n.x > 0.5 ) return ${f(px)};
-	if ( n.x < -0.5 ) return ${f(nx)};
-	return n.z > 0.0 ? ${f(pz)} : ${f(nz)};
+	vec3 q = n * n; return q.x * ( n.x > 0.0 ? ${f(px)} : ${f(nx)} ) + q.y * ( n.y > 0.0 ? ${f(py)} : ${f(ny)} ) + q.z * ( n.z > 0.0 ? ${f(pz)} : ${f(nz)} );
 }
 `;
   }
@@ -210,19 +206,12 @@ uniform mat4 uNwMirrorM;
 uniform float uNwMirrorY;
 vec3 nwTilt( vec3 n, vec2 b ) { vec3 a = abs( n ); return normalize( a.y > 0.5 ? n + vec3( b.x, 0.0, b.y ) : a.x > 0.5 ? n + vec3( 0.0, b.y, b.x ) : n + vec3( b.x, b.y, 0.0 ) ); }
 vec2 nwFlat( vec3 n, vec3 p ) { vec3 a = abs( n ); return a.y > 0.5 ? p.xz : a.x > 0.5 ? p.zy : p.xy; }
-// 바닥 노이즈, 거칠기, 금과 요철. 가까운 곳은 두 번, 먼 곳은 한 번만 읽는다.
+// 바닥의 큰 얼룩
 void nwGround( inout vec3 n, inout float rough, inout vec3 color ) {
-	vec2 uv = nwFlat( n, vNwWorld );
-	float wide = texture2D( uNwSurface, uv * 0.021 ).a - 0.5, up = step( 0.5, n.y ), near = 1.0 - smoothstep( 22.0, 46.0, distance( vNwWorld, cameraPosition ) );
-	color *= 1.0 + wide * mix( 0.2, 0.62, up );
-	rough = clamp( vNwKind.z - wide * 0.55 * up, 0.05, 1.0 );
-	if ( near > 0.0 ) {
-		vec4 s = texture2D( uNwSurface, uv * 0.19 );
-		vec2 b = ( s.xy * 2.0 - 1.0 ) * vNwKind.w * near;
-		n = nwTilt( n, b * 0.75 );
-		rough = clamp( rough + ( s.z - 0.5 ) * 0.55 * near, 0.05, 1.0 );
-		color *= 1.0 + ( ( s.a - 0.5 ) * 0.34 * up - dot( b, b ) * 0.55 ) * near;
-	}
+	// 넓은 땅이 밋밋하지 않게 붓으로 덧칠한 듯한 큰 얼룩 두 단계만 얹는다
+	float wide = texture2D( uNwSurface, nwFlat( n, vNwWorld ) * 0.017 ).a, up = step( 0.5, n.y );
+	color *= 1.0 + ( smoothstep( 0.6, 0.62, wide ) * 0.16 - smoothstep( 0.4, 0.38, wide ) * 0.16 ) * mix( 0.45, 1.0, up );
+	rough = vNwKind.z;
 }
 // 물결에 모인 빛무늬. 무늬 둘이 엇갈려 흐르며 겹치는 곳만 밝다.
 float nwCaustic( vec3 p ) {
@@ -245,40 +234,30 @@ export const SURFACE_GLSL = /* glsl */`
 export const LIGHT_GLSL = /* glsl */`
 	vec3 nwV = normalize( cameraPosition - vNwWorld );
 	float nwNL = dot( nwN, uNwLightDir ), nwNV = max( dot( nwN, nwV ), 0.0 ), nwShade = 1.0;
-	float nwLit = dot( uNwLightColor, vec3( 0.333 ) );
 	#ifdef NW_FACE
 		float nwLeaf = vNwKind.y;
 	#else
 		float nwLeaf = 0.0;
 	#endif
-	if ( nwLit > 0.001 && ( nwNL > 0.0 || nwLeaf > 0.0 ) && receiveShadow ) nwShade = nwSun( vNwWorld, nwFlatN );
-	#ifdef NW_HERO
-		// 살과 옷감은 빛이 경계 너머로 조금 번진다(붉은빛이 더 멀리 간다)
-		vec3 nwWrap = max( ( vec3( nwNL ) + vec3( 0.34, 0.17, 0.12 ) ) / vec3( 1.34, 1.17, 1.12 ), 0.0 );
-		reflectedLight.directDiffuse += uNwLightColor * nwWrap * nwShade * diffuseColor.rgb;
-	#else
-		reflectedLight.directDiffuse += uNwLightColor * max( nwNL, 0.0 ) * nwShade * diffuseColor.rgb;
-	#endif
+	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > - 0.05 && receiveShadow ) nwShade = smoothstep( 0.3, 0.6, nwSun( vNwWorld, nwFlatN ) );
+	// 셀 음영: 밝은 면, 중간 면, 그늘 셋으로 딱 끊는다. 살과 옷은 경계에 붉은 띠가 얇게 남는다.
+	float nwBand = smoothstep( 0.03, 0.06, nwNL ) * 0.74 + smoothstep( 0.52, 0.55, nwNL ) * 0.26, nwOn = nwBand * nwShade;
+	reflectedLight.directDiffuse += uNwLightColor * nwOn * diffuseColor.rgb;
 	reflectedLight.indirectDiffuse += nwAmbient( nwN ) * diffuseColor.rgb;
+	#ifdef NW_HERO
+		float nwEdge = smoothstep( - 0.1, - 0.02, nwNL ) * ( 1.0 - smoothstep( 0.03, 0.08, nwNL ) ) * nwShade;
+		reflectedLight.directDiffuse += vec3( 0.5, 0.06, 0.16 ) * nwEdge * diffuseColor.rgb;
+	#endif
 	#ifdef NW_FACE
-		// 표면 아래 산란: 잎, 얼음, 눈은 뒤에서 온 해가 비쳐 나온다
-		if ( nwLeaf > 0.0 ) reflectedLight.directDiffuse += uNwLightColor * diffuseColor.rgb * vec3( 0.9, 1.25, 0.85 ) * nwLeaf * mix( 0.4, 1.0, nwShade ) * ( 0.45 * clamp( 0.5 - nwNL * 0.5, 0.0, 1.0 ) + 1.6 * pow( max( dot( - nwV, uNwLightDir ), 0.0 ), 5.0 ) );
-		// 물속 바닥의 물결 빛무늬
-		if ( vNwKind.x > 0.5 && nwFlatN.y > - 0.5 ) reflectedLight.directDiffuse += ( uNwLightColor * ( 0.35 + 0.65 * nwShade ) + uNwAmbSky * 0.8 ) * nwCaustic( vNwWorld ) * diffuseColor.rgb * vec3( 1.1, 1.9, 2.1 );
-		// 매끈한 곳(거칠기가 낮은 곳)은 해가 반짝이고 하늘과 도시 불빛이 비친다
-		float nwGloss = 1.0 - nwRough;
-		if ( nwGloss > 0.15 ) {
-			vec3 nwH = normalize( nwV + uNwLightDir );
-			float nwA = nwRough * nwRough + 0.01, nwA2 = nwA * nwA, nwD = max( dot( nwN, nwH ), 0.0 ); nwD = nwD * nwD * ( nwA2 - 1.0 ) + 1.0;
-			float nwOpen = min( 1.0, dot( vColor.rgb, vec3( 0.333 ) ) * 1.4 );
-			reflectedLight.directDiffuse += uNwLightColor * max( nwNL, 0.0 ) * nwShade * min( 0.012 * nwA2 / ( nwD * nwD ) / ( nwA + 0.08 ), nwFlatN.y > 0.5 ? 1.7 : 0.02 );
-			reflectedLight.indirectDiffuse += nwSkyBase( nwHorizonDir( reflect( - nwV, nwN ) ) ) * nwGloss * nwGloss * ( 0.1 + 1.5 * pow( 1.0 - nwNV, 4.0 ) ) * nwOpen;
-		}
+		if ( nwLeaf > 0.0 ) reflectedLight.directDiffuse += uNwLightColor * diffuseColor.rgb * nwLeaf * ( 1.0 - nwOn ) * 0.22;
+		if ( vNwKind.x > 0.5 && nwFlatN.y > - 0.5 ) reflectedLight.directDiffuse += ( uNwLightColor * 0.6 + uNwAmbSky * 0.8 ) * step( 0.5, nwCaustic( vNwWorld ) ) * 0.4 * diffuseColor.rgb;
+		// 매끈한 바닥과 창에는 해가 또렷한 조각으로 비친다
+		if ( nwRough < 0.45 ) reflectedLight.directDiffuse += uNwLightColor * nwShade * step( 0.965 + nwRough * 0.05, max( dot( nwN, normalize( nwV + uNwLightDir ) ), 0.0 ) ) * 0.22;
 	#endif
 	#ifdef NW_HERO
-		// 주인공 테두리 빛: 옆으로 누운 면일수록 밝다. 한쪽은 하늘색, 한쪽은 분홍색이다.
-		float nwRim = pow( 1.0 - nwNV, 3.0 );
-		reflectedLight.indirectDiffuse += mix( vec3( 1.0, 0.16, 0.62 ), vec3( 0.12, 0.8, 1.0 ), smoothstep( - 0.4, 0.4, dot( nwN, vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) ) ) ) * nwRim * 0.85;
+		// 테두리 빛: 한쪽은 하늘색, 한쪽은 자홍색으로 또렷하게 끊긴다
+		float nwRim = smoothstep( 0.66, 0.72, 1.0 - nwNV );
+		reflectedLight.indirectDiffuse += mix( vec3( 1.0, 0.12, 0.5 ), vec3( 0.1, 0.85, 0.95 ), step( 0.0, dot( nwN, vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) ) ) ) * nwRim * 0.5;
 	#endif
 `;
 

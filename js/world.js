@@ -4,7 +4,9 @@ import { WorldGen, CHUNK, HEIGHT, SEA } from './worldgen.js';
 import { isPlazaProtected } from './plaza.js';
 import { waterLevel, waterHeight, isLiquid } from './blocks.js';
 import { surfaceKind } from './surface.js';
-import { AIR, BEDROCK, BLOCKS, isOpaque, isTransparent, DOORWAY, LEAVES, SPRUCE_LEAVES } from './blocks.js';
+import { useTiles } from './textures.js';
+import { SPAN } from './toon-tiles.js';
+import { AIR, BEDROCK, BLOCKS, isOpaque, isTransparent, DOORWAY, LEAVES, SPRUCE_LEAVES, GRASS, DIRT, STONE, SAND, SNOW, GRAVEL, SNOW_GRASS, ICE, CORAL, COAL_ORE, IRON_ORE, GOLD_ORE, REDSTONE_ORE, DIAMOND_ORE } from './blocks.js';
 
 export { CHUNK, HEIGHT, SEA }; // main.js 등에서 import해 사용(예: 안개 거리 계산)
 
@@ -73,6 +75,21 @@ const OPAQUE = Uint8Array.from(table(isOpaque)), TRANSP = Uint8Array.from(table(
 const WATER_LEVEL = Uint8Array.from(table(waterLevel)), WATER_HEIGHT = table(waterHeight);
 // 고화질 재질이 읽는 표면 성질 세 바이트(surface.js). 맨 앞 바이트는 물속 바닥(또는 물)이면 255다.
 const KIND = Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.round(surfaceKind((i / 3) | 0)[i % 3] * 255));
+// 둥글게 깎아 그리는 블록: 땅과 나뭇잎. 건물에 닿은 모서리는 그대로 두어 틈이 생기지 않는다. 부딪히는 자리는 바뀌지 않는다.
+const SOFT = Uint8Array.from(table((id) => [GRASS, DIRT, STONE, SAND, SNOW, GRAVEL, SNOW_GRASS, ICE, CORAL, LEAVES, SPRUCE_LEAVES, COAL_ORE, IRON_ORE, GOLD_ORE, REDSTONE_ORE, DIAMOND_ORE].includes(id)));
+const ROUND = 1.25, _soft = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
+// 꼭짓점 둘레 여덟 칸을 보고 튀어나온 모서리는 안으로, 들어간 모서리는 밖으로 옮긴다. 평평한 곳은 움직이지 않는다. base는 여덟 칸 가운데 가장 작은 칸이다.
+function soften(pad, base) {
+  let n = 0, x = 0, y = 0, z = 0;
+  for (let k = 0; k < 8; k++) {
+    const id = pad[base + (k & 1) + (k & 2 ? LAYER : 0) + (k & 4 ? PAD : 0)]; if (!OPAQUE[id]) continue; if (!SOFT[id]) return false;
+    n++; x += k & 1 ? 1 : -1; y += k & 2 ? 1 : -1; z += k & 4 ? 1 : -1;
+  }
+  const l = Math.hypot(x, y, z); if (n === 8 || l < .5) return false; const k = (.5 - n / 8) * ROUND / l;
+  _soft.x = x * k; _soft.y = y * k; _soft.z = z * k; _soft.nx = -x / l; _soft.ny = -y / l; _soft.nz = -z / l; return true;
+}
+// 법선에 맞춘 면 밝기. 여섯 방향에서는 FACE_SHADE와 같고 그 사이는 부드럽게 이어진다(lighting.js의 nwBakedShade와 같은 식).
+export const normalShade = (x, y, z) => x * x * (x > 0 ? FACE_SHADE[1] : FACE_SHADE[0]) + y * y * (y > 0 ? FACE_SHADE[3] : FACE_SHADE[2]) + z * z * (z > 0 ? FACE_SHADE[5] : FACE_SHADE[4]);
 // 메싱용 스냅숏: 청크 둘레 한 칸, 아래 두 층(기반암)·위 두 층(공기)까지 담은 상자.
 const PAD = CHUNK + 2, LAYER = PAD * PAD, PAD_VOL = LAYER * (HEIGHT + 4);
 const at = (x, y, z) => (x + 1) + (z + 1) * PAD + (y + 2) * LAYER;
@@ -95,9 +112,15 @@ class MeshBuffer {
 // 지형 재질 옵션(불투명/투명). 고화질 재질(graphics.js)도 같은 옵션에서 만든다.
 export function worldMaterialOptions(THREE, atlas) {
   return {
-    opaque: { map: atlas.texture, vertexColors: true },
-    transparent: { map: atlas.texture, vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide },
+    opaque: { vertexColors: true },
+    transparent: { vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide },
   };
+}
+// 기본 화질 재질. 빛나는 곳은 낮밤과 관계없이 같은 밝기다.
+function basicMaterial(THREE, atlas, options, solid) {
+  const m = new THREE.MeshBasicMaterial(options);
+  m.onBeforeCompile = (shader) => { useTiles(shader, atlas, solid); if (solid) shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,nwTexel.rgb,nwTexel.a);'); };
+  m.customProgramCacheKey = () => 'nw-tile-' + solid; return m;
 }
 
 export class World {
@@ -138,7 +161,7 @@ export class World {
     }
 
     const mo = worldMaterialOptions(THREE, this.atlas);
-    this.basicMaterials = { opaque: new THREE.MeshBasicMaterial(mo.opaque), transparent: new THREE.MeshBasicMaterial(mo.transparent) };
+    this.basicMaterials = { opaque: basicMaterial(THREE, this.atlas, mo.opaque, true), transparent: basicMaterial(THREE, this.atlas, mo.transparent, false) };
     this.matOpaque = this.basicMaterials.opaque;
     this.matTransparent = this.basicMaterials.transparent;
 
@@ -362,8 +385,6 @@ export class World {
     };
     // 이 게임의 던전 청크는 햇빛 대신 불빛으로 밝기를 정한다(game-worldgen.js lightFor). 섬에서는 null이다.
     const lamp = this.gen.lightFor?.(ch.cx, ch.cz) ?? null;
-    const N = this.atlas.tileCount;
-    const eps = 0.5 / (16 * N); // 타일 경계 누수 방지(half-texel inset)
     const aoVal = [1, 1, 1, 1];
 
     // 스카이라이트 표면: 각 열에서 하늘을 막는 최상단 블록(잎 제외). 그 아래로 갈수록 어둡게 → 동굴이 진짜로 어둡다.
@@ -403,7 +424,8 @@ export class World {
             if (out.n + 4 > out.max) out.grow(out.max * 2);
             const { pos, norm, uv, col, idx, cs, kind } = out;
             const tile = this.faceTile[id][fi];
-            const v0 = (tile + eps) / N, v1 = (tile + 1 - eps) / N; // 행 → v 범위
+            // 그림 한 장이 네 블록을 덮는다. 옆면은 x나 z, 윗면은 x·z로 자리를 정해 이웃 블록과 이어진다.
+            const gu = (f.dir[0] ? oz + z : ox + x) & (SPAN - 1), gv = flat ? SPAN - 1 - (y & (SPAN - 1)) : (oz + z) & (SPAN - 1), soft = SOFT[id] === 1;
             const shade = FACE_SHADE[fi];
             const base = out.n; if (liquid && fi === 3) pool = y + height; // 비치는 면의 높이
             const bottom = liquid && neighborWater && flat ? neighborHeight : 0;
@@ -413,11 +435,14 @@ export class World {
               const px = ox + x + cor.pos[0], py = y + (cor.pos[1] ? height : bottom), pz = oz + z + cor.pos[2];
               pos[n * 3] = px; pos[n * 3 + 1] = py; pos[n * 3 + 2] = pz;
               norm[n * 4] = f.dir[0] * 127; norm[n * 4 + 1] = f.dir[1] * 127; norm[n * 4 + 2] = f.dir[2] * 127;
-              // flipY=false 이므로 타일 이미지 위(v0)가 블록 위(uv[1]=1)에 오도록 매핑
               kind[n * 4] = liquid || neighborWater ? 255 : 0; kind[n * 4 + 1] = KIND[id * 3]; kind[n * 4 + 2] = KIND[id * 3 + 1]; kind[n * 4 + 3] = KIND[id * 3 + 2];
-              uv[n * 2] = cor.uv[0]; uv[n * 2 + 1] = cor.uv[1] ? v0 : v1;
+              uv[n * 2] = (gu + (f.dir[0] ? cor.pos[2] : cor.pos[0])) / SPAN; uv[n * 2 + 1] = tile * 2 + .5 + (gv + (flat ? 1 - cor.pos[1] : cor.pos[2])) / SPAN;
 
               let bright = shade;
+              if (soft && soften(pad, here + cor.pos[0] - 1 + (cor.pos[1] - 1) * LAYER + (cor.pos[2] - 1) * PAD)) {
+                pos[n * 3] += _soft.x; pos[n * 3 + 1] += _soft.y; pos[n * 3 + 2] += _soft.z; bright = normalShade(_soft.nx, _soft.ny, _soft.nz);
+                norm[n * 4] = _soft.nx * 127; norm[n * 4 + 1] = _soft.ny * 127; norm[n * 4 + 2] = _soft.nz * 127;
+              }
               if (!transp) {
                 const step = AO_STEP[fi][c], su = step[0], sv = step[1];
                 const s1 = OPAQUE[pad[outside + su]], s2 = OPAQUE[pad[outside + sv]];
