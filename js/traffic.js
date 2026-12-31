@@ -165,7 +165,7 @@ export class Traffic{
       }
       face=Math.atan2(w.x-gx,w.z-gz);
       // 앞에 사람이 서 있으면 기다린다.
-      const fx=-Math.sin(w.yaw),fz=-Math.cos(w.yaw);if(level&&d<1.2&&px*fx+pz*fz>0)want=0;
+      const fx=-Math.sin(w.yaw),fz=-Math.cos(w.yaw);if(level&&d<2&&px*fx+pz*fz>0)want=0;
       for(const o of this.walkers)if(o!==w&&o.y-w.y<2){const dx=o.x-w.x,dz=o.z-w.z,e=Math.hypot(dx,dz);if(e<1&&dx*fx+dz*fz>0)face-=.9;} // 마주 오는 사람은 오른쪽으로 비킨다
     }
     const off=face===null?0:wrap(face-w.yaw);w.yaw=wrap(w.yaw+clamp(off*6,-4,4)*dt);want*=Math.max(0,Math.cos(off));w.speed+=(want-w.speed)*ease(dt,8);
@@ -174,6 +174,8 @@ export class Traffic{
       if(y===null){w.speed=0;w.goal=null;w.blocked+=dt;if(!w.camp&&w.blocked>.4){w.dir=-w.dir;w.blocked=0;w.turns=(w.turns??0)+1;if(w.turns>6)w.lost=true;}}
       else{w.x=x;w.z=z;w.floor=y;w.blocked=0;}
     }
+    // 플레이어와 얼굴이 맞닿지 않게 살짝 물러선다.
+    if(level&&d<1.5&&d>.01){const k=Math.min(1.5-d,2.2*dt)/d,x=w.x-px*k,z=w.z-pz*k,y=this.step(x,w.y,z,.6);if(y!==null){w.x=x;w.z=z;w.floor=y;}}
     if(w.floor!==undefined)w.y+=(w.floor-w.y)*ease(dt,14);w.phase=(w.phase+dt*(w.speed>.15?w.speed/1.6:.4))%1;
   }
   // ---------- 그리기 ----------
