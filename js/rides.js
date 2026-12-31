@@ -286,15 +286,27 @@ export class Rides{
   }
   reset(){Object.assign(this,{age:0,leaving:0,roll:0,pitch:0,yaw:0,dip:0,dipSpeed:0,push:0,boost:0,brake:0,spun:0,tiltX:0,tiltZ:0,speed:0,climb:0,fall:0,grounded:true,low:0});}
   // 바로 없앤다(던전에 들어가거나 게임을 다시 시작할 때).
-  clear(){this.bike.visible=this.car.visible=false;this.bike.trail.reset();this.car.trail.reset();this.now=null;this.kind='';this.scan.uScan.value=1e6;this.reset();}
+  clear(){this.gather();this.bike.visible=this.car.visible=false;this.bike.trail.reset();this.car.trail.reset();this.now=null;this.kind='';this.scan.uScan.value=1e6;this.reset();}
+  // 사고: 탈것은 튕겨 구르다가 눕고, 탄 사람은 앞으로 날아가 쓰러진다. clear나 다시 타기 전까지 그대로 있는다.
+  wreck(s,floor){
+    const v=this.now;if(!v)return;const f=[-Math.sin(s.heading),-Math.cos(s.heading)],k=clamp(Math.abs(s.speed||12)/16,.6,1.6),side=Math.random()<.5?-1:1;this.kind='';this.scan.uScan.value=1e6;v.uniforms.uShow.value=v.tail.value=0;v.trail.reset();
+    const body=(o,back,up,spin)=>({o,x:o.position.x,y:o.position.y,z:o.position.z,vx:-f[0]*back+f[1]*side*1.4,vy:up,vz:-f[1]*back-f[0]*side*1.4,spin});
+    const r=this.rider?.root;let man=null;if(r){this.home={position:r.position.clone(),quaternion:r.quaternion.clone(),parent:v.frame};v.root.updateMatrixWorld(true);this.scene.attach(r);man=body(r,1.8*k,5.5,[-5*k,side*1.5,0]);}
+    this.crash={floor,age:0,ride:body(v.root,3.4*k,4.2*k,[2.6*k,side*2.4,side*3.4*k]),man,lie:side};
+  }
+  gather(){const r=this.rider?.root,h=this.home;this.crash=null;for(const v of[this.bike,this.car])v.root.rotation.set(0,v.root.rotation.y,0);if(r&&h){h.parent.add(r);r.position.copy(h.position);r.quaternion.copy(h.quaternion);r.scale.setScalar(1);}this.home=null;}
+  tumble(dt){
+    const c=this.crash;c.age+=dt;for(const [b,rest]of[[c.ride,this.now===this.bike?.35:.1],[c.man,.18]]){if(!b)continue;const o=b.o;b.vy-=15*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt;const low=c.floor+rest;if(b.y<low){b.y=low;b.vy*=-.32;b.vx*=.55;b.vz*=.55;b.spin=b.spin.map(q=>q*.45);b.down=true;}
+      o.position.set(b.x,b.y,b.z);o.rotation.x+=b.spin[0]*dt;o.rotation.y+=b.spin[1]*dt;o.rotation.z+=b.spin[2]*dt;if(b.down){const k=ease(dt,7),to=b===c.man?[-Math.PI/2,0]:[0,this.now===this.bike?c.lie*1.35:c.lie*.22];o.rotation.x+=Math.atan2(Math.sin(to[0]-o.rotation.x),Math.cos(to[0]-o.rotation.x))*k;o.rotation.z+=Math.atan2(Math.sin(to[1]-o.rotation.z),Math.cos(to[1]-o.rotation.z))*k;}}
+  }
   update(dt,s){
     this.time+=dt;this.clock.value=this.time;if(this.time-this.calmAt>1){this.calmAt=this.time;this.calm.value=reducedMotion()?1:0;}
     // 타지 않을 때도 사람과 재질을 준비해 두어, 처음 탈 때 멈칫하지 않게 한다.
     const high=this.gfx.quality==='high';if(!this.rider&&this.library.templates.has('player')){this.rider=new Rider(this.library,this.scan);this.bike.frame.add(this.rider.root);}
     if(this.high!==high){this.high=high;for(const v of[this.bike,this.car]){v.body.material=high?this.paint.high:this.paint.basic;v.spin.material=high?this.moving.high:this.moving.basic;}}
     if(this.rider&&(s.kind||!this.rider.actor)){this.rider.dress(s.appearance);this.rider.sit(s.kind||'bike');this.rider.update(high,this.world.matOpaque.color,0,0,this.time);}
-    if(s.kind!==this.kind){this.kind=s.kind;if(s.kind)this.mount(s);else if(this.now){this.leaving=this.time;if(this.rider)this.rider.root.visible=false;}}
-    const v=this.now;if(!v)return;this.paint.basic.color.copy(this.world.matOpaque.color);this.moving.basic.color.copy(this.world.matOpaque.color);
+    if(this.crash&&!s.kind){}else if(s.kind!==this.kind){this.kind=s.kind;if(s.kind)this.mount(s);else if(this.now){this.leaving=this.time;if(this.rider)this.rider.root.visible=false;}}
+    const v=this.now;if(!v)return;if(this.crash){this.paint.basic.color.copy(this.world.matOpaque.color);this.tumble(dt);return;}this.paint.basic.color.copy(this.world.matOpaque.color);this.moving.basic.color.copy(this.world.matOpaque.color);
     if(!s.kind){this.fade(v);return;}
     this.age+=dt;this.move(dt,s,v);
     const k=Math.min(1,this.age/SCAN);this.scan.uScan.value=k<1?s.y-.1+k*2.7:1e6;v.uniforms.uShow.value=clamp((this.age-SCAN*.7)/.25,0,1);

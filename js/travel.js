@@ -1,6 +1,7 @@
 // travel.js — 지도 창과 던전 입장 창. 고른 것을 서버에 요청하고, 갈 수 있는지는 서버가 정한다.
 import { REGIONS,regionOf } from '../shared/regions.js';
 import { ROADS } from '../shared/roads.js';
+import { LIGHT,inLight } from '../shared/light-city.js';
 import { HIGHWAYS } from '../shared/highway.js';
 // 길 여러 개를 지도에 한 번에 그린다.
 const drawWays=(c,X,Z,ways,width,color)=>{c.lineJoin=c.lineCap='round';c.lineWidth=width;c.strokeStyle=color;c.beginPath();for(const q of ways)q.points.forEach((o,i)=>i?c.lineTo(X(o.x),Z(o.z)):c.moveTo(X(o.x),Z(o.z)));c.stroke();};
@@ -39,16 +40,19 @@ export class Travel{
   rows(){
     const s=this.self,p=s.progress,here=s.place.k==='field'?s.place.region:null;
     $('map-help').textContent=here===null?'던전 안이에요. 이동하려면 먼저 던전에서 나가야 해요.':s.safe?'노란 집은 찾은 도시예요. 이동을 누르면 바로 가요. 물음표 집은 걸어서 찾아야 해요.':'도시 안에 있을 때만 다른 도시로 바로 갈 수 있어요.';
-    $('regions').replaceChildren(...REGIONS.map(r=>{
+    // 라이트 시티는 처음부터 갈 수 있다.
+    const there=here!==null&&inLight(s.body.pos),go=el('button',{type:'button',className:'primary',textContent:there?'지금 여기':'이동',disabled:there||here===null||!s.safe});go.onclick=()=>this.request('travel',LIGHT.id,(_,error)=>{if(error)$('map-message').textContent=error;else $('map').close();});
+    const light=el('div',{className:'region-row light-row'},el('div',{},el('strong',{textContent:LIGHT.name}),el('span',{textContent:'섬에서 가장 큰 도시. 몬스터가 없어요'})),go);light.dataset.state=there?'here':'open';
+    $('regions').replaceChildren(light,...REGIONS.map(r=>{
       const d=dungeonOf(r.id),open=p.found[r.id-1],done=p.done[r.id-1],friends=this.friends.filter(f=>f.region===r.id);
       const info=el('div',{},el('strong',{textContent:`${r.id}. ${r.name}`}),el('span',{textContent:`레벨 ${r.levels[0]}~${r.levels[1]}, ${d.name} ${done?'깼어요':`(권장 레벨 ${d.recommend})`}`}));
       if(friends.length)info.append(el('span',{className:'friends',textContent:'친구 '+friends.slice(0,4).map(f=>f.nick+(f.dungeon?'(던전)':'')).join(', ')+(friends.length>4?` 외 ${friends.length-4}명`:'')}));
-      const button=el('button',{type:'button',textContent:r.id===here?'지금 여기':open?'이동':'못 찾음',disabled:!open||r.id===here||here===null||!s.safe});button.onclick=()=>this.request('travel',r.id,(_,error)=>{if(error)$('map-message').textContent=error;else $('map').close();});
+      const button=el('button',{type:'button',textContent:r.id===here&&!there?'지금 여기':open?'이동':'못 찾음',disabled:!open||r.id===here&&!there||here===null||!s.safe});button.onclick=()=>this.request('travel',r.id,(_,error)=>{if(error)$('map-message').textContent=error;else $('map').close();});
       const row=el('div',{className:'region-row'},info,button);row.dataset.state=r.id===here?'here':open?'open':'locked';return row;}));
   }
   background(){
     if(this.island)return this.island;const w=Math.ceil((VIEW.x1-VIEW.x0)/STEP),h=Math.ceil((VIEW.z1-VIEW.z0)/STEP),cv=el('canvas',{width:w,height:h}),c=cv.getContext('2d'),img=c.createImageData(w,h);
-    for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=Math.floor(VIEW.x0+i*STEP),z=Math.floor(VIEW.z0+j*STEP),q=this.gen.columnInfo(x,z),painted=GROUND[REGIONS.find(r=>GROUND[r.id]&&flat(r,x,z))?.id],wet=q.waterTop>q.h||q.h<SEA,base=wet?[8,14,38]:painted?painted:q.surface===SNOW?[150,168,214]:q.surface===SAND?[92,104,150]:q.surface===STONE?[66,76,124]:[44,52,100],k=wet?1:.84+Math.min(.2,Math.max(0,(q.h-64)/170));
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=Math.floor(VIEW.x0+i*STEP),z=Math.floor(VIEW.z0+j*STEP),q=this.gen.columnInfo(x,z),painted=inLight({x,z})?[70,58,116]:GROUND[REGIONS.find(r=>GROUND[r.id]&&flat(r,x,z))?.id],wet=q.waterTop>q.h||q.h<SEA,base=wet?[8,14,38]:painted?painted:q.surface===SNOW?[150,168,214]:q.surface===SAND?[92,104,150]:q.surface===STONE?[66,76,124]:[44,52,100],k=wet?1:.84+Math.min(.2,Math.max(0,(q.h-64)/170));
       img.data.set([base[0]*k,base[1]*k,base[2]*k,255],(j*w+i)*4);}
     c.putImageData(img,0,0);return this.island=cv;
   }
@@ -64,6 +68,7 @@ export class Travel{
       const gx=X(r.gate.x),gz=Z(r.gate.z);c.fillStyle=p.done[r.id-1]?'#26c9a0':'#ff3d96';c.beginPath();c.arc(gx,gz,6,0,7);c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();
       const tx=X(r.camp.x),tz=Z(r.camp.z);c.fillStyle=open?'#fade34':'#3a427a';c.beginPath();c.rect(tx-7,tz-5,14,12);c.moveTo(tx-10,tz-5);c.lineTo(tx,tz-14);c.lineTo(tx+10,tz-5);c.closePath();c.fill();c.strokeStyle='#070817';c.stroke();if(!open){c.font='bold 12px sans-serif';c.fillStyle='#fff';c.fillText('?',tx,tz+1);}
       c.font='bold 17px sans-serif';c.lineWidth=5;c.strokeStyle='#070817ee';c.fillStyle='#fff';const label=`${r.id}. ${r.name}`;const lx=Math.max(70,Math.min(cv.width-70,x)),lz=z+(r.camp.z>r.center.z?-R*.3:R*.45);c.strokeText(label,lx,lz);c.fillText(label,lx,lz);}
+    {const x=X(LIGHT.x),z=Z(LIGHT.z),w=LIGHT.edge*k;c.strokeStyle='#fade34';c.lineWidth=3;c.strokeRect(x-w,z-w,w*2,w*2);c.font='900 21px sans-serif';c.lineWidth=6;c.strokeStyle='#070817ee';c.fillStyle='#fade34';c.strokeText(LIGHT.name,x,z);c.fillText(LIGHT.name,x,z);}
     if(p.cleared>=REGIONS.length){const x=X(TOWER_GATE.x),z=Z(TOWER_GATE.z);c.fillStyle=p.zero?'#26c9a0':'#ff4a4a';c.beginPath();c.arc(x,z,8,0,7);c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();}
     for(const f of this.friends)if(!f.dungeon){c.fillStyle='#2f6fd0';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(f.x),Z(f.z),6,0,7);c.fill();c.stroke();}
     if(s.place.k==='field'){const b=s.body.pos??s.body;c.save();c.translate(X(b.x),Z(b.z));c.rotate(-(s.body.yaw??0));c.fillStyle='#fade34';c.strokeStyle='#070817';c.lineWidth=2.5;c.beginPath();c.moveTo(0,-13);c.lineTo(9,10);c.lineTo(0,5);c.lineTo(-9,10);c.closePath();c.fill();c.stroke();c.restore();}
@@ -71,12 +76,12 @@ export class Travel{
   // 화면 오른쪽 위의 작은 지도. 북쪽이 위이고 가운데가 나다. 던전 안에서는 땅 대신 눈금만 보인다.
   mini(cv,self,pos,yaw,monsters){
     const c=cv.getContext('2d'),w=cv.width,h=cv.height,k=1.7,X=x=>w/2+(x-pos.x)*k,Z=z=>h/2+(z-pos.z)*k,field=self.place.k==='field',p=self.progress;
-    c.fillStyle='#080e26';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=false;if(field)c.drawImage(this.background(),X(VIEW.x0),Z(VIEW.z0),(VIEW.x1-VIEW.x0)*k,(VIEW.z1-VIEW.z0)*k);
+    c.fillStyle='#080e26';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=true;if(field)c.drawImage(this.background(),X(VIEW.x0),Z(VIEW.z0),(VIEW.x1-VIEW.x0)*k,(VIEW.z1-VIEW.z0)*k);
     c.fillStyle='#26e2ff1c';for(let q=Math.floor((pos.x-w/k)/16)*16;X(q)<w;q+=16)c.fillRect(X(q),0,1,h);for(let q=Math.floor((pos.z-h/k)/16)*16;Z(q)<h;q+=16)c.fillRect(0,Z(q),w,1);
     const pin=(o,color,r)=>{const x=Math.max(8,Math.min(w-8,X(o.x))),z=Math.max(8,Math.min(h-8,Z(o.z)));c.fillStyle='#070817';c.fillRect(x-r-1.5,z-r-1.5,r*2+3,r*2+3);c.fillStyle=color;c.fillRect(x-r,z-r,r*2,r*2);};
     if(field){drawWays(c,X,Z,ROADS,5,'#26e2ffa0');drawWays(c,X,Z,HIGHWAYS.slice(1),4,'#ffb454b0');drawWays(c,X,Z,HIGHWAYS.slice(0,1),7,'#ff9a2eb0');
       drawRail(c,X,Z,2);for(const q of STATIONS)pin(q,LINES[q.line].color,3);for(let i=0;i<TRAINS;i++){const a=trainAt(self.body.clock,i),t=poseAt(a.s,a.line);c.fillStyle='#fff';c.fillRect(X(t.x)-3,Z(t.z)-3,6,6);}
-      const r=regionOf(self.place.region);pin(r.camp,p.found[r.id-1]?'#fade34':'#8c97cc',4);pin(r.gate,p.done[r.id-1]?'#26c9a0':'#c06bff',4);if(p.cleared>=REGIONS.length)pin(TOWER_GATE,p.zero?'#26c9a0':'#ff4a4a',4);}
+      pin(LIGHT.camp,'#fade34',4);const r=regionOf(self.place.region);pin(r.camp,p.found[r.id-1]?'#fade34':'#8c97cc',4);pin(r.gate,p.done[r.id-1]?'#26c9a0':'#c06bff',4);if(p.cleared>=REGIONS.length)pin(TOWER_GATE,p.zero?'#26c9a0':'#ff4a4a',4);}
     for(const m of monsters)if(m.hp>0){const x=X(m.x),z=Z(m.z),r=m.boss?4:2;if(x>0&&x<w&&z>0&&z<h){c.fillStyle='#ff3d96';c.fillRect(x-r,z-r,r*2,r*2);}}
     c.save();c.translate(w/2,h/2);c.rotate(-yaw);c.fillStyle='#fff';c.strokeStyle='#070817';c.lineWidth=2;c.beginPath();c.moveTo(0,-9);c.lineTo(6,7);c.lineTo(0,3);c.lineTo(-6,7);c.closePath();c.stroke();c.fill();c.restore();
   }
@@ -118,6 +123,6 @@ export function objective(self,monsters=[]){
   return {text:`${d.name}에 도전하세요`,target:r.gate};
 }
 // 몬스터가 나보다 많이 센 곳인가. 어디든 갈 수 있으므로 이름 옆에 미리 알려 준다.
-export const risky=self=>self.place.k==='field'&&regionOf(self.place.region).levels[0]>self.progress.level+4;
-export const placeName=self=>{const q=self.place;if(self.body.ride==='train'){const t=trainAt(self.body.clock,self.body.train);const name=STATIONS.find(q=>q.id===(t.station||t.next)).name;return t.station?name+'역':'다음 역 '+name;}if(q.k==='dungeon')return dungeonOf(q.id).name;const r=regionOf(q.region);return self.safe?`${nearTower(self.body.pos)?'제로의 탑':r.camp.name} (안전)`:`${r.name}, 레벨 ${r.levels[0]}~${r.levels[1]}${risky(self)?' 위험!':''}`;};
+export const risky=self=>self.place.k==='field'&&!inLight(self.body.pos)&&regionOf(self.place.region).levels[0]>self.progress.level+4;
+export const placeName=self=>{const q=self.place;if(self.body.ride==='train'){const t=trainAt(self.body.clock,self.body.train);const name=STATIONS.find(q=>q.id===(t.station||t.next)).name;return t.station?name+'역':'다음 역 '+name;}if(q.k==='dungeon')return dungeonOf(q.id).name;if(inLight(self.body.pos))return LIGHT.name+' (안전)';const r=regionOf(q.region);return self.safe?`${nearTower(self.body.pos)?'제로의 탑':r.camp.name} (안전)`:`${r.name}, 레벨 ${r.levels[0]}~${r.levels[1]}${risky(self)?' 위험!':''}`;};
 export { DUNGEONS };

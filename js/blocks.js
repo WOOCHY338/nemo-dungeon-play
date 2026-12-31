@@ -52,6 +52,8 @@ export const CITY_GREEN = 47;
 export const CITY_PURPLE = 48;
 // 막기만 하고 보이지 않는 칸. 움직이는 문(승강기, 개찰구)의 그림은 train.js가 그린다.
 export const DOORWAY = 49;
+// 건물이 서 있는 칸. 막기만 하고 보이지 않는다. 겉모습은 buildings.js가 그린다.
+export const BUILDING = 50;
 
 // block(이름, top타일, side타일, bottom타일, 추가속성)
 function block(name, top, side, bottom, extra = {}) {
@@ -102,6 +104,7 @@ export const BLOCKS = {
   [CITY_GREEN]: block('하늘색 전광판', 'city_brass', 'city_green', 'city_brass'),
   [CITY_PURPLE]: block('분홍 전광판', 'city_brass', 'city_purple', 'city_brass'),
   [DOORWAY]: uni('자동문', 'glass', { opaque: false }),
+  [BUILDING]: uni('건물', 'glass', { opaque: false }),
 };
 for (let id = FLOW_MIN; id <= FALLING_WATER; id++) {
   BLOCKS[id] = uni('흐르는 물', 'water', { opaque: false, transparent: true, liquid: true, solid: false });

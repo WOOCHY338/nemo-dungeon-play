@@ -16,7 +16,7 @@ const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const inCamp=p=>REGIONS.some(r=>flat(p,r.camp)<=r.camp.radius||flat(p,r.gate)<=GATE_REACH+1);
 export const atGate=(p,region)=>{const g=regionOf(region).gate;return flat(p,g)<=GATE_REACH&&Math.abs(p.y-g.y)<4;};
 // 섬 둘레의 바다까지가 갈 수 있는 세상이다. 남쪽 바다 밖(z 272부터)의 던전이 보이지 않을 만큼 안쪽에 둔다.
-export const WORLD=Object.freeze({x:0,z:-210,radius:320});
+export const WORLD=Object.freeze({x:0,z:-210,radius:346});
 export const inWorld=(x,z)=>Math.hypot(x-WORLD.x,z-WORLD.z)<=WORLD.radius;
 // 그 자리가 속한 구역. 도시와 던전 문 둘레는 반드시 그 구역이고, before를 주면 경계에서 이름이 자꾸 바뀌지 않게 조금 더 머문다.
 export function zoneOf(p,before=0){

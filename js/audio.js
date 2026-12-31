@@ -125,6 +125,8 @@ export const SOUNDS={
   hurt:a=>{a.thump({gain:.5,freq:80});a.synth(196,.2,{gain:.11,to:120,type:'square',open:3});a.hiss(900,.12,{gain:.5});a.tone(520,260,.14,{type:'square',gain:.1});},
   death:a=>{a.synth(330,1.3,{gain:.15,to:41});a.glitch(10,.07,{gain:.035,delay:.2,freq:360});a.thump({gain:.5,delay:1,freq:58});},
   warn:a=>{for(const d of[0,.09])a.tone(740,740,.06,{type:'square',gain:.07,delay:d});},
+  // 탈것 사고: 쇠가 우그러지는 소리, 깨지는 유리, 굴러가는 조각
+  crash:a=>{a.thump({gain:1,freq:48});a.hiss(300,.7,{gain:.7,type:'lowpass'});a.hiss(2600,.3,{gain:.5,q:.4});a.synth(92,.6,{gain:.2,to:30,type:'square',open:4});for(let i=0;i<9;i++)a.tone(1600+Math.random()*2600,900+Math.random()*900,.1+Math.random()*.14,{type:'triangle',gain:.07,delay:.08+i*.055+Math.random()*.03});for(const d of[.42,.66,.84])a.thump({gain:.35,delay:d,freq:90});a.hiss(1200,1.3,{gain:.1,q:.6,delay:.7,rise:.4});a.synth(262,1.5,{gain:.1,to:41,delay:.5});},
   // 길을 막은 플레이어에게 울리는 경적
   honk:a=>{for(const d of[0,.2])a.synth(349,.15,{gain:.07,delay:d,type:'square',open:5});},
   // 거리와 전철의 소리. k는 가까울수록 1에 가깝다.

@@ -6,7 +6,7 @@ import { waterLevel, waterHeight, isLiquid } from './blocks.js';
 import { surfaceKind } from './surface.js';
 import { useTiles } from './textures.js';
 import { SPAN } from './toon-tiles.js';
-import { AIR, BEDROCK, BLOCKS, isOpaque, isTransparent, DOORWAY, LEAVES, SPRUCE_LEAVES, GRASS, DIRT, STONE, SAND, SNOW, GRAVEL, SNOW_GRASS, ICE, CORAL, COAL_ORE, IRON_ORE, GOLD_ORE, REDSTONE_ORE, DIAMOND_ORE } from './blocks.js';
+import { AIR, BEDROCK, BLOCKS, isOpaque, isTransparent, DOORWAY, BUILDING, LEAVES, SPRUCE_LEAVES, GRASS, DIRT, STONE, SAND, SNOW, GRAVEL, SNOW_GRASS, ICE, CORAL, COAL_ORE, IRON_ORE, GOLD_ORE, REDSTONE_ORE, DIAMOND_ORE } from './blocks.js';
 
 export { CHUNK, HEIGHT, SEA }; // main.js 등에서 import해 사용(예: 안개 거리 계산)
 
@@ -407,7 +407,7 @@ export class World {
         let here = at(0, y, z) - 1;
         for (let x = 0; x < CHUNK; x++) {
           const id = pad[++here];
-          if (id === AIR || id === DOORWAY) continue;
+          if (id === AIR || id === DOORWAY || id === BUILDING) continue;
           const transp = TRANSP[id] === 1, liquid = WATER_LEVEL[id] > 0, height = liquid ? WATER_HEIGHT[id] : 1;
           let skyB = -1;
           for (let fi = 0; fi < 6; fi++) {

@@ -62,7 +62,7 @@ export class GraphicsSettings {
     const far = distance * CHUNK - 4;
     this.scene.fog.near = this.indoor ? 14 : Math.max(8, far - CHUNK * 4.4) /* 안개가 가까이부터 낀다 */;
     this.scene.fog.far = this.indoor ? Math.min(far, 66) : far;
-    this.camera.far = far + CHUNK * 2;
+    this.camera.far = this.indoor ? far + CHUNK * 2 : far + 300; // 땅은 안개까지만 있지만 건물(buildings.js)은 더 멀리 보인다
     this.camera.updateProjectionMatrix();
     this.ui('rd-val').textContent = distance;
   }

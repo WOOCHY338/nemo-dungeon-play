@@ -9,6 +9,8 @@ import { wallsNear } from './city.js';
 import { updateScreens } from './screens.js';
 import { TOWNS } from '../shared/towns.js';
 import { Keepers } from './keepers.js';
+import { Buildings } from './buildings.js';
+import { LightCity } from './light-view.js';
 import { Telegraph } from './telegraph.js';
 const rgb=c=>new T.Color(Math.min(1,c[0]),Math.min(1,c[1]),Math.min(1,c[2]));
 // 빛나는 면: 네모 칸 무늬가 위로 흐른다.
@@ -72,7 +74,7 @@ function townSigns(id){
 const SHOW=100,HIDE=125; // 구역 원의 가장자리까지 이만큼 가까우면 보이고, 이만큼 멀어지면 숨긴다.
 export class Places{
   constructor({scene,world,gfx,camera,library}){
-    Object.assign(this,{scene,world,gfx,camera,library});this.decor=new CityDecor({scene,world,gfx});this.root=new T.Group();scene.add(this.root);this.time=0;this.key='';this.bars=[];this.portals=[];this.exit=null;this.edge=null;this.views=new Map();this.towerOpen=false;
+    Object.assign(this,{scene,world,gfx,camera,library});this.decor=new CityDecor({scene,world,gfx});this.root=new T.Group();scene.add(this.root);this.time=0;this.key='';this.bars=[];this.portals=[];this.exit=null;this.edge=null;this.views=new Map();this.towerOpen=false;this.buildings=new Buildings({scene,world,gfx});this.light=null;
   }
   // 마지막 던전의 문을 열거나 닫은 모습으로 바꾼다. 구역 표시가 아직 없으면 기억했다가 만들 때 쓴다.
   setTower(open){if(this.towerOpen===!!open)return;this.towerOpen=!!open;this.views.get(1)?.setTower(this.towerOpen);}
@@ -109,8 +111,10 @@ export class Places{
     for(const root of[a.root,v.root,v.decor.root,v.keepers.root])root.traverse(o=>{if(o.frustumCulled){o.frustumCulled=false;culled.push(o);}});
     return ()=>{for(const o of culled)o.frustumCulled=true;this.scene.remove(mark.root);a.dispose();};
   }
+  // 탈것이 하늘을 나는 차에 부딪혔는가
+  hit(p){if(this.light?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<2.4)return true;}return false;}
   update(dt,place,eye){
-    this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
+    this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.buildings.update(this.time,eye,!!this.edge);if(this.light)this.light.visible=!!this.edge&&this.light.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
     if(this.edge){
       this.edge.material.uniforms.uTime.value=this.time;this.edge.material.uniforms.uEye.value.copy(eye);this.edge.position.y=eye.y;let made=false;
       // 돌아다니다 만들면 화면이 멈칫하므로, 불러오는 화면이 떠 있는 첫 몇 프레임에 하나씩 모두 만들어 둔다.
@@ -119,6 +123,8 @@ export class Places{
         if(!v&&!made){made=true;v=new RegionView({scene:this.scene,world:this.world,gfx:this.gfx,library:this.library,metal:this.decor.metal},r);v.setTower(this.towerOpen);this.views.set(r.id,v);}
         if(!v)continue;v.visible=d<(v.shown?HIDE:SHOW);if(v.shown)v.update(this.time,this.camera,eye);
       }
+      if(!made&&!this.light&&this.library.templates.size){made=true;this.light=new LightCity({scene:this.scene,world:this.world,gfx:this.gfx,library:this.library,metal:this.decor.metal,sign,townSigns});}
+      if(this.light?.shown)this.light.update(this.time,this.camera,eye);
       if(!made&&!this.warm){this.warm=true;this.cool=this.warmUp();}
     }
     // 열린 문의 창살은 바닥으로 내려간다.

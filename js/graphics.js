@@ -97,6 +97,8 @@ vec3 nwHorizonDir(vec3 d) {
   float l = length(h);
   return l > 1e-4 ? h / l : vec3(0.0);
 }
+// 아래를 내려다볼 때는 안개가 어두운 보랏빛으로 가라앉는다.
+vec3 nwDeep(vec3 c, float y) { return mix(c, c * vec3(0.2, 0.14, 0.42), smoothstep(0.03, 0.5, -y)); }
 vec3 nwSkyOut(vec3 c) { return linearToOutputTexel(vec4(c, 1.0)).rgb; }
 `;
 
@@ -152,7 +154,7 @@ vec4 nwClouds(vec3 d) {
 }
 void main() {
   vec3 d = normalize(vDir);
-  vec3 col = nwSkyBase(nwHorizonDir(d));
+  vec3 col = nwDeep(nwSkyBase(nwHorizonDir(d)), d.y);
   float above = smoothstep(-0.01, 0.01, d.y);
   if (uStars > 0.0) {
     vec3 p = d * 260.0;
@@ -178,7 +180,7 @@ const FOG_GLSL = /* glsl */`
 #ifdef USE_FOG
   float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
   vec3 nwFogDir = nwHorizonDir( normalize( vNwWorld - cameraPosition ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, nwSkyOut( nwSkyBase( nwFogDir ) ), fogFactor );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, nwSkyOut( nwDeep( nwSkyBase( nwFogDir ), normalize( vNwWorld - cameraPosition ).y ) ), fogFactor );
 #endif
 `;
 

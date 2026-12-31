@@ -97,7 +97,7 @@ progress,progress::-webkit-progress-bar{background:var(--plate-low);border-radiu
 /* 화면 배치(2026-12-31): 왼쪽 위 체력, 오른쪽 위 작은 지도와 할 일, 오른쪽 아래 무기. 가운데는 싸움이 보이게 비운다. */
 .status-box{top:30px;bottom:auto;left:28px}
 .place-box{top:20px;right:22px;width:234px;max-width:none;padding:0 0 12px;border:0;outline:0;gap:6px;justify-items:stretch;text-align:left;background:#070817c4;clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);border-top:3px solid var(--brass)}
-#minimap{width:100%;height:auto;aspect-ratio:7/5;image-rendering:pixelated}#zone{padding:0 14px;font-size:16px;font-weight:800;color:var(--hot)}#objective{padding:0 14px;font-size:13px;color:var(--text);align-items:flex-start}#arrow{margin-top:2px}
+#minimap{width:100%;height:auto;aspect-ratio:7/5}#zone{padding:0 14px;font-size:16px;font-weight:800;color:var(--hot)}#objective{padding:0 14px;font-size:13px;color:var(--text);align-items:flex-start}#arrow{margin-top:2px}
 .toolbar{left:auto;right:22px;transform:none;bottom:22px}.toolbar button,.move{clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);border:0}.toolbar kbd{left:8px}#upgrade-dot{top:auto;bottom:0}
 #fps{left:28px;right:auto;bottom:14px}#message{bottom:128px}
 button.primary,.button-row button,.entry-welcome button,dialog>button,#pause .panel>button{clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);border:0}

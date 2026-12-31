@@ -70,7 +70,7 @@ export class Smoke{
 }
 
 // 날아다니는 차. 앞은 +x다. 앞에 흰 등, 뒤에 붉은 등, 아래에 네온이 있다.
-const car=k=>shape('car'+k,p=>{const body=[0xffdc1c,0xff3a6a,0xf2f0ff][k],glow=[METAL.green,METAL.amber,METAL.copper][k],hull=(x,y,z,w,h,d,c)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z});
+export const car=k=>shape('car'+k,p=>{const body=[0xffdc1c,0xff3a6a,0xf2f0ff][k],glow=[METAL.green,METAL.amber,METAL.copper][k],hull=(x,y,z,w,h,d,c)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z});
   hull(0,0,0,4.4,.85,2,body);hull(-.35,.42,0,2.5,.85,1.6,0x101a34);hull(1.75,-.12,0,1.3,.5,1.9,body);p.box(2.2,.02,0,.12,.14,1.3,0xf4fbff).box(-2.14,.06,0,.12,.14,1.4,0xff2430).box(0,-.42,0,3,.08,1.3,glow);
   for(const s of[-1,1]){p.geo(softBox(1.5,.1,.5,3,3),body,{x:-1.9,y:.62,z:s*.75,rz:-.35});for(const x of[-1.35,1.35])p.tube(x,-.16,s*1.1,.42,.24,METAL.dark,{sides:12}).tube(x,-.3,s*1.1,.36,.06,glow,{sides:12});}});
 
@@ -81,7 +81,7 @@ function signBoard(){
   WORDS.forEach((w,i)=>{const x=i*128,tint=TINT[i%3],solid=i%4===1,n=[...w].length,step=Math.min(150,440/n);c.fillStyle=solid?tint:'#0c0d1a';c.fillRect(x,0,128,512);c.strokeStyle=solid?'#0c0d1a':tint;c.lineWidth=8;c.strokeRect(x+9,9,110,494);c.fillStyle=solid?'#0c0d1a':tint;c.font=`900 ${Math.min(92,step*.86)|0}px "Malgun Gothic",sans-serif`;[...w].forEach((ch,k)=>c.fillText(ch,x+64,256+(k-(n-1)/2)*step));});
   const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return board=fadeAway(new T.MeshBasicMaterial({map,toneMapped:false,side:T.DoubleSide}));
 }
-function signMesh(spots){
+export function signMesh(spots){
   const p=[],uv=[];for(const {x,y,z,f:[fx,fz],text,size=1} of spots){const w=.95*size,h=3.8*size,u=(text%COLS)/COLS,v=1/COLS;
     for(const s of[1,-1]){const nx=-fz*s*.09,nz=fx*s*.09,q=(a,b)=>[x+fx*a*w*s+nx,y+b*h,z+fz*a*w*s+nz],A=q(-1,-1),B=q(1,-1),D=q(1,1),E=q(-1,1);p.push(...A,...B,...D,...A,...D,...E);uv.push(u,0,u+v,0,u+v,1,u,0,u+v,1,u,1);}}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeBoundingSphere();const m=new T.Mesh(g,signBoard());return m;

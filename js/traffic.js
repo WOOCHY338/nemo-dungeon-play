@@ -1,18 +1,19 @@
 // traffic.js — 큰길과 하늘 고속도로를 달리는 차·오토바이·트럭, 갓길과 도시를 걷는 사람들. 전철의 사람들은 metro.js가 정하고 여기서 걷고 그린다.
-// 눈에 보이기만 한다. 부딪히거나 전투 규칙에 영향을 주지 않는다. 대신 차는 플레이어와 사람 앞에서 멈추고, 사람은 플레이어를 보면 멈춰서 말을 건다.
+// 전투 규칙에는 영향을 주지 않는다. 탈것을 타고 차에 부딪히면 사고가 난다(hit). 걸을 때는 부딪히지 않는다. 차는 플레이어와 사람 앞에서 멈추고, 사람은 플레이어를 보면 멈춰서 말을 건다.
 // 탈것의 앞은 -Z이고 yaw는 rides.js와 같다. 길 위의 자리는 s(길을 따라 잰 거리)와 v(길이 뻗은 쪽에서 오른쪽이 +)로 적는다. 모두 오른쪽으로 다닌다.
 import * as T from '../lib/three.module.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { ROADS,alongWay,roadHits,postAt } from '../shared/roads.js';
 import { HIGHWAYS,RING,highwayHits } from '../shared/highway.js';
 import { REGIONS } from '../shared/regions.js';
+import { LIGHT,lightGap } from '../shared/light-city.js';
 import { isSolid } from './blocks.js';
 import { METAL } from './cyber.js';
 import { Metro,METRO_LINES } from './metro.js';
 import { OUTFIT_SHADE } from './player-style.js';
 import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape,sedanShape } from './rides.js';
 
-const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=20,STREET=[11,18],MAX_WALKERS=36,TOWN_WALK=9.5;
+const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=30,STREET=[11,18],CROWD=[17,28],MAX_WALKERS=46,TOWN_WALK=9.5;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),any=list=>list[Math.random()*list.length|0],mod=(a,m)=>((a%m)+m)%m;
 // top: 큰길에서의 빠르기(m/s). 고속도로에서는 1.5배로 달린다.
 const KINDS={bike:{top:12,half:1.4,wide:.9,turn:3},car:{top:10.5,half:2.1,wide:1.4,turn:2.6},truck:{top:8,half:3,wide:1.6,turn:2.2}};
@@ -86,7 +87,7 @@ export class Traffic{
   // s: {on: 필드에 있는가, run: 시간이 흐르는가, pos, riding: 탈것에 탔는가, train: 탄 열차 번호나 -1, clock: 열차 시각, eye: 카메라}
   update(dt,{on,run,pos,riding,train=-1,clock=0,eye}){
     if(!this.meshes){if(!this.library.templates.has('player'))return;this.build();}
-    const high=this.gfx.quality==='high',bodies=STREET[high?1:0];if(this.count<(high?MAX_WALKERS:22))this.makeBody();
+    const high=this.gfx.quality==='high',busy=this.busy=lightGap(pos.x,pos.z)<30,bodies=(busy?CROWD:STREET)[high?1:0];if(this.count<(high?MAX_WALKERS:28))this.makeBody();
     this.near={};if(!on){if(this.at||this.cars.length)this.clear();return;}
     this.visible=true;this.metro.read(clock);this.riding=riding;if(!run&&this.at)dt=0;this.time+=dt;
     // 순간 이동했으면 새 자리에서 처음부터 채운다.
@@ -101,13 +102,13 @@ export class Traffic{
   fill(fresh,high,bodies,eye){
     const {x,z}=this.at,far=this.range,gone=o=>Math.hypot(o.x-x,o.z-z)>far+14;
     this.cars=this.cars.filter(c=>!gone(c)&&!(c.stuck>7&&this.hidden(c.x,c.z,eye)));this.walkers=this.walkers.filter(w=>{if(w.metro||!gone(w)&&!w.lost)return true;this.rest(w);return false;});
-    const near=SPOTS.filter(p=>Math.hypot(p.x-x,p.z-z)<far),clear=(px,py,pz,r)=>this.cars.every(c=>Math.hypot(c.x-px,c.z-pz)>r||Math.abs(c.y-py)>4),want=Math.min(high?MAX_CARS:13,Math.round(near.length*8/21));
+    const near=SPOTS.filter(p=>Math.hypot(p.x-x,p.z-z)<far),clear=(px,py,pz,r)=>this.cars.every(c=>Math.hypot(c.x-px,c.z-pz)>r||Math.abs(c.y-py)>4),want=Math.min(high?this.busy?MAX_CARS:20:this.busy?20:13,Math.round(near.length*8/21));
     if(near.length)for(let tries=fresh?160:12;tries--&&this.cars.length<want;){
       const p=any(near),way=WAYS[p.n],dir=Math.random()<.5?1:-1,d=Math.hypot(p.x-x,p.z-z);if(d<12||!fresh&&!this.hidden(p.x,p.z,eye)||!clear(p.x,p.y,p.z,13))continue;
       const roll=Math.random(),kind=roll<.45?'bike':roll<.82?'car':'truck',fast=kind!=='truck'&&Math.random()<.5,lane=laneOf(way,fast)*dir;alongWay(way,p.s,_p);const yaw=dir>0?_p.yaw:wrap(_p.yaw+Math.PI);
       const top=KINDS[kind].top*(.85+Math.random()*.3);this.cars.push({id:Math.random(),kind,way,dir,fast,s:p.s,x:_p.x+Math.cos(_p.yaw)*lane,z:_p.z-Math.sin(_p.yaw)*lane,y:smoothY(way,p.s),yaw,roll:0,pitch:0,spin:0,speed:top*.8,top,tint:any(TINTS),crew:Math.random()*6|0,stuck:0,wait:0});
     }
-    const camp=REGIONS.map(r=>r.camp).find(c=>Math.hypot(c.x-x,c.z-z)<far*.8),inTown=this.walkers.filter(w=>w.camp).length,townies=camp?Math.ceil(bodies*.55):0;
+    const camp=[...REGIONS,LIGHT].map(r=>r.camp).find(c=>Math.hypot(c.x-x,c.z-z)<far*.8),inTown=this.walkers.filter(w=>w.camp).length,townies=camp?Math.ceil(bodies*.55):0;
     for(let tries=fresh?200:12,town=inTown;tries--&&this.idle.length&&this.walkers.filter(w=>!w.metro).length<bodies;){
       const w={x:0,y:0,z:0,yaw:Math.random()*6.28,speed:0,pace:1.15+Math.random()*.6,phase:Math.random(),camp:null,goal:null,pause:0,talked:-99,blocked:0,lost:false};
       if(town<townies){const a=Math.random()*6.28,d=3+Math.random()*6;w.x=camp.x+Math.cos(a)*d;w.z=camp.z+Math.sin(a)*d;w.y=camp.y;w.camp=camp;}
@@ -132,7 +133,7 @@ export class Traffic{
     for(const o of this.cars){if(o===c)continue;const f=ahead(o,k.wide);if(f>22)continue;const same=Math.cos(o.yaw-c.yaw);if(same<-.5||same<.6&&o.id>c.id)continue;hold((f-k.half-KINDS[o.kind].half-1.6)*.9,Math.max(0,same)*o.speed);}
     for(const o of this.walkers){const f=ahead(o,k.wide);if(f<16)hold((f-k.half-1.4)*1.2,0);}
     const f=ahead(this.at,k.wide+(riding?.5:.2));if(f<20){hold((f-k.half-2)*1.2,0);blocker=f<k.half+5;}
-    c.speed+=clamp(want-c.speed,-26*dt,6*dt);c.speed=Math.max(0,c.speed);c.stuck=c.speed<.4?c.stuck+dt:0;
+    if(c.hit>this.time)want=0;c.speed+=clamp(want-c.speed,-26*dt,6*dt);c.speed=Math.max(0,c.speed);c.stuck=c.speed<.4?c.stuck+dt:0;
     c.wait=blocker&&c.speed<.6?c.wait+dt:0;if(c.wait>1.2&&this.time>this.honkAt){this.honkAt=this.time+4;this.onSound?.('honk',1);}
     const turn=clamp(off*4,-k.turn,k.turn)*Math.min(1,c.speed/3);c.yaw=wrap(c.yaw+turn*dt);const mx=-Math.sin(c.yaw)*c.speed*dt,mz=-Math.cos(c.yaw)*c.speed*dt;c.x+=mx;c.z+=mz;
     // 실제로 움직인 자리를 길에 비춰 s를 맞춘다.
@@ -141,6 +142,13 @@ export class Traffic{
     if(w===way)for(const j of JOINS){if(j.way!==w||(before-j.at)*(c.s-j.at)>0||Math.abs(c.s-before)>5||before===c.s)continue;if(Math.abs(wrap(j.yaw-c.yaw))<(w.closed?1.2:1.75)&&j.to.length>30&&Math.random()<.35){c.way=j.to;c.dir=j.dir;c.s=j.end;break;}}
     const y=smoothY(c.way,c.s),old=c.y;c.y+=(y-c.y)*ease(dt,9);const climb=dt?(c.y-old)/dt:0;c.pitch+=(Math.atan2(climb,Math.max(4,c.speed))-c.pitch)*ease(dt,6);
     c.roll+=(turn*(c.kind==='bike'?.22:c.kind==='car'?.08:.02)*Math.min(1,c.speed/6)-c.roll)*ease(dt,6);c.spin=(c.spin+c.speed/WHEEL*dt)%(Math.PI*2);
+  }
+  // 플레이어의 탈것이 달리는 차에 세게 닿았으면 그 차를 준다. 탈것은 앞뒤 두 동그라미로, 차는 네모로 본다.
+  hit({x,y,z,heading,speed,kind}){
+    const fx=-Math.sin(heading),fz=-Math.cos(heading),[long,r]=kind==='car'?[1.2,.85]:[.8,.38];
+    for(const c of this.cars){const dx=x-c.x,dz=z-c.z;if(dx*dx+dz*dz>30||y-c.y>(c.kind==='truck'?2.9:1.5)||c.y-y>1.7)continue;const cx=-Math.sin(c.yaw),cz=-Math.cos(c.yaw);if(Math.hypot(fx*speed-cx*c.speed,fz*speed-cz*c.speed)<5)continue;
+      const L=KINDS[c.kind].half-.1,W=c.kind==='bike'?.3:.9;for(const s of[-1,1]){const px=dx+fx*long*s,pz=dz+fz*long*s,f=px*cx+pz*cz,v=px*-cz+pz*cx;if(Math.hypot(Math.max(0,Math.abs(f)-L),Math.max(0,Math.abs(v)-W))<r){c.speed=0;c.hit=this.time+4;return c;}}}
+    return null;
   }
   // ---------- 사람 ----------
   // 그 자리에 설 수 있으면 서는 높이, 없으면 null. rise는 오르내릴 수 있는 높이다.

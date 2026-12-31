@@ -46,7 +46,7 @@ export class Player {
   get hw() { return RIDES[this.ride]?.half ?? HW; }
   get ph() { return RIDES[this.ride]?.tall ?? PH; }
   // 탈것에서 내린 상태로 되돌린다. train/u/v는 기차 번호와 기차 안의 자리다.
-  halt() { this.ride = ''; this.heading = this.yaw; this.speed = 0; this.turn = 0; this.boost = false; this.train = 0; this.u = 0; this.v = 0; }
+  halt() { this.ride = ''; this.crash = 0; this.heading = this.yaw; this.speed = 0; this.turn = 0; this.boost = false; this.train = 0; this.u = 0; this.v = 0; }
   // 그 자리에 몸이 들어가지 않으면 true
   inside(world) { const a = this.hw - E, p = this.pos; return this._slab(world, Math.floor(p.x - a), Math.floor(p.x + a), Math.floor(p.y + E), Math.floor(p.y + this.ph - E), Math.floor(p.z - a), Math.floor(p.z + a)); }
   // 오토바이나 하늘 차에 올라탄다. 둘레가 조금 울퉁불퉁하면 살짝 떠서 탄다. 자리가 없으면 false.
