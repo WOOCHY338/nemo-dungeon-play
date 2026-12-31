@@ -6,6 +6,7 @@ import { appearance } from '../shared/appearance.js';
 import { Parts,METAL } from './cyber.js';
 import { OUTFIT_SHADE } from './player-style.js';
 import { reducedMotion } from './effects.js';
+import { softBox } from './toon-shape.js';
 
 const SHADE={base:.82,y:.18,z:.06}; // cyber.js가 굽는 면 음영과 같은 값
 const {green:CYAN,copper:PINK,amber:YELLOW}=METAL,DARK=0x191c2c,COAL=0x0e101b,STEEL=0x4a5474,PALE=0xa9bbdc,RED=0xff2038,WHITE=0xf2fbff,SHELL=0x272d48;
@@ -18,36 +19,48 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k);
 export class Kit extends Parts{
   constructor(){super();this.g=[];}
   geo(g,color,o={}){super.geo(g,color,o);while(this.g.length<this.p.length/3)this.g.push(o.g??0);return this;}
-  // 가운데 (x,y,f)에 놓는 상자
-  block(x,y,f,w,h,d,color,o={}){return this.box(x,y,-f,w,h,d,color,o);}
-  // 옆모습 [[f,y],…]을 좌우로 w만큼 밀어낸 판. 모서리를 b만큼 깎는다. slim이면 위로 갈수록 좁아진다.
-  slab(points,w,color,{x=0,b=.025,slim=0,...o}={}){
-    const s=new T.Shape();points.forEach(([f,y],i)=>i?s.lineTo(f,y):s.moveTo(f,y));
-    const g=new T.ExtrudeGeometry(s,{depth:Math.max(.001,w-b*2),bevelEnabled:b>0,bevelSize:b,bevelThickness:b,bevelOffset:-b,bevelSegments:1,curveSegments:1});g.translate(0,0,-w/2+b);g.rotateY(Math.PI/2);
+  // 가운데 (x,y,f)에 놓는 덩이. 얇은 것 말고는 모서리를 둥글린다.
+  block(x,y,f,w,h,d,color,o={}){return this.geo(Math.min(w,h,d)<.07?new T.BoxGeometry(w,h,d):softBox(w,h,d,o.power??6,3),color,{x,y,z:-f,...o});}
+  // 옆모습 [[f,y],…]을 좌우로 w만큼 밀어낸 판. 둘레를 부드러운 곡선으로 잇고 모서리를 b만큼 둥글린다(hard면 각을 살린다). slim이면 위로 갈수록 좁아진다.
+  slab(points,w,color,{x=0,b=.025,slim=0,hard=false,...o}={}){
+    const s=new T.Shape(),n=points.length;if(hard||n<5)points.forEach(([f,y],i)=>i?s.lineTo(f,y):s.moveTo(f,y));else{const mid=(p,q)=>[(p[0]+q[0])/2,(p[1]+q[1])/2],soft=(p,q)=>[p[0]*.72+q[0]*.28,p[1]*.72+q[1]*.28];points.forEach((q,i)=>{const p=points[(i+n-1)%n],e=points[(i+1)%n],a=soft(q,p),c=soft(q,e);i?s.lineTo(...a):s.moveTo(...a);s.quadraticCurveTo(...q,...c);});s.closePath();}
+    const g=new T.ExtrudeGeometry(s,{depth:Math.max(.001,w-b*2),bevelEnabled:b>0,bevelSize:b,bevelThickness:b,bevelOffset:-b,bevelSegments:b>.02?2:1,curveSegments:3});g.translate(0,0,-w/2+b);g.rotateY(Math.PI/2);
     if(slim){const p=g.attributes.position,ys=points.map(q=>q[1]),lo=Math.min(...ys),hi=Math.max(...ys);for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)*(1-slim*(p.getY(i)-lo)/(hi-lo)));g.computeVertexNormals();}
     return this.geo(g,color,{x,...o});
+  }
+  // 앞뒤로 이어지는 둥근 몸통. rings는 [f, 가운데 높이, 반 높이, 반 너비]. color는 색이거나 (고리, 칸)=>색이고 칸은 오른쪽에서 위로 돈다.
+  loft(rings,color,{sides=16,square=.5,x=0,...o}={}){
+    const at=(r,a)=>{const c=Math.cos(a),s=Math.sin(a);return [x+Math.sign(c)*Math.abs(c)**square*r[3],r[1]+Math.sign(s)*Math.abs(s)**square*r[2],-r[0]];},rows=rings.map(r=>[...Array(sides)].map((_,i)=>new T.Vector3(...at(r,(i+.5)/sides*Math.PI*2)))),normal=(j,i)=>{const p=rows[Math.max(0,j-1)][i],q=rows[Math.min(rows.length-1,j+1)][i],a=rows[j][(i+1)%sides],b=rows[j][(i+sides-1)%sides];return new T.Vector3().subVectors(q,p).cross(new T.Vector3().subVectors(b,a)).normalize();},paint=typeof color==='function'?color:()=>color,groups=new Map(),up=rings.at(-1)[0]>rings[0][0]?1:-1;
+    const put=(c,v,m)=>{if(c==null)return;if(!groups.has(c))groups.set(c,{p:[],n:[]});const g=groups.get(c);v.forEach((q,k)=>{g.p.push(q.x,q.y,q.z);g.n.push(m[k].x,m[k].y,m[k].z);});};
+    for(let j=0;j+1<rows.length;j++)for(let i=0;i<sides;i++){const e=(i+1)%sides,v=[rows[j][i],rows[j][e],rows[j+1][e],rows[j+1][i]],m=[normal(j,i),normal(j,e),normal(j+1,e),normal(j+1,i)].map(q=>q.multiplyScalar(up)),k=up>0?[0,1,2,0,2,3]:[0,2,1,0,3,2];const out=v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).multiplyScalar(up),mid=m[0].clone().add(m[2]);if(mid.dot(new T.Vector3().addVectors(v[0],v[2]).multiplyScalar(.5).sub(new T.Vector3(x,(rings[j][1]+rings[j+1][1])/2,-(rings[j][0]+rings[j+1][0])/2)))<0)m.forEach(q=>q.negate());if(out.dot(m[0])<0)k.reverse();put(paint(j,i),k.map(t=>v[t]),k.map(t=>m[t]));}
+    for(const [j,s]of[[0,-up],[rows.length-1,up]]){const m=new T.Vector3(0,0,-s),c=new T.Vector3(x,rings[j][1],-rings[j][0]);for(let i=0;i<sides;i++){const a=rows[j][i],b=rows[j][(i+1)%sides],v=a.clone().sub(c).cross(b.clone().sub(c)).z*m.z>0?[c,a,b]:[c,b,a];put(paint(j?j-1:0,i),v,[m,m,m]);}}
+    for(const [c,{p,n}]of groups){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));this.geo(g,c,o);}return this;
+  }
+  // 옆을 보고 선 바퀴: 둥근 타이어와 오목한 휠, 빛나는 테
+  tire(x,y,f,r,w,neon,rim=STEEL){
+    const lathe=(pts,color,o={})=>{const g=new T.LatheGeometry(pts.map(q=>new T.Vector2(...q)),20);g.rotateZ(-Math.PI/2);this.geo(g,color,{x,y,z:-f,...o});};
+    lathe([[r*.7,-w/2],[r*.9,-w/2],[r,-w*.3],[r,w*.3],[r*.9,w/2],[r*.7,w/2]],COAL);lathe([[0,w*.34],[r*.3,w*.36],[r*.66,w*.2],[r*.72,w*.5]].reverse().map(q=>q),rim);lathe([[r*.72,-w*.5],[r*.66,-w*.2],[r*.3,-w*.36],[0,-w*.34]].reverse().map(q=>q),rim);
+    for(const s of[-1,1]){const g=new T.TorusGeometry(r*.76,r*.045,4,20);g.rotateY(Math.PI/2);this.geo(g,neon,{x:x+s*w*.5,y,z:-f,g:NEON});}return this;
   }
   pair(make){for(const s of[-1,1])make(s);return this;}
   build(){const g=super.build();g.setAttribute('aGlow',new T.Float32BufferAttribute(this.g,1));return g;}
 }
-// 속이 빈 고리 바퀴. x축을 보고 돈다. 끊어진 빛 조각과 안쪽 살이 있어서 도는 것이 보인다.
+// 오토바이 바퀴. x축을 보고 돈다. 살 다섯과 분홍 조각 하나가 있어서 도는 것이 보인다.
 export function wheelShape(){
-  const p=new Kit(),n=20,arc=Math.PI*2/n;
-  for(let i=0;i<n;i++){const a=i*arc,c=Math.cos(a),s=Math.sin(a),at=(r,w,h,l,color,g=0,x=0)=>p.box(x,s*r,c*r,w,h,l,color,{rx:Math.PI/2-a,g});
-    at(WHEEL-.04,.24,.08,.15,COAL);if(i%5===4)at(WHEEL-.02,.18,.05,.05,PINK,NEON);else at(WHEEL-.02,.045,.05,.146,CYAN,NEON); // 바닥에 닿는 겉과 가운데 빛줄
-    for(const x of[-.115,.115])at(WHEEL-.07,.03,.06,.128,i%5===4?PINK:CYAN,NEON,x); // 옆의 빛나는 고리
-    at(WHEEL-.13,.16,.05,.118,i%2?DARK:STEEL);
-    if(i%4===0){at(WHEEL-.2,.1,.1,.07,CYAN,NEON);at(WHEEL-.265,.13,.05,.05,PALE);}}  // 안쪽 톱니 다섯
+  const p=new Kit().tire(0,0,0,WHEEL,.2,CYAN,DARK);for(let i=0;i<5;i++){const a=i/5*Math.PI*2;for(const s of[-1,1])p.block(s*.075,Math.sin(a)*WHEEL*.4,Math.cos(a)*WHEEL*.4,.03,.075,WHEEL*.62,i?PALE:PINK,{rx:a,g:i?0:NEON});}
   return p.build();
 }
-export function bikeShape(){
-  const p=new Kit();
+// shell: 차체 색. 거리의 오토바이는 흰 차체에 색을 곱한다.
+export function bikeShape(shell=0xffe21f){
+  const p=new Kit(),SHELL=shell,LINE=shell===0xffe21f?PINK:YELLOW;
   // 배터리 몸통과 아래 골조
   p.slab([[-.42,.3],[-.5,.62],[-.2,.8],[.35,.86],[.5,.6],[.36,.3],[.2,.22],[-.3,.22]],.3,DARK);
-  p.slab([[-.3,.34],[-.36,.56],[-.1,.7],[.24,.74],[.34,.56],[.24,.34]],.42,SHELL);
+  p.slab([[-.3,.34],[-.36,.56],[-.1,.7],[.24,.74],[.34,.56],[.24,.34]],.42,STEEL,{b:.05});
   p.pair(s=>{for(let i=0;i<4;i++)p.block(s*.215,.42+i*.075,-.02+i*.02,.02,.035,.36-i*.03,i===3?YELLOW:CYAN,{g:NEON});p.block(s*.2,.27,-.02,.1,.07,.62,COAL).block(s*.255,.27,-.02,.015,.03,.56,PINK,{g:NEON});});
   // 연료통 자리의 각진 등판과 의자
-  p.slab([[-.16,.8],[-.06,.98],[.26,1.06],[.62,1.02],[.78,.92],[.42,.8]],.34,SHELL,{slim:.35,b:.03}).slab([[-.02,1],[.24,1.075],[.56,1.045],[.24,1.0]],.1,YELLOW,{b:.01});
+  p.slab([[-.16,.8],[-.06,.98],[.26,1.06],[.62,1.02],[.78,.92],[.42,.8]],.38,SHELL,{slim:.35,b:.07}).slab([[-.02,1],[.24,1.085],[.56,1.055],[.24,1.0]],.1,LINE,{b:.01});
+  // 앞바퀴를 감싸는 큰 덮개와 무릎 앞의 옆 덮개
+  p.loft([[1.36,.9,.03,.05],[1.22,.95,.09,.13],[1.0,1.0,.12,.17],[.74,1.04,.12,.18],[.5,1.02,.08,.15]],(j,i)=>i>2&&i<5?LINE:SHELL,{sides:10,square:.7}).pair(s=>p.slab([[.34,.34],[.2,.62],[.46,.92],[.8,.94],[.72,.62],[.5,.36]],.05,SHELL,{x:s*.25,b:.02}).slab([[.42,.52],[.52,.8],[.64,.82],[.56,.52]],.02,LINE,{x:s*.279,b:0}));
   p.slab([[-.78,.86],[-.72,.92],[-.2,.87],[-.1,.8],[-.62,.79]],.28,COAL).block(0,.915,-.5,.2,.02,.05,PINK,{g:NEON}).block(0,.905,-.38,.2,.02,.03,PINK,{g:NEON});
   // 앞 덮개: 앞바퀴 위로 뻗은 부리와 세로로 갈라진 등
   p.slab([[.5,.96],[.6,1.1],[.94,1.08],[1.34,.96],[1.3,.93],[.9,.95]],.24,STEEL,{slim:.3}).slab([[.56,1.085],[.52,1.28],[.58,1.28],[.86,1.09]],.2,0x2b5c78,{b:.01,slim:.25}).block(0,1.27,.55,.15,.025,.03,CYAN,{g:NEON});
@@ -74,7 +87,8 @@ export function podShape(){
 }
 export const PODS=[[-.69,.42,1.24],[.69,.42,1.24],[-.69,.42,-1.24],[.69,.42,-1.24]];
 export function carShape(){
-  const p=new Kit();
+  const p=new Kit(),SHELL=0xffe21f,STEEL=0xf2f0ff;
+  p.loft([[2.02,.52,.07,.5],[1.9,.55,.13,.62],[1.5,.64,.19,.68],[1.05,.74,.2,.68],[.7,.78,.2,.62]],(j,i)=>i>2&&i<5&&j?COAL:SHELL,{square:.55}).loft([[-.72,.8,.22,.62],[-1.1,.82,.22,.66],[-1.5,.76,.2,.62],[-1.82,.68,.12,.5]],(j,i)=>i>2&&i<5?COAL:SHELL,{square:.55});
   // 바닥과 앞뒤 몸통. 가운데는 사람이 앉게 비워 둔다.
   p.slab([[-1.7,.26],[-1.75,.4],[1.72,.4],[1.6,.26]],.78,COAL).block(0,.25,0,.5,.03,2.6,CYAN,{g:NEON});
   p.slab([[.62,.4],[.62,.9],[.8,.92],[1.72,.68],[1.86,.56],[1.8,.4]],.72,SHELL,{slim:.22,b:.04}).slab([[.86,.905],[1.66,.7],[1.66,.72],[.86,.945]],.16,PINK,{b:0});
@@ -95,6 +109,19 @@ export function carShape(){
     bar(v(...DOME[0]),v(...DOME[1]));bar(v(...DOME[1]),v(...DOME[2]));bar(v(...DOME[2]),v(...DOME[3]));p.block(s*.2,DOME[1][1],DOME[1][2],.42,.035,.05,DARK).block(s*.2,DOME[2][1],DOME[2][2],.42,.035,.05,DARK);});
   // 의자와 운전대, 계기판
   p.slab([[-.5,.4],[-.62,1.12],[-.5,1.14],[-.36,.5],[.1,.48],[.12,.4]],.42,COAL).block(0,1.0,-.62,.3,.03,.02,PINK,{g:NEON}).block(0,.8,.6,.8,.1,.16,DARK).block(0,.86,.53,.5,.05,.02,CYAN,{g:NEON,rx:-.4}).block(0,.84,.42,.05,.05,.26,STEEL).block(0,.87,.3,.4,.045,.05,PALE).pair(s=>p.block(s*.2,.92,.3,.05,.13,.06,COAL));
+  return p.build();
+}
+// 거리의 차: 낮고 긴 쐐기 모양. 유리는 검어서 안이 보이지 않는다. 차체는 흰색이고 색은 traffic.js가 곱한다.
+export function sedanShape(){
+  const p=new Kit(),BODY=0xf4f4fa,GLASS=0x101a34,SHINE=0x4fb4dc;
+  p.loft([[-2.12,.66,.13,.7],[-2.05,.64,.24,.86],[-1.7,.62,.29,.93],[-.9,.58,.27,.94],[.2,.56,.25,.93],[1.1,.54,.23,.92],[1.75,.5,.18,.88],[2.08,.45,.11,.78],[2.16,.43,.06,.66]],(j,i)=>i>8&&i<15?COAL:BODY,{square:.42});
+  p.loft([[-1.72,.84,.05,.62],[-1.3,.94,.16,.66],[-.72,1.02,.22,.66],[-.1,1.02,.22,.65],[.5,.93,.15,.64],[1.05,.8,.04,.6]],(j,i)=>j>0&&j<4&&i>2&&i<5?BODY:i===2&&j===3||i===5&&j===3?SHINE:GLASS,{square:.5});
+  p.loft([[2.17,.33,.05,.6],[1.9,.29,.07,.9],[1.6,.28,.05,.92]],COAL,{square:.5}).block(0,.27,-1.95,1.7,.12,.34,COAL).block(0,.24,0,1.5,.04,2.5,CYAN,{g:NEON});
+  p.block(0,.52,2.12,1.1,.028,.04,CYAN,{g:NEON}).block(0,.72,-2.13,1.4,.05,.04,RED,{g:BRAKE}).slab([[1.2,.755],[1.9,.655],[1.9,.675],[1.2,.785]],.3,COAL,{b:0});
+  p.pair(s=>{for(const f of[1.32,-1.36]){p.tire(s*.86,.36,f,.36,.26,f>0?CYAN:PINK);p.slab([[f-.46,.42],[f-.4,.72],[f-.12,.84],[f+.16,.84],[f+.42,.7],[f+.48,.42],[f+.4,.42],[f+.3,.66],[f,.76],[f-.3,.66],[f-.38,.42]],.15,BODY,{x:s*.93,b:.03});}
+    p.block(s*.6,.54,2.06,.4,.07,.1,WHITE,{g:NEON}).block(s*.62,.44,2.08,.3,.02,.06,YELLOW,{g:NEON}).block(s*.945,.5,-.02,.02,.035,1.7,s<0?PINK:CYAN,{g:NEON}).block(s*.8,.94,.62,.2,.1,.1,COAL).block(s*.5,.4,-2.16,.2,.09,.06,YELLOW,{g:HOT});
+    p.slab([[-1.62,.86],[-1.75,1.12],[-2.12,1.16],[-2.0,.84]],.05,COAL,{x:s*.66,b:.01});});
+  p.slab([[-1.72,1.12],[-1.74,1.17],[-2.2,1.2],[-2.2,1.15]],1.5,BODY,{b:.02}).block(0,1.18,-2.2,1.3,.03,.03,RED,{g:BRAKE});
   return p.build();
 }
 const DOME=[[.44,.9,.8],[.33,1.56,.2],[.33,1.58,-.48],[.42,1.0,-.98]]; // 유리 덮개의 오른쪽 모서리 (x,y,f)
@@ -221,7 +248,7 @@ export class Rider{
       const d=to.clone().sub(from),l=clamp(d.length(),.05,(l1+l2)*.995);d.normalize();const a=Math.acos(clamp((l1*l1+l*l-l2*l2)/(2*l1*l),-1,1)),out=pole.clone().addScaledVector(d,-pole.dot(d)).normalize(),one=d.clone().multiplyScalar(Math.cos(a)).addScaledVector(out,Math.sin(a)),two=d.clone().multiplyScalar(l).addScaledVector(one,-l1),f=out.multiplyScalar(front);
       const q1=aim(one,f),q2=aim(two,f);upper.quaternion.copy(parent).invert().multiply(q1);lower.quaternion.copy(q1).invert().multiply(q2);return q2;};
     for(const [side,s]of[['R',1],['L',-1]]){
-      const shoulder=new T.Vector3(-s*.345,.5,0).applyQuaternion(lean).add(new T.Vector3(0,.84,0));reach(b.get('arm_'+side),b.get('forearm_'+side),lean,shoulder,local(p.hand,s),.24,.25,axis(p.elbow,s),-1);b.get('hand_'+side)?.quaternion.identity();
+      const shoulder=new T.Vector3(-s*.345,.5,0).applyQuaternion(lean).add(new T.Vector3(0,.84,0));reach(b.get('arm_'+side),b.get('forearm_'+side),lean,shoulder,local([p.hand[0]+.06,p.hand[1],p.hand[2]],s),.24,.25,axis(p.elbow,s),-1);b.get('hand_'+side)?.quaternion.identity();
       const shin=reach(b.get('leg_'+side),b.get('shin_'+side),none,new T.Vector3(-s*.14,HIP,0),local(p.foot,s),.4,.34,axis(p.knee,s),1);b.get('foot_'+side).quaternion.copy(shin).invert().multiply(spin(p.toe));
     }
     this.base=p.head;

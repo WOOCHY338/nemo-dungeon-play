@@ -270,7 +270,7 @@ export const WATER_GLSL = /* glsl */`
 		float fr = 0.06 + 0.86 * pow( 1.0 - max( dot( wn, nwV ), 0.0 ), 3.0 );
 		vec3 back = reflect( - nwV, wn ); back.y = abs( back.y );
 		vec3 seen = nwSkyBase( back );
-		if ( abs( vNwWorld.y - uNwMirrorY ) < 0.3 ) { vec4 p = uNwMirrorM * vec4( vNwWorld, 1.0 ); vec4 m = texture2D( uNwMirror, p.xy / p.w * 0.5 + 0.5 + w * 0.022 ); seen = mix( seen, m.rgb * m.rgb * 1.5, m.a ); }
+		if ( abs( vNwWorld.y - uNwMirrorY ) < 0.3 ) { vec4 p = uNwMirrorM * vec4( vNwWorld, 1.0 ); vec4 m = texture2D( uNwMirror, p.xy / p.w * 0.5 + 0.5 + w * 0.022 ); seen = mix( seen, m.rgb * m.rgb * 0.8, m.a ); }
 		vec3 h = normalize( nwV + uNwLightDir );
 		outgoingLight = mix( outgoingLight, seen, fr ) + uNwLightColor * nwShade * pow( max( dot( wn, h ), 0.0 ), 220.0 ) * 2.2;
 		diffuseColor.a = mix( diffuseColor.a, 1.0, fr );

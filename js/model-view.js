@@ -17,7 +17,7 @@ export const monsterClip=(state,age,hitAge,windup=43)=>state.hp<=0?['death',Math
 const LEAPS=new Set(['leap','hop']),AIR=.62,THROW={lob:.4,shot:.84};
 const bright=world=>world.matOpaque.color;
 // 제로(look:'zero')는 주인공 모델이라 동작이 더 많다. 공격 모양에 맞는 동작을 고르고, 쓰러지면 사라지지 않고 누워 있는다.
-const ZERO_EYE={y:1.655,z:.21};
+const ZERO_EYE={y:1.603,z:.158};
 const ZERO_SWING={slam:'attack-twohand',ring:'attack-twohand',arms:'attack-twohand',rush:'attack-thrust',vines:'attack-thrust',leap:'jump',hop:'jump'};
 export const zeroClip=(state,age,hitAge,windup,kind)=>{
   if(state.hp<=0)return ['death',Math.min(1,age/1.1)];if(state.phase==='dash')return ['run',(age*1.6)%1];
@@ -74,8 +74,8 @@ export class CombatModels {
     // 자리는 모델 좌표(위 +y, 앞 +z)로 적고, 뼈를 따라 움직이게 매단다.
     const hang=(bone,o)=>{const pivot=new T.Group();pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();pivot.add(o);bone.add(pivot);},lamp=(bone,x,y,z,w,h,d)=>{const b=new T.Mesh(this.box,this.zeroGlow);b.position.set(x,y,z);b.scale.set(w,h,d);hang(bone,b);lights.push(b);};
     const head=bones.head,chest=bones.chest??bones.torso??bones.spine,hand=bones.hand_R??bones.arm_R;
-    if(head)for(const s of[-1,1])lamp(head,s*.1,ZERO_EYE.y,ZERO_EYE.z,.085,.045,.03);if(chest)lamp(chest,0,1.12,.2,.1,.1,.04);
-    if(hand){held.position.set(-.345,.845,.025);held.rotation.x=Math.PI/2;held.scale.setScalar(1.3);hang(hand,held);}
+    if(head)for(const s of[-1,1])lamp(head,s*.069,ZERO_EYE.y,ZERO_EYE.z,.05,.034,.02);if(chest)lamp(chest,0,1.12,.2,.1,.1,.04);
+    if(hand){held.position.set(-.29,.815,.025);held.rotation.x=Math.PI/2;held.scale.setScalar(1.3);hang(hand,held);}
     const ring=new T.Mesh(this.zeroRing,this.zeroHalo);ring.position.y=.04;actor.root.add(ring);
     const cloth=/^(Tint_|Outfit_)/;
     actor.updateMaterial=(brightness=1,hit=false)=>{update(brightness,hit);lib.tint(skin,brightness,hit);if(!hit)for(const m of[skin.basic,skin.high])m.color.multiply(dark);for(const m of actor.meshes)if(!cloth.test(m.name))m.material=lib.high?skin.high:skin.basic;lib.weapons.update(held,lib.high,this.time);ring.scale.setScalar(1+Math.sin(this.time*3)*.12);};
@@ -220,7 +220,7 @@ export class RemoteModels {
   equipment(a){
     const p=a.target,key=JSON.stringify([p.weapon,p.gear,p.appearance]);if(key===a.equipmentKey)return;a.equipmentKey=key;a.items.clear();for(const m of a.gearMeshes){m.traverse(o=>{if(o.userData.ownedGeometry)o.geometry.dispose();});m.removeFromParent();}a.gearMeshes=[];a.held?.removeFromParent();a.held=null;
     const held=this.library.weapons.make(p.weapon||'sword',p.gear?.[p.weapon]||0),hand=a.bones.get('hand_R')||a.bones.get('arm_R');
-    if(hand){hand.add(held);const desired=new T.Matrix4().compose(new T.Vector3(-.345,.845,.025),new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,0,0)),new T.Vector3(1.3,1.3,1.3));held.applyMatrix4(new T.Matrix4().copy(a.binds.get(hand.name)).multiply(desired));a.held=held;}
+    if(hand){hand.add(held);const desired=new T.Matrix4().compose(new T.Vector3(-.29,.815,.025),new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,0,0)),new T.Vector3(1.3,1.3,1.3));held.applyMatrix4(new T.Matrix4().copy(a.binds.get(hand.name)).multiply(desired));a.held=held;}
     for(const slot of ['head','chest','feet']){
       const itemId=this.library.resolveItem(slot,p.gear?.[slot]||0);if(!itemId)continue;
       const group=this.library.item(itemId,a.itemPair);
@@ -230,10 +230,10 @@ export class RemoteModels {
         const fit=mesh.geometry.clone(),pos=fit.attributes.position;
         for(let i=0;i<pos.count;i++){
           let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-          if(slot==='head'){x*=.93;z*=.82;y+=.112;}
-          else if(slot==='chest'&&name==='torso'){x*=.98;z*=1.06;y=(y-.666)*.8+.84;}
-          else if(slot==='chest'){const pivot=name.endsWith('R')?-.3825:.3825;x=(x-pivot)*.86+(name.endsWith('R')?-.345:.345);z*=.92;y+=.08;}
-          else z*=1.12;
+          if(slot==='head'){x*=.62;z*=.6;y=1.69+(y-1.48)*.66;}
+          else if(slot==='chest'&&name==='torso'){x*=.8;z*=.78;y=(y-.666)*.8+.84;}
+          else if(slot==='chest'){const pivot=name.endsWith('R')?-.3825:.3825;x=(x-pivot)*.66+(name.endsWith('R')?-.265:.265);z*=.68;y+=.06;}
+          else{const s=Math.sign(x)||1;x=s*(.1+(Math.abs(x)-.15)*.68);y*=.84;z*=.94;}
           pos.setXYZ(i,x,y,z);
         }
         fit.applyMatrix4(a.binds.get(name));fit.computeVertexNormals();mesh.geometry=fit;mesh.userData.ownedGeometry=true;bone.add(mesh);a.gearMeshes.push(mesh);

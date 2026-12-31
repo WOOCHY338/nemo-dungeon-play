@@ -3,29 +3,30 @@
 // 축: 손잡이는 +Y, 날은 +X, 넓은 면은 ±Z를 본다. 손은 원점 근처를 쥔다.
 import * as T from '../lib/three.module.js';
 import { reducedMotion } from './effects.js';
+import { softBox } from './toon-shape.js';
 
 export const TIER_COLORS=[0x8d979c,0xf08a24,0x3fbf4a,0xb04be0,0x37b4ff,0xff4a26,0x1fd0ae];
 export const WEAPON_SHADE={base:.86,y:.15,z:.05}; // 기본 화질의 면 음영. 고화질은 litMaterial이 이 값을 나눠 낸다.
-const TEXEL=.32; // 무늬 한 장(16칸)이 덮는 길이
 const GOLD=0x8ea2cc,DARK=0x141624,WOOD=0x2a2e44,IRON=0x4a5270,STEEL=0x98a8cc,PALE=0xe2ecff,BRONZE=0x56618a,VINE=0x2c6a86,LEAF=0x26e2ff,MINT=0xc8f2ff,LILAC=0xd8c4ff,NIGHT=0x2a2450,ICE=0xb4dcff,FROST=0xeaf8ff,CHAR=0x24202e,EMBER=0xff7a3c,HOT=0xfade34,PEARL=0xe6ecff,FOAM=0xc4f6ff,DEEP=0x1f5a78,REEF=0xff2e92;
 
 // 상자를 모아 지오메트리 하나로 합친다.
 class Boxes{
-  constructor(shade){this.shade=shade;this.position=[];this.normal=[];this.uv=[];this.color=[];this.index=[];}
-  add(x,y,z,w,h,d,color,{rx=0,ry=0,rz=0}={}){
-    const box=new T.BoxGeometry(w,h,d),faces=[[d,h],[d,h],[w,d],[w,d],[w,h],[w,h]],c=new T.Color(color),s=this.shade,first=this.position.length/3;
-    box.applyMatrix4(new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1)));
-    const {position,normal,uv}=box.attributes;
-    for(let i=0;i<position.count;i++){
-      const [u,v]=faces[i>>2],k=s?s.base+s.y*normal.getY(i)+s.z*normal.getZ(i):1;
-      this.position.push(position.getX(i),position.getY(i),position.getZ(i));this.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));
-      this.uv.push(uv.getX(i)*u/TEXEL,uv.getY(i)*v/TEXEL);this.color.push(c.r*k,c.g*k,c.b*k);
-    }
-    for(const i of box.index.array)this.index.push(first+i);box.dispose();return this;
+  constructor(shade){this.shade=shade;this.position=[];this.normal=[];this.color=[];this.index=[];}
+  geo(g,color,m){
+    g.applyMatrix4(m);const {position,normal}=g.attributes,c=new T.Color(color),s=this.shade,first=this.position.length/3;
+    for(let i=0;i<position.count;i++){const k=s?s.base+s.y*normal.getY(i)+s.z*normal.getZ(i):1;this.position.push(position.getX(i),position.getY(i),position.getZ(i));this.normal.push(normal.getX(i),normal.getY(i),normal.getZ(i));this.color.push(c.r*k,c.g*k,c.b*k);}
+    if(g.index)for(const i of g.index.array)this.index.push(first+i);else for(let i=0;i<position.count;i++)this.index.push(first+i);g.dispose();return this;
+  }
+  add(x,y,z,w,h,d,color,{rx=0,ry=0,rz=0}={}){return this.geo(Math.min(w,h,d)<.034?new T.BoxGeometry(w,h,d):softBox(w,h,d,4),color,new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz)),new T.Vector3(1,1,1)));}
+  // 납작한 도형: points는 x·y 둘레, 가운데(또는 ridge)가 두껍고 가장자리는 날처럼 얇다
+  plate(points,d,color,ridge=null){
+    const n=points.length,c=ridge??[points.reduce((a,p)=>a+p[0],0)/n,points.reduce((a,p)=>a+p[1],0)/n],p=[];const turn=points.reduce((a,q,i)=>{const e=points[(i+1)%n];return a+q[0]*e[1]-e[0]*q[1];},0)>0;
+    for(let i=0;i<n;i++){const [a,b]=turn?[points[i],points[(i+1)%n]]:[points[(i+1)%n],points[i]];p.push(...a,0,...b,0,...c,d/2,...b,0,...a,0,...c,-d/2);}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.computeVertexNormals();return this.geo(g,color,new T.Matrix4());
   }
   build(){
     if(!this.index.length)return null;const g=new T.BufferGeometry();
-    for(const [name,size]of[['position',3],['normal',3],['uv',2],['color',3]])g.setAttribute(name,new T.Float32BufferAttribute(this[name],size));
+    for(const [name,size]of[['position',3],['normal',3],['color',3]])g.setAttribute(name,new T.Float32BufferAttribute(this[name],size));
     g.setIndex(this.index);g.computeBoundingBox();g.computeBoundingSphere();return g;
   }
 }
@@ -35,7 +36,8 @@ const i5=x=>x>0?HOT:EMBER; // 용암 무기 둘레의 불티 색
 function sword(t,b,g,s){
   const c=TIER_COLORS[t];
   const grip=(h,color)=>{b.add(0,-.035,0,.055,h,.055,color);for(let i=0;i<3;i++)b.add(0,-.1+i*.06,0,.064,.018,.064,t>2?GOLD:WOOD);};
-  const blade=(L,w,d,edge,core,taper)=>{b.add(0,.13+L/2,0,w,L,d,edge);b.add(0,.13+L/2,0,w*.62,L,d*1.35,core);for(let i=1;i<=taper;i++)b.add(0,.13+L+.05*i-.025,0,w*(1-i/(taper+1)),.05,d,edge);};
+  // 외날 카타나처럼 한쪽이 곧고 끝이 비스듬한 날. 가운데 심이 비쳐 보인다.
+  const blade=(L,w,d,edge,core,taper)=>{const y=.13,top=y+L+.05*taper+.06,h=w/2;b.plate([[-h,y],[h,y],[h*1.12,y+L*.55],[h*.96,y+L],[-h*.55,top],[-h*.92,y+L*.5]],d*2.1,edge,[-h*.15,y+L*.5]).plate([[-h*.72,y],[h*.42,y],[h*.5,y+L*.55],[h*.36,y+L*.94],[-h*.5,y+L*1.02],[-h*.68,y+L*.5]],d*2.7,core,[-h*.15,y+L*.45]);};
   if(t===0){grip(.21,DARK);b.add(0,-.155,0,.075,.045,.07,IRON).add(0,.1,0,.2,.045,.075,IRON);blade(.5,.1,.03,0x9aa5ab,0x818d94,2);}
   if(t===1){
     grip(.21,DARK);b.add(0,-.16,0,.085,.055,.08,0x8f6a3c).add(0,.1,0,.26,.05,.085,BRONZE);for(const k of[-1,1])b.add(k*.13,.115,0,.04,.08,.09,BRONZE);
@@ -79,7 +81,8 @@ function sword(t,b,g,s){
 function axe(t,b,g,s){
   const c=TIER_COLORS[t],L=[.93,.96,1,1.03,1.06,1.075,1.09][t],top=L-.15,mid=top-.14;
   b.add(0,L/2-.15,0,.058,L,.058,t>2?0x3a2f45:WOOD);for(let i=0;i<3;i++)b.add(0,-.08+i*.075,0,.068,.022,.068,t>2?GOLD:DARK);
-  const half=(k,w,h,edge,core)=>b.add(k*(.03+w*.3),mid,0,w*.6,h*.62,.075,core).add(k*(.03+w*.68),mid,0,w*.36,h*.86,.055,core).add(k*(.03+w*.93),mid,0,w*.18,h,.04,edge);
+  // 초승달 모양 도끼날
+  const half=(k,w,h,edge,core)=>{const at=(x,y)=>[k*(.03+w*x),mid+h*y];b.plate([at(-.05,-.16),at(.55,-.3),at(.86,-.62),at(1.02,-.3),at(1.08,0),at(1.02,.3),at(.86,.62),at(.55,.3),at(-.05,.16)],.12,edge,at(.45,0)).plate([at(-.05,-.14),at(.5,-.24),at(.72,-.36),at(.8,0),at(.72,.36),at(.5,.24),at(-.05,.14)],.17,core,at(.35,0));};
   if(t===0){b.add(0,-.16,0,.075,.04,.075,IRON);half(1,.22,.26,0x9aa5ab,0x818d94);b.add(-.05,mid,0,.07,.1,.09,0x818d94);}
   if(t===1){b.add(0,-.165,0,.085,.05,.085,BRONZE);half(1,.27,.31,PALE,STEEL);b.add(0,mid,0,.1,.16,.1,BRONZE).add(-.08,mid,0,.09,.09,.09,STEEL);g.add(0,mid,0,.06,.07,.125,c).add(.15,mid,0,.035,.16,.09,c);}
   if(t===2){
@@ -118,7 +121,7 @@ const spin=(t,s,y,color)=>{if(t>3)for(const [x,o,z,w]of[[-.22,-.2,.08,.045],[.2,
 function spear(t,b,g,s){
   const c=TIER_COLORS[t],[edge,core,trim]=LOOK[t],top=1.02+t*.02,w=.13+t*.012;
   b.add(0,.36,0,.05,1.32,.05,t>2?0x3a2f45:WOOD).add(0,-.33,0,.075,.09,.075,trim).add(0,top,0,.1,.08,.1,trim);for(const y of[-.08,0,.08])b.add(0,y,0,.062,.022,.062,trim);
-  for(let i=0;i<5;i++)b.add(0,top+.08+i*.075,0,w*[.75,1,.8,.52,.24][i],.078,.03,edge).add(0,top+.08+i*.075,0,w*[.75,1,.8,.52,.24][i]*.5,.078,.05,core);
+  b.plate([[-w*.3,top+.03],[w*.3,top+.03],[w*.62,top+.15],[0,top+.52],[-w*.62,top+.15]],.075,edge,[0,top+.2]).plate([[-w*.16,top+.03],[w*.16,top+.03],[w*.3,top+.15],[0,top+.42],[-w*.3,top+.15]],.1,core,[0,top+.18]);
   if(t>0)for(const k of[-1,1])b.add(k*.1,top+.04,0,.05,.16,.05,trim,{rz:-k*.6});if(t>2)for(const k of[-1,1])b.add(k*.15,top+.14,0,.035,.14,.035,edge,{rz:-k*.25});
   g.add(0,top+.2,0,.028,.24,.064,c).add(0,top,0,.06,.05,.12,c);spin(t,s,top+.1,edge);
 }
@@ -161,10 +164,9 @@ function texture(w,h,pixel,filter){const data=new Uint8Array(w*h*4);for(let i=0;
 
 export class WeaponModels{
   constructor(gfx){
-    let seed=7;const grain=texture(16,16,()=>{seed=(Math.imul(seed,1103515245)+12345)&0x7fffffff;const v=214+(seed>>16)%42;return [v,v,v,255];},T.NearestFilter);grain.wrapS=grain.wrapT=T.RepeatWrapping;
     const light=texture(32,64,(x,y)=>{const r=Math.min(1,Math.hypot((x-15.5)/15.5,(y-31.5)/31.5));return [255,255,255,255*(1-r)**1.6|0];},T.LinearFilter);
     // 무기 재질은 모두가 함께 쓴다. 밝기는 월드 하나로 정해지므로 사람마다 따로 둘 필요가 없다.
-    this.pair={basic:new T.MeshBasicMaterial({map:grain,vertexColors:true}),high:gfx.litMaterial({map:grain,vertexColors:true},WEAPON_SHADE)};
+    this.pair={basic:new T.MeshBasicMaterial({vertexColors:true}),high:gfx.litMaterial({vertexColors:true},WEAPON_SHADE)};
     this.glow=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
     this.halo=new T.MeshBasicMaterial({map:light,vertexColors:true,transparent:true,opacity:.62,depthWrite:false,side:T.DoubleSide,toneMapped:false});
   }

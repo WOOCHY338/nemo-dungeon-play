@@ -10,15 +10,15 @@ import { isSolid } from './blocks.js';
 import { METAL } from './cyber.js';
 import { Metro,METRO_LINES } from './metro.js';
 import { OUTFIT_SHADE } from './player-style.js';
-import { Kit,Paint,Rider,NEON,BRAKE,PODS,WHEEL,AXLE,bikeShape,wheelShape,carShape,podShape } from './rides.js';
+import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape,sedanShape } from './rides.js';
 
 const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=20,STREET=[11,18],MAX_WALKERS=36,TOWN_WALK=9.5;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),any=list=>list[Math.random()*list.length|0],mod=(a,m)=>((a%m)+m)%m;
 // top: 큰길에서의 빠르기(m/s). 고속도로에서는 1.5배로 달린다.
 const KINDS={bike:{top:12,half:1.4,wide:.9,turn:3},car:{top:10.5,half:2.1,wide:1.4,turn:2.6},truck:{top:8,half:3,wide:1.6,turn:2.2}};
-const TINTS=[0xffffff,0xffd0dc,0xc8e4ff,0xfff0b8,0xd4c8ff,0xc4ffe4].map(c=>new T.Color(c));
-// 오토바이 셋, 차 둘의 운전하는 사람
-const CREW={bike:[{face:2,color:1},{face:12,color:4},{face:6,color:7}],car:[{face:14,color:2},{face:5,color:5}]};
+const TINTS=[0xf6f2ff,0xffdc1c,0xff3a6a,0x28d8e8,0x8a4cf0,0xff7a2a,0x3a3f68,0x5af0a0].map(c=>new T.Color(c));
+// 오토바이를 모는 사람 셋. 차와 트럭은 유리가 검어서 안이 보이지 않는다.
+const CREW={bike:[{face:2,color:1},{face:12,color:4},{face:6,color:7}]};
 const LINES=['안녕하세요!','오늘도 네온이 밝네요.','길 건널 때 차 조심하세요.','어디까지 가세요?','고속도로는 오토바이가 제맛이죠.','던전에 가시는 거예요? 조심하세요!','하늘 전철 타 보셨어요?','무기는 볼트네 가게가 최고예요.','회복약은 챙기셨어요?','요즘 몬스터가 부쩍 늘었어요.','저는 산책하는 중이에요.','"기억 삽니다" 광고, 좀 수상하지 않아요?','하늘 차 한 대 갖고 싶어요.','모험가님이죠? 응원할게요!'];
 
 // ---------- 길 정보 ----------
@@ -34,15 +34,16 @@ const laneOf=(way,fast)=>way===RING?fast?2:4.1:2.1;
 const smoothY=(way,s)=>{let y=0;for(const d of[-3,-1,1,3])y+=way.height(way.closed?mod(s+d,way.length):s+d);return y/4+1;};
 
 // ---------- 도형 ----------
-function truckShape(){
-  const p=new Kit(),DARK=0x191c2c,COAL=0x0e101b,STEEL=0x4a5474,SHELL=0x34406a,{green:CYAN,copper:PINK,amber:YELLOW}=METAL;
-  p.block(0,.42,-.1,1.7,.2,5.4,COAL).block(0,.3,0,1.3,.06,4.8,CYAN,{g:NEON});
-  p.block(0,1.65,-.95,1.96,2.2,3.7,STEEL).block(0,2.79,-.95,1.7,.1,3.4,DARK); // 짐칸
-  p.slab([[1.0,.5],[1.0,2.3],[1.7,2.3],[2.45,1.45],[2.6,1.1],[2.6,.5]],1.84,SHELL,{b:.05}); // 운전석
-  p.slab([[1.8,2.12],[1.86,2.2],[2.47,1.5],[2.42,1.42]],1.6,0x4b88a8,{b:0}).block(0,2.36,1.35,1.3,.1,.3,YELLOW,{g:NEON});
-  p.pair(s=>{p.block(s*.99,2.45,-.95,.03,.07,3.5,PINK,{g:NEON}).block(s*.99,.8,-.95,.03,.07,3.5,CYAN,{g:NEON});for(let i=0;i<3;i++)p.block(s*.99,1.6,-2+i*1.05,.03,.7,.12,i===1?YELLOW:CYAN,{g:NEON,rx:.5});
-    p.block(s*.93,1.75,1.55,.03,.5,.6,0x4b88a8).block(s*.62,.85,2.62,.4,.14,.05,0xf2fbff,{g:NEON}).block(s*.7,.75,-2.82,.36,.16,.05,0xff2038,{g:BRAKE}).block(s*.9,2.6,-2.82,.08,.2,.05,0xff2038,{g:BRAKE});
-    for(const f of[1.75,-.3,-1.9])p.block(s*.86,.32,f,.36,.44,.85,DARK).block(s*.86,.1,f,.3,.05,.7,CYAN,{g:NEON});});
+export function truckShape(){
+  const p=new Kit(),DARK=0x191c2c,COAL=0x0e101b,BODY=0xf4f4fa,GLASS=0x101a34,{green:CYAN,copper:PINK,amber:YELLOW}=METAL;
+  p.block(0,.5,-.1,1.7,.24,5.4,COAL).block(0,.36,0,1.3,.06,4.8,CYAN,{g:NEON});
+  p.block(0,1.72,-.95,2.0,2.2,3.7,BODY,{power:12}).block(0,2.86,-.95,1.7,.12,3.3,DARK); // 짐칸
+  p.loft([[1.0,1.5,.92,.94],[1.7,1.48,.92,.95],[2.3,1.26,.72,.93],[2.66,1.0,.46,.88],[2.76,.86,.26,.8]],(j,i)=>i>8&&i<15?COAL:j===2&&i>1&&i<6?GLASS:BODY,{square:.42}); // 운전석
+  p.block(0,2.42,1.4,1.3,.16,.36,YELLOW,{g:NEON}).block(0,.62,2.74,1.5,.18,.16,DARK).block(0,1.02,2.76,1.0,.05,.04,CYAN,{g:NEON});
+  p.pair(s=>{p.block(s*1.0,2.62,-.95,.03,.07,3.4,PINK,{g:NEON}).block(s*1.0,.84,-.95,.03,.07,3.4,CYAN,{g:NEON});
+    p.slab([[-2.3,1.1],[-.9,2.3],[-.35,2.3],[-1.75,1.1]],.02,YELLOW,{x:s*1.005,b:0,g:NEON}).slab([[-1.35,1.1],[.05,2.3],[.35,2.3],[-1.05,1.1]],.02,PINK,{x:s*1.005,b:0,g:NEON});
+    p.block(s*.945,1.72,1.72,.03,.5,.7,GLASS).block(s*.66,.86,2.74,.36,.14,.08,0xf2fbff,{g:NEON}).block(s*.7,.78,-2.86,.36,.16,.05,0xff2038,{g:BRAKE}).block(s*.9,2.6,-2.82,.08,.2,.05,0xff2038,{g:BRAKE}).block(s*1.08,1.9,2.0,.08,.42,.2,COAL);
+    for(const f of[1.75,-.75,-1.9])p.tire(s*.88,.46,f,.46,.32,f>0?CYAN:PINK);});
   return p.build();
 }
 // 탈것에 앉은 사람을 뼈가 없는 도형으로 굳힌다. 그래야 여럿을 한 번에 그린다.
@@ -73,8 +74,7 @@ export class Traffic{
     this.paint=new Paint(gfx,scan,'body');this.crewWear=new Paint(gfx,scan,'crew',OUTFIT_SHADE);this.crewSkin={basic:new T.MeshBasicMaterial({map}),high:gfx.litMaterial({map},skin)};
     this.walkSkin=this.library.material(file);this.walkWear=new Paint(gfx,scan,'wear',OUTFIT_SHADE,true);this.scan=scan;this.pairs=[this.paint,this.crewWear,this.crewSkin,this.walkSkin,this.walkWear];
     const many=(geometry,pair,count,tinted=false)=>{const m=new T.InstancedMesh(geometry,pair.basic??pair,count);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.receiveShadow=true;m.count=0;m.userData.pair=pair.basic?pair:null;if(tinted)for(let i=0;i<count;i++)m.setColorAt(i,TINTS[0]);this.root.add(m);return m;};
-    const pod=podShape(),car=mergeGeometries([carShape(),...PODS.map(([x,y,f])=>pod.clone().translate(x,y,-f))]);
-    this.meshes={bike:many(bikeShape(),this.paint,MAX_CARS,true),car:many(car,this.paint,MAX_CARS,true),truck:many(truckShape(),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
+    this.meshes={bike:many(bikeShape(0xf4f4fa),this.paint,MAX_CARS,true),car:many(sedanShape(),this.paint,MAX_CARS,true),truck:many(truckShape(),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
     this.meshes.light.renderOrder=6;this.crew={};
     for(const kind in CREW)this.crew[kind]=CREW[kind].map(look=>{const r=new Rider(this.library,scan,{skin:this.walkSkin,wear:this.walkWear});r.dress(look);r.sit(kind);r.root.updateMatrixWorld(true);const parts=r.parts.map(([m,pair])=>many(freeze(m),pair===r.skin?this.crewSkin:this.crewWear,MAX_CARS));r.drop();return parts;});
   }

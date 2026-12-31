@@ -3,6 +3,7 @@
 import * as T from '../lib/three.module.js';
 import { screenMesh,fadeAway } from './screens.js';
 import { reducedMotion } from './effects.js';
+import { softBox } from './toon-shape.js';
 
 export const METAL={brass:0x5a6688,light:0x9fb4d8,dark:0x1b1e30,copper:0xff2e88,iron:0x3c4258,patina:0x2c5f7a,leather:0x191b2b,green:0x26e2ff,purple:0xff2ea6,amber:0xfade34};
 const SHADE={base:.82,y:.18,z:.06}; // 기본 화질에 굽는 면 음영. 고화질은 litMaterial이 이 값을 나눠 낸다.
@@ -69,9 +70,9 @@ export class Smoke{
 }
 
 // 날아다니는 차. 앞은 +x다. 앞에 흰 등, 뒤에 붉은 등, 아래에 네온이 있다.
-const car=k=>shape('car'+k,p=>{const body=[0x2c3350,0x4a2148,0x3a3d1c][k],glow=[METAL.green,METAL.copper,METAL.amber][k];
-  p.box(0,0,0,4.2,.7,1.9,body).box(-.3,.6,0,2,.6,1.6,0x10131f).box(-.3,.6,0,1.7,.4,1.66,0x8fdcff).box(2.12,.02,0,.08,.24,1.7,0xf4fbff).box(-2.12,.02,0,.08,.2,1.7,0xff2430).box(0,-.4,0,3.4,.1,1.5,glow);
-  for(const x of[-1.4,1.4])for(const z of[-1.05,1.05])p.box(x,-.1,z,.9,.4,.3,METAL.dark).box(x,-.34,z,.7,.1,.26,glow);});
+const car=k=>shape('car'+k,p=>{const body=[0xffdc1c,0xff3a6a,0xf2f0ff][k],glow=[METAL.green,METAL.amber,METAL.copper][k],hull=(x,y,z,w,h,d,c)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z});
+  hull(0,0,0,4.4,.85,2,body);hull(-.35,.42,0,2.5,.85,1.6,0x101a34);hull(1.75,-.12,0,1.3,.5,1.9,body);p.box(2.2,.02,0,.12,.14,1.3,0xf4fbff).box(-2.14,.06,0,.12,.14,1.4,0xff2430).box(0,-.42,0,3,.08,1.3,glow);
+  for(const s of[-1,1]){p.geo(softBox(1.5,.1,.5,3,3),body,{x:-1.9,y:.62,z:s*.75,rz:-.35});for(const x of[-1.35,1.35])p.tube(x,-.16,s*1.1,.42,.24,METAL.dark,{sides:12}).tube(x,-.3,s*1.1,.36,.06,glow,{sides:12});}});
 
 // 네온 간판: 낱말 열여섯 개를 한 그림에 세로로 그려 두고, 한 구역의 간판을 도형 하나로 합친다.
 const WORDS=['신경접속','의체','電腦','기억거래','義體','무중력','인공안구','未來','궤도행','양자뇌','복제금지','夢','산소충전','꿈판매','不眠','전뇌'],TINT=['#26e2ff','#ff2e92','#fade34'],COLS=WORDS.length;let board=null;
