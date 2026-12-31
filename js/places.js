@@ -112,7 +112,7 @@ export class Places{
     return ()=>{for(const o of culled)o.frustumCulled=true;this.scene.remove(mark.root);a.dispose();};
   }
   // 탈것이 하늘을 나는 차에 부딪혔는가
-  hit(p){if(this.light?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<2.4)return true;}return false;}
+  hit(p){if(this.light?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<1.7)return true;}return false;}
   update(dt,place,eye){
     this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.buildings.update(this.time,eye,!!this.edge);if(this.light)this.light.visible=!!this.edge&&this.light.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
     if(this.edge){

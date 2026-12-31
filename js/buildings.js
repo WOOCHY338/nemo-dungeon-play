@@ -69,6 +69,7 @@ export class Shell{
 const PARS=`varying vec4 vFace;varying vec2 vWall;varying float vBake;varying float vTall;uniform float uCity;uniform float uEnd;vec3 nwGlow=vec3(0.0);float nwLit=0.0;
 float nwH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float nwBand(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.0-smoothstep(b-w,b+w,x));}
+float nwN2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(nwH(i),nwH(i+vec2(1.0,0.0)),f.x),mix(nwH(i+vec2(0.0,1.0)),nwH(i+vec2(1.0)),f.x),f.y);}
 vec3 nwNeon(float i){return i<.5?vec3(.02,.76,1.0):i<1.5?vec3(1.0,.03,.29):i<2.5?vec3(1.0,.72,.02):vec3(.37,.11,1.0);}`;
 const WALL=(basic)=>`{
   float kind=floor(vFace.x+.5),seed=floor(vFace.y+.5);vec3 bake=diffuse*${basic?'vBake':'1.0'};
@@ -96,19 +97,23 @@ const WALL=(basic)=>`{
       glass=vec3(.13,.13,.2)*(.7+.3*step(.5,fract(f.y*22.0)));on=1.0-shut;float awn=nwBand(f.y,.7,.79,w.y)*nwBand(f.x,.03,.97,w.x);wallc=mix(wallc,(step(.5,fract(f.x*8.0))>.5?a:vec3(.85,.83,.95))*bake,awn);
       float board=nwBand(f.y,.81,.95,w.y)*nwBand(f.x,.08,.92,w.x);wallc=mix(wallc,vec3(.012,.014,.04)*bake,board);nwGlow+=a*board*(nwBand(f.y,.81,.825,w.y)+nwBand(f.y,.935,.95,w.y))*.9;
     }else{float slab=nwBand(f.y,.0,.045,w.y)*(1.0-blur);wallc*=1.0-.35*slab;wallc*=.93+.14*nwH(floor(q/vec2(4.0,5.0))+seed);}
+    ${basic?'':'{float drip=nwN2(vec2(q.x*4.3+seed*3.0,q.y*.42))*.65+nwN2(q*vec2(9.0,1.3)+seed)*.35;wallc*=1.0-smoothstep(.55,.85,drip)*.3*(1.0-blur);wallc*=1.0-.28*(1.0-smoothstep(0.0,7.0,vTall))*nwN2(q*1.7+seed);}'}
     diffuseColor.rgb=mix(wallc,glass*bake,pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;nwGlow+=light*pane*on*.92;nwLit=pane*on;
   }
 }`;
 const FOG=basic=>`{float d=vFogDepth,near=smoothstep(fogNear,fogFar,d),haze=smoothstep(fogNear,uEnd,d)*.74+.16*near;haze=mix(haze,near,1.0-smoothstep(3.0,30.0,vTall));haze=max(haze*(1.0-.3*nwLit),smoothstep(uEnd*.78,uEnd,d));
 ${basic?'gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,haze);':'vec3 nwFogDir=nwHorizonDir(normalize(vNwWorld-cameraPosition));gl_FragColor.rgb=mix(gl_FragColor.rgb,nwSkyOut(nwDeep(nwSkyBase(nwFogDir),normalize(vNwWorld-cameraPosition).y)),haze);'}}`;
-function dressed(m,u,basic){
+// 물과 젖은 길에 비칠 건물(mirror.js). 창과 간판 빛까지 그리고 안개 대신 멀수록 비워 둔다.
+export function mirrored(u,own){const m=new T.MeshBasicMaterial({vertexColors:true,side:T.BackSide,toneMapped:false,fog:false});return dressed(m,{...u,...own},true,true);}
+function dressed(m,u,basic,flip=false){
   const lit=m.onBeforeCompile;m.onBeforeCompile=shader=>{if(!basic)lit(shader);Object.assign(shader.uniforms,u);
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aFace;varying vec4 vFace;varying vec2 vWall;varying float vBake;varying float vTall;').replace('#include <begin_vertex>',`#include <begin_vertex>\nvFace=aFace;vWall=uv;vBake=${SHADE.base}+${SHADE.y}*normal.y+${SHADE.z}*normal.z;vTall=position.y-67.0;`);
     let f=shader.fragmentShader.replace('#include <common>','#include <common>\n'+PARS).replace('#include <color_fragment>','#include <color_fragment>\n'+WALL(basic));
-    if(basic)f=f.replace('#include <opaque_fragment>','outgoingLight+=nwGlow;\n#include <opaque_fragment>').replace('#include <fog_fragment>',FOG(true));
-    else{f=f.replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=nwGlow;');const i=f.lastIndexOf('#ifdef USE_FOG'),j=f.indexOf('#endif',i)+6;f=f.slice(0,i)+FOG(false)+f.slice(j);}
+    if(basic)f=f.replace('#include <opaque_fragment>','outgoingLight+=nwGlow;\n#include <opaque_fragment>').replace('#include <fog_fragment>',flip?'if(vTall+67.0<uY-.02)discard;gl_FragColor=vec4(sqrt(min(gl_FragColor.rgb,1.0)),1.0-smoothstep(90.0,150.0,vAway));':FOG(true));
+    if(flip){f='uniform float uY;varying float vAway;\n'+f;shader.vertexShader='uniform vec3 uEye;varying float vAway;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAway=distance(position.xz,uEye.xz);');}
+    else if(!basic){f=f.replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=nwGlow;');const i=f.lastIndexOf('#ifdef USE_FOG'),j=f.indexOf('#endif',i)+6;f=f.slice(0,i)+FOG(false)+f.slice(j);}
     shader.fragmentShader=f;};
-  const key=m.customProgramCacheKey();m.customProgramCacheKey=()=>'nd-building-'+(basic?'basic':key);return m;
+  const key=m.customProgramCacheKey();m.customProgramCacheKey=()=>'nd-building-'+(flip?'mirror':basic?'basic':key);return m;
 }
 // ---------- 가게 간판 ----------
 const SHOPS=['라면 24시','네온 카페','의체 수리','전자상가','노래방','야시장','약국','피자','편의점','오락실','초밥','헬스장','꽃집','기억 상점','만둣집','드론 택배'],INKS=['#26e2ff','#ff2e92','#ffdc1c','#f4f2ff'];let boards=null;

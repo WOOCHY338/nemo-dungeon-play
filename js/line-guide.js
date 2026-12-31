@@ -12,12 +12,12 @@ export function stationAt(p){
 export function guideOf(body,clock){
  if(body.ride==='train'){
   const t=trainAt(clock,body.train),here=stationOf(t.station||t.from),next=stationOf(t.next),left=Math.ceil(t.left),other=stationOf((t.station?here:next).transfer);
-  return {line:t.line,first:here.id,at:t.station?0:1-t.left/t.total,title:t.station?`이번 역 ${here.name}`:`다음 역 ${next.name}`,note:(t.station?`${left}초 뒤 출발`:`${time(left)} 뒤 도착`)+(other?` · ${LINES[other.line].name}으로 갈아타는 역`:'')};
+  return {line:t.line,first:here.id,at:t.station?0:1-t.left/t.total,title:t.station?`이번 역 ${here.name}`:`다음 역 ${next.name}`,note:(t.station?`${left}초 뒤 출발`:`${time(left)} 뒤 도착`)+(other?`, ${LINES[other.line].name}으로 갈아타는 역`:'')};
  }
  if(passing(body.ride)&&PASSES[body.train].kind==='lift'){const p=PASSES[body.train];return {line:p.station.line,first:p.station.id,at:0,title:`${p.station.name}역`,note:p.text.replace(/기$/,'는 중')};}
  if(body.ride&&body.ride!=='gate')return null;const s=stationAt(body.pos);if(!s)return null;
  const l=LINES[s.line],to=stationOf(l.stops[(l.stops.indexOf(s.id)+1)%l.stops.length]),wait=Math.ceil(waitFor(clock,s.id));
- return {line:s.line,first:s.id,at:0,title:`지금 여기 ${s.name}역`,note:`${to.name} 방면 · `+(wait?`다음 열차 ${time(wait)}`:'열차가 와 있어요')};
+ return {line:s.line,first:s.id,at:0,title:`지금 여기 ${s.name}역`,note:`${to.name} 방면, `+(wait?`다음 열차 ${time(wait)}`:'열차가 와 있어요')};
 }
 export class LineGuide{
  constructor(root){this.root=root;this.key='';root.innerHTML='<div class="line-head"><b></b><strong></strong><span></span></div><div class="line-track"><ol></ol><i aria-hidden="true"></i></div>';[this.name,this.title,this.note]=root.querySelectorAll('b,strong,span');this.list=root.querySelector('ol');this.dot=root.querySelector('i');}

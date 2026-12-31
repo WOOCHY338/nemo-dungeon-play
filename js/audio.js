@@ -136,6 +136,8 @@ export const SOUNDS={
   jump:a=>{a.tone(260,470,.13,{type:'triangle',gain:.12});a.hiss(900,.12,{gain:.13,q:.6,rise:.03});},
   land:(a,k=1)=>{a.tone(170,62,.13,{gain:.4*k});a.hiss(620,.1,{gain:.34*k,q:.6});},
   // 말소리: 얼굴마다 높이가 다른 짧은 음 몇 개
+  // 자막 글자가 나올 때의 짧은 말소리. 사람마다 높이가 다르다.
+  letter:(a,who='')=>{let h=0;for(const c of who)h=(h*31+c.charCodeAt(0))%97;const f=190+h*3.2;a.tone(f*(.94+Math.random()*.12),f*.9,.05,{type:'triangle',gain:.05});},
   chatter:(a,k=1,face=0)=>{const base=190+(face*37)%170;for(let i=0,n=5+Math.random()*3|0;i<n;i++){const f=base*(.88+Math.random()*.36);a.tone(f,f*(.9+Math.random()*.2),.07,{type:'triangle',gain:.1*k,delay:i*.095,rise:.015});}},
   murmur:(a,k=1)=>{for(let i=0;i<7;i++){const f=130+Math.random()*150;a.tone(f,f*(.85+Math.random()*.3),.13,{type:'triangle',gain:.035*k,delay:i*.13+Math.random()*.08,rise:.04});}a.hiss(420,1,{gain:.02*k,q:.7,rise:.4});},
   // 열차: 들어온다는 종, 문이 열리고 닫히는 바람 소리, 문 닫힘 알림

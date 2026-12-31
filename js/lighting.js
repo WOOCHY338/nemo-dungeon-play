@@ -27,7 +27,7 @@ export const LIGHT = {
 // 그림자가 한 번씩 건너뛰어 보여서(2026-09-25 사용자 지적), 이웃한 두 방향의 그림자 맵을 해 위치에 따라 섞는다(shadowSteps).
 // recenter(칸): 플레이어가 그림자 맵 중심에서 빛 방향에 수직으로 이만큼 멀어지면 그 맵을 다시 그린다.
 // soft: 그림자 테두리를 번지게 하는 폭(텍셀). blend: 두 방향을 섞는 구간의 비율. 나머지 시간에는 맵을 한 장만 읽는다.
-export const SHADOW = { soft: 2.6, blend: 0.45, size: 2048, radius: 64, depth: 320, bias: -0.0002, normalBias: 0.05, fade: 0.12, angleStep: 0.5, recenter: 4 };
+export const SHADOW = { soft: 6.5, blend: 0.45, size: 2048, radius: 64, depth: 320, bias: -0.0002, normalBias: 0.05, fade: 0.12, angleStep: 0.5, recenter: 4 };
 
 // 톤 매핑(고화질 전용, 빛을 받는 지형·캐릭터·손에만). 하늘·안개는 2단계 색 그대로 둔다.
 // filmic: ACES 필름 곡선을 색마다 건 것. aces·agx: three.js 내장 곡선(밝은 색이 하얗게 섞인다).
@@ -167,7 +167,8 @@ vec3 nwAmbient( vec3 n ) {
 }
 `;
 
-// 해(달) 그림자. 맵 두 장 가운데 몫(uNwShadowW)이 있는 것만 읽는다. 다섯 번을 조금씩 돌려 읽어 테두리를 부드럽게 번지게 한다.
+// 해(달) 그림자. 맵 두 장 가운데 몫(uNwShadowW)이 있는 것만 읽는다. 먼저 바깥 네 곳을 읽어 모두 같으면(완전히 밝거나 그늘이면) 끝낸다.
+// 다르면 그림자 테두리이므로 안쪽 네 곳을 더 읽어 넓고 부드럽게 번지게 한다. 화면 대부분은 네 번만 읽는다.
 export const SHADOW_GLSL = /* glsl */`
 uniform highp sampler2DShadow uNwShadow0;
 uniform highp sampler2DShadow uNwShadow1;
@@ -182,7 +183,12 @@ float nwSunMap( highp sampler2DShadow map, vec3 c, vec2 spin ) {
 	if ( edge <= 0.0 || c.z >= 1.0 ) return 1.0;
 	c.z -= 0.00012;
 	vec2 a = spin * ${f(SHADOW.soft / SHADOW.size)}, b = vec2( - a.y, a.x );
-	float s = texture( map, c ) * 0.2 + ( texture( map, vec3( c.xy + a, c.z ) ) + texture( map, vec3( c.xy - a, c.z ) ) + texture( map, vec3( c.xy + b, c.z ) ) + texture( map, vec3( c.xy - b, c.z ) ) ) * 0.2;
+	float s = texture( map, vec3( c.xy + a, c.z ) ) + texture( map, vec3( c.xy - a, c.z ) ) + texture( map, vec3( c.xy + b, c.z ) ) + texture( map, vec3( c.xy - b, c.z ) );
+	if ( s > 0.01 && s < 3.99 ) {
+		vec2 d = ( a + b ) * 0.52, e = ( a - b ) * 0.52;
+		s += texture( map, vec3( c.xy + d, c.z ) ) + texture( map, vec3( c.xy - d, c.z ) ) + texture( map, vec3( c.xy + e, c.z ) ) + texture( map, vec3( c.xy - e, c.z ) );
+		s *= 0.125;
+	} else s *= 0.25;
 	return mix( 1.0, s, smoothstep( 0.0, uNwShadowFade, edge ) );
 }
 float nwSun( vec3 at, vec3 n ) {
@@ -206,12 +212,26 @@ uniform mat4 uNwMirrorM;
 uniform float uNwMirrorY;
 vec3 nwTilt( vec3 n, vec2 b ) { vec3 a = abs( n ); return normalize( a.y > 0.5 ? n + vec3( b.x, 0.0, b.y ) : a.x > 0.5 ? n + vec3( 0.0, b.y, b.x ) : n + vec3( b.x, b.y, 0.0 ) ); }
 vec2 nwFlat( vec3 n, vec3 p ) { vec3 a = abs( n ); return a.y > 0.5 ? p.xz : a.x > 0.5 ? p.zy : p.xy; }
+uniform float uNwWet;
+uniform float uNwMirrorOn;
+// 노이즈는 surface.js가 시작할 때 계산해 둔 그림에서 읽는다. 여기서 읽은 값 둘을 얼룩, 때, 물웅덩이가 함께 쓴다. 같은 그림을 여러 번 읽지 않아 가볍다.
+float nwWide = 0.5, nwMid = 0.5; vec2 nwFine = vec2( 0.5 );
 // 바닥의 큰 얼룩
 void nwGround( inout vec3 n, inout float rough, inout vec3 color ) {
 	// 넓은 땅이 밋밋하지 않게 붓으로 덧칠한 듯한 큰 얼룩 두 단계만 얹는다
 	float wide = texture2D( uNwSurface, nwFlat( n, vNwWorld ) * 0.017 ).a, up = step( 0.5, n.y );
+	nwWide = wide;
 	color *= 1.0 + ( smoothstep( 0.6, 0.62, wide ) * 0.16 - smoothstep( 0.4, 0.38, wide ) * 0.16 ) * mix( 0.45, 1.0, up );
 	rough = vNwKind.z;
+	// 가까운 곳에만 노이즈로 때와 닳은 자국을 얹는다. 벽에는 흘러내린 자국이 세로로 난다.
+	float near = 1.0 - smoothstep( 26.0, 54.0, distance( cameraPosition, vNwWorld ) );
+	if ( near > 0.0 && vNwKind.x < 0.5 ) {
+		vec2 q = nwFlat( n, vNwWorld );
+		nwMid = texture2D( uNwSurface, up > 0.5 ? q * 0.083 : vec2( q.x * 0.31, q.y * 0.045 ) ).a;
+		if ( near > 0.35 ) nwFine = texture2D( uNwSurface, q * 0.45 ).xy;
+		float grime = nwMid * 0.7 + wide * 0.3, grain = nwFine.x * smoothstep( 0.35, 0.6, near );
+		color *= 1.0 - near * ( smoothstep( 0.52, 0.74, grime ) * 0.24 + smoothstep( 0.62, 0.9, grain ) * 0.1 );
+	}
 }
 // 물결에 모인 빛무늬. 무늬 둘이 엇갈려 흐르며 겹치는 곳만 밝다.
 float nwCaustic( vec3 p ) {
@@ -244,7 +264,7 @@ export const LIGHT_GLSL = /* glsl */`
 	#else
 		float nwLeaf = 0.0;
 	#endif
-	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.3, 0.6, nwSun( vNwWorld, nwFlatN ) );
+	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.06, 0.94, nwSun( vNwWorld, nwFlatN ) );
 	// 셀 음영: 밝은 면, 중간 면, 그늘 셋으로 딱 끊는다. 살과 옷은 경계에 붉은 띠가 얇게 남는다.
 	float nwBand = smoothstep( 0.03, 0.06, nwNL ) * 0.74 + smoothstep( 0.52, 0.55, nwNL ) * 0.26, nwOn = nwBand * nwShade;
 	reflectedLight.directDiffuse += uNwLightColor * nwOn * diffuseColor.rgb;
@@ -279,5 +299,25 @@ export const WATER_GLSL = /* glsl */`
 		vec3 h = normalize( nwV + uNwLightDir );
 		outgoingLight = mix( outgoingLight, seen, fr ) + uNwLightColor * nwShade * pow( max( dot( wn, h ), 0.0 ), 220.0 ) * 2.2;
 		diffuseColor.a = mix( diffuseColor.a, 1.0, fr );
+	}
+`;
+
+// 젖은 길: 매끈한 바닥(길, 광장)에 물이 얇게 고인다. 고인 자리는 노이즈로 정하고, 거울 그림(mirror.js)을 세로로 조금 번지게 비춘다.
+// 거울 높이와 다른 바닥에는 하늘만 옅게 비친다.
+export const WET_GLSL = /* glsl */`
+	if ( uNwWet > 0.0 && nwFlatN.y > 0.5 && vNwKind.z < 0.53 && vNwKind.x < 0.3 && vFogDepth < 70.0 ) {
+		float low = 1.0 - max( nwV.y, 0.0 ), pool = smoothstep( 0.49, 0.58, nwWide * 0.68 + nwMid * 0.32 ), film = mix( 0.3, 1.0, pool );
+		float far = 1.0 - smoothstep( 40.0, 70.0, vFogDepth ), open = smoothstep( 0.25, 0.7, max( vColor.r, max( vColor.g, vColor.b ) ) );
+		vec2 w = ( nwFine - 0.5 ) * mix( 0.09, 0.012, pool );
+		float fr = ( 0.1 + 0.72 * low * low * ( 0.45 + 0.55 * low ) ) * film * far * uNwWet;
+		vec3 back = reflect( - nwV, normalize( vec3( w.x, 1.0, w.y ) ) ); back.y = abs( back.y );
+		vec3 seen = nwSkyBase( back ) * open * 0.8;
+		if ( abs( vNwWorld.y - uNwMirrorY ) < 0.3 && uNwMirrorOn > 0.0 ) {
+			vec4 p = uNwMirrorM * vec4( vNwWorld, 1.0 ); vec2 at = p.xy / p.w * 0.5 + 0.5 + w * vec2( 0.35, 1.0 ); float s = mix( 0.02, 0.005, pool );
+			vec4 m = ( texture2D( uNwMirror, at + vec2( 0.0, s * 0.7 ) ) + texture2D( uNwMirror, at - vec2( 0.0, s * 0.7 ) ) ) * 0.5; seen = mix( seen, m.rgb * m.rgb, m.a * uNwMirrorOn );
+		}
+		outgoingLight = outgoingLight * ( 1.0 - 0.3 * pool * far * uNwWet * ( 1.0 - 0.5 * fr ) );
+		outgoingLight = mix( outgoingLight, seen, fr );
+		outgoingLight += uNwLightColor * nwShade * smoothstep( 0.9985, 0.9995, dot( back, uNwLightDir ) ) * pool * far * uNwWet * 1.4;
 	}
 `;

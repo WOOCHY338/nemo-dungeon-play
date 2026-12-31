@@ -11,7 +11,9 @@ import { isSolid } from './blocks.js';
 import { METAL } from './cyber.js';
 import { Metro,METRO_LINES } from './metro.js';
 import { OUTFIT_SHADE } from './player-style.js';
-import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape,sedanShape } from './rides.js';
+import { CAR_CRASH } from '../shared/vehicles.js';
+import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape } from './rides.js';
+import { CARS,truckShape,alloyShape } from './car-models.js';
 
 const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=30,STREET=[11,18],CROWD=[17,28],MAX_WALKERS=46,TOWN_WALK=9.5;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),any=list=>list[Math.random()*list.length|0],mod=(a,m)=>((a%m)+m)%m;
@@ -35,18 +37,6 @@ const laneOf=(way,fast)=>way===RING?fast?2:4.1:2.1;
 const smoothY=(way,s)=>{let y=0;for(const d of[-3,-1,1,3])y+=way.height(way.closed?mod(s+d,way.length):s+d);return y/4+1;};
 
 // ---------- 도형 ----------
-export function truckShape(){
-  const p=new Kit(),DARK=0x191c2c,COAL=0x0e101b,BODY=0xf4f4fa,GLASS=0x101a34,{green:CYAN,copper:PINK,amber:YELLOW}=METAL;
-  p.block(0,.5,-.1,1.7,.24,5.4,COAL).block(0,.36,0,1.3,.06,4.8,CYAN,{g:NEON});
-  p.block(0,1.72,-.95,2.0,2.2,3.7,BODY,{power:12}).block(0,2.86,-.95,1.7,.12,3.3,DARK); // 짐칸
-  p.loft([[1.0,1.5,.92,.94],[1.7,1.48,.92,.95],[2.3,1.26,.72,.93],[2.66,1.0,.46,.88],[2.76,.86,.26,.8]],(j,i)=>i>8&&i<15?COAL:j===2&&i>1&&i<6?GLASS:BODY,{square:.42}); // 운전석
-  p.block(0,2.42,1.4,1.3,.16,.36,YELLOW,{g:NEON}).block(0,.62,2.74,1.5,.18,.16,DARK).block(0,1.02,2.76,1.0,.05,.04,CYAN,{g:NEON});
-  p.pair(s=>{p.block(s*1.0,2.62,-.95,.03,.07,3.4,PINK,{g:NEON}).block(s*1.0,.84,-.95,.03,.07,3.4,CYAN,{g:NEON});
-    p.slab([[-2.3,1.1],[-.9,2.3],[-.35,2.3],[-1.75,1.1]],.02,YELLOW,{x:s*1.005,b:0,g:NEON}).slab([[-1.35,1.1],[.05,2.3],[.35,2.3],[-1.05,1.1]],.02,PINK,{x:s*1.005,b:0,g:NEON});
-    p.block(s*.945,1.72,1.72,.03,.5,.7,GLASS).block(s*.66,.86,2.74,.36,.14,.08,0xf2fbff,{g:NEON}).block(s*.7,.78,-2.86,.36,.16,.05,0xff2038,{g:BRAKE}).block(s*.9,2.6,-2.82,.08,.2,.05,0xff2038,{g:BRAKE}).block(s*1.08,1.9,2.0,.08,.42,.2,COAL);
-    for(const f of[1.75,-.75,-1.9])p.tire(s*.88,.46,f,.46,.32,f>0?CYAN:PINK);});
-  return p.build();
-}
 // 탈것에 앉은 사람을 뼈가 없는 도형으로 굳힌다. 그래야 여럿을 한 번에 그린다.
 function freeze(mesh){
   const g=mesh.geometry.clone(),{position:p,normal:n}=g.attributes,a=new T.Vector3(),b=new T.Vector3(),q=new T.Vector3(),pos=new Float32Array(p.count*3),nor=new Float32Array(p.count*3);
@@ -63,12 +53,14 @@ const lightMaterial=()=>new T.ShaderMaterial({transparent:true,depthWrite:false,
   fragmentShader:'varying vec2 vUv;varying vec3 vC;varying float vD;void main(){float d=max(0.0,1.0-length(vUv)),a=d*d*.6*(1.0-smoothstep(30.0,70.0,vD));if(a<.003)discard;gl_FragColor=vec4(vC,a);\n#include <colorspace_fragment>\n}'});
 
 const _view=new T.Frustum(),_ball=new T.Sphere();
-const _m=new T.Matrix4(),_w=new T.Matrix4(),_q=new T.Quaternion(),_e=new T.Euler(0,0,0,'YXZ'),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_to={x:0,y:0,z:0,yaw:0};
+const _m=new T.Matrix4(),_w=new T.Matrix4(),_q=new T.Quaternion(),_e=new T.Euler(0,0,0,'YXZ'),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_r=new T.Vector3(),LOOKS=Object.keys(CARS),FAR_CAR=26,_to={x:0,y:0,z:0,yaw:0};
 export class Traffic{
   // onTalk(글, x, y, z): 사람이 말할 때, onSound(이름, 크기, …): 차, 발소리, 말소리, 열차 소리(audio.js의 SOUNDS)
   constructor({scene,world,gfx,library,onTalk,onSound}){
     Object.assign(this,{scene,world,gfx,library,onTalk,onSound});this.metro=new Metro(this);this.riding=false;this.murmurAt=0;this.root=new T.Group();this.root.name='traffic';scene.add(this.root);this.cars=[];this.walkers=[];this.idle=[];this.meshes=null;this.next=0;this.count=0;this.time=0;this.at=null;this.visible=false;this.honkAt=0;this.talkAt=0;
   }
+  // 물과 젖은 길에 비칠 몸체(mirror.js)
+  get solids(){const m=this.meshes;return m&&this.root.visible?Object.keys(m).filter(k=>k!=='light'&&k!=='blob').map(k=>m[k]):[];}
   set visible(on){this.root.visible=this.root.matrixWorldAutoUpdate=on;}
   // 큰 도형을 만든다. 첫 화면에서 한 번만 한다.
   build(){
@@ -76,7 +68,8 @@ export class Traffic{
     this.paint=new Paint(gfx,scan,'body');this.crewWear=new Paint(gfx,scan,'crew',OUTFIT_SHADE);this.crewSkin={basic:new T.MeshBasicMaterial({map}),high:gfx.litMaterial({map},skin)};
     this.walkSkin=this.library.material(file);this.walkWear=new Paint(gfx,scan,'wear',OUTFIT_SHADE,true);this.scan=scan;this.pairs=[this.paint,this.crewWear,this.crewSkin,this.walkSkin,this.walkWear];
     const many=(geometry,pair,count,tinted=false)=>{const m=new T.InstancedMesh(geometry,pair.basic??pair,count);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.receiveShadow=true;m.count=0;m.userData.pair=pair.basic?pair:null;if(tinted)for(let i=0;i<count;i++)m.setColorAt(i,TINTS[0]);this.root.add(m);return m;};
-    this.meshes={bike:many(bikeShape(0xf4f4fa),this.paint,MAX_CARS,true),car:many(sedanShape(),this.paint,MAX_CARS,true),truck:many(truckShape(),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
+    this.meshes={bike:many(bikeShape(0xf4f4fa),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
+    this.models={truck:truckShape()};for(const k in CARS){this.models[k]=CARS[k]();this.models[k+'Far']=CARS[k](true);}for(const [k,m]of Object.entries(this.models)){this.meshes[k]=many(m.paint,this.paint,MAX_CARS,true);this.meshes[k+'Trim']=many(m.trim,this.paint,MAX_CARS);}this.meshes.alloy=many(alloyShape(),this.paint,MAX_CARS*6);this.meshes.alloyFar=many(alloyShape(true),this.paint,MAX_CARS*6);
     this.meshes.light.renderOrder=6;this.crew={};
     for(const kind in CREW)this.crew[kind]=CREW[kind].map(look=>{const r=new Rider(this.library,scan,{skin:this.walkSkin,wear:this.walkWear});r.dress(look);r.sit(kind);r.root.updateMatrixWorld(true);const parts=r.parts.map(([m,pair])=>many(freeze(m),pair===r.skin?this.crewSkin:this.crewWear,MAX_CARS));r.drop();return parts;});
   }
@@ -136,7 +129,7 @@ export class Traffic{
     const f=ahead(this.at,k.wide+(riding?.5:.2));if(f<20){hold((f-k.half-2)*1.2,0);blocker=f<k.half+5;}
     if(c.hit>this.time)want=0;c.speed+=clamp(want-c.speed,-26*dt,6*dt);c.speed=Math.max(0,c.speed);c.stuck=c.speed<.4?c.stuck+dt:0;
     c.wait=blocker&&c.speed<.6?c.wait+dt:0;if(c.wait>1.2&&this.time>this.honkAt){this.honkAt=this.time+4;this.onSound?.('honk',1);}
-    const turn=clamp(off*4,-k.turn,k.turn)*Math.min(1,c.speed/3);c.yaw=wrap(c.yaw+turn*dt);const mx=-Math.sin(c.yaw)*c.speed*dt,mz=-Math.cos(c.yaw)*c.speed*dt;c.x+=mx;c.z+=mz;
+    const turn=clamp(off*4,-k.turn,k.turn)*Math.min(1,c.speed/3);c.yaw=wrap(c.yaw+turn*dt);const mx=-Math.sin(c.yaw)*c.speed*dt,mz=-Math.cos(c.yaw)*c.speed*dt;c.x+=mx;c.z+=mz;if(c.px||c.pz){c.x+=c.px*dt;c.z+=c.pz*dt;const k=Math.exp(-6*dt);c.px*=k;c.pz*=k;if(Math.hypot(c.px,c.pz)<.1)c.px=c.pz=0;} // 부딪혀 밀린 몫
     // 실제로 움직인 자리를 길에 비춰 s를 맞춘다.
     c.s+=c.dir*c.speed*dt*Math.max(0,Math.cos(off));const q=alongWay(w,c.s,_to);c.s+=clamp((c.x-q.x)*-Math.sin(q.yaw)+(c.z-q.z)*-Math.cos(q.yaw),-2,2);c.s=w.closed?mod(c.s,w.length):clamp(c.s,0,w.length);
     // 갈림길을 지날 때 가끔 옆길로 빠진다.
@@ -144,11 +137,14 @@ export class Traffic{
     const y=smoothY(c.way,c.s),old=c.y;c.y+=(y-c.y)*ease(dt,9);const climb=dt?(c.y-old)/dt:0;c.pitch+=(Math.atan2(climb,Math.max(4,c.speed))-c.pitch)*ease(dt,6);
     c.roll+=(turn*(c.kind==='bike'?.22:c.kind==='car'?.08:.02)*Math.min(1,c.speed/6)-c.roll)*ease(dt,6);c.spin=(c.spin+c.speed/WHEEL*dt)%(Math.PI*2);
   }
-  // 플레이어의 탈것이 달리는 차에 세게 닿았으면 그 차를 준다. 탈것은 앞뒤 두 동그라미로, 차는 네모로 본다.
+  // 플레이어의 탈것이 차에 닿았으면 {car, hard: 사고가 날 만큼 세게 부딪혔는가}를 준다. 살짝 닿은 차는 옆으로 밀려나며 멈칫한다. 탈것은 앞뒤 두 동그라미로, 차는 네모로 본다.
   hit({x,y,z,heading,speed,kind}){
     const fx=-Math.sin(heading),fz=-Math.cos(heading),[long,r]=kind==='car'?[1.2,.85]:[.8,.38];
-    for(const c of this.cars){const dx=x-c.x,dz=z-c.z;if(dx*dx+dz*dz>30||y-c.y>(c.kind==='truck'?2.9:1.5)||c.y-y>1.7)continue;const cx=-Math.sin(c.yaw),cz=-Math.cos(c.yaw);if(Math.hypot(fx*speed-cx*c.speed,fz*speed-cz*c.speed)<5)continue;
-      const L=KINDS[c.kind].half-.1,W=c.kind==='bike'?.3:.9;for(const s of[-1,1]){const px=dx+fx*long*s,pz=dz+fz*long*s,f=px*cx+pz*cz,v=px*-cz+pz*cx;if(Math.hypot(Math.max(0,Math.abs(f)-L),Math.max(0,Math.abs(v)-W))<r){c.speed=0;c.hit=this.time+4;return c;}}}
+    for(const c of this.cars){const dx=x-c.x,dz=z-c.z;if(dx*dx+dz*dz>30||y-c.y>(c.kind==='truck'?2.9:1.5)||c.y-y>1.7||c.bumped>this.time)continue;const cx=-Math.sin(c.yaw),cz=-Math.cos(c.yaw);
+      const L=KINDS[c.kind].half-.1,W=c.kind==='bike'?.3:.9;for(const s of[-1,1]){const px=dx+fx*long*s,pz=dz+fz*long*s,f=px*cx+pz*cz,v=px*-cz+pz*cx;if(Math.hypot(Math.max(0,Math.abs(f)-L),Math.max(0,Math.abs(v)-W))<r){
+        // 두 차가 맞닿은 쪽으로 서로 얼마나 빨리 다가가고 있었는가
+        let nx=clamp(f,-L,L)*cx-clamp(v,-W,W)*cz-px,nz=clamp(f,-L,L)*cz+clamp(v,-W,W)*cx-pz,l=Math.hypot(nx,nz);if(l<.05){nx=-dx;nz=-dz;l=Math.hypot(nx,nz)||1;}nx/=l;nz/=l;const force=(fx*speed-cx*c.speed)*nx+(fz*speed-cz*c.speed)*nz;if(force<1.5)continue;
+        const hard=force>=CAR_CRASH;c.hit=this.time+(hard?4:.7);c.bumped=this.time+(hard?0:.5);if(hard)c.speed=0;else{const k=Math.min(7,2+force*.3);c.px=nx*k;c.pz=nz*k;c.speed*=.5;}return {car:c,hard,force};}}}
     return null;
   }
   // ---------- 사람 ----------
@@ -213,7 +209,7 @@ export class Traffic{
     for(const c of this.cars){
       if(hidden(c.x,c.y+1.5,c.z,5))continue; // 화면 밖이거나 안개 속
       if(this.world.groundBelow(c.x,c.y+1,c.z,3)===null)continue; // 아직 불러오지 않은 땅 위에는 그리지 않는다
-      const bike=c.kind==='bike',hover=bike?.04:.16+Math.sin(this.time*1.9+c.id*9)*.03;_m.compose(_v.set(c.x,c.y+hover,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,c.roll,'YXZ')),_one);put(M[c.kind],_m,c.tint);
+      const bike=c.kind==='bike',hover=bike?.04:.02+Math.sin(this.time*17+c.id*9)*.004,away=(c.x-eye.position.x)**2+(c.y-eye.position.y)**2+(c.z-eye.position.z)**2>FAR_CAR**2,look=c.kind==='car'?LOOKS[c.id*997%LOOKS.length|0]+(away?'Far':''):c.kind;_m.compose(_v.set(c.x,c.y+hover,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,c.roll,'YXZ')),_one);put(M[look],_m,c.tint);if(!bike){const o=this.models[look];put(M[look+'Trim'],_m);for(const [x,y,f]of o.wheels)put(away?M.alloyFar:M.alloy,_w.compose(_v.set(x,y,-f),_q.setFromEuler(_e.set(-c.spin*WHEEL/o.radius,0,0,'XYZ')),_r.setScalar(o.radius)).premultiply(_m));}
       if(bike)for(const f of[AXLE,-AXLE])put(M.wheel,_w.makeRotationX(-c.spin).setPosition(0,WHEEL,-f).premultiply(_m));
       const crew=this.crew[c.kind];if(crew)for(const m of crew[c.crew%crew.length])put(m,_m);
       _w.compose(_v.set(c.x,c.y,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,0,'YXZ')),_one);put(M.light,_w);

@@ -13,6 +13,10 @@ const {green:CYAN,copper:PINK,amber:YELLOW}=METAL,DARK=0x191c2c,COAL=0x0e101b,ST
 export const NEON=1,BRAKE=2,HOT=3; // 꼭짓점의 빛 종류: 늘 켜짐, 브레이크등, 부스트 때 밝아짐
 export const WHEEL=.46,AXLE=.9;
 const SCAN=.42,FADE=.36,LIFE=.6,POINTS=40;
+// 표에서 앞뒤 자리 f의 값을 부드럽게 읽는다. table은 [[f,값],…]이고 f가 커진다.
+export const curve=(table,f)=>{const n=table.length;if(f<=table[0][0])return table[0][1];if(f>=table[n-1][0])return table[n-1][1];let i=0;while(table[i+1][0]<f)i++;
+  const at=k=>table[Math.max(0,Math.min(n-1,k))],[x0,y0]=at(i),[x1,y1]=at(i+1),rise=k=>(at(k+1)[1]-at(k)[1])/(at(k+1)[0]-at(k)[0]),slope=k=>{if(k<=0)return rise(0);if(k>=n-1)return rise(n-2);const l=rise(k-1),r=rise(k);return l*r<=0?0:2*l*r/(l+r);},h=x1-x0,t=(f-x0)/h,t2=t*t,t3=t2*t;
+  return y0*(2*t3-3*t2+1)+slope(i)*h*(t3-2*t2+t)+y1*(3*t2-2*t3)+slope(i+1)*h*(t3-t2);};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k);
 
 // ---------- 도형 ----------
@@ -35,6 +39,24 @@ export class Kit extends Parts{
     for(let j=0;j+1<rows.length;j++)for(let i=0;i<sides;i++){const e=(i+1)%sides,v=[rows[j][i],rows[j][e],rows[j+1][e],rows[j+1][i]],m=[normal(j,i),normal(j,e),normal(j+1,e),normal(j+1,i)].map(q=>q.multiplyScalar(up)),k=up>0?[0,1,2,0,2,3]:[0,2,1,0,3,2];const out=v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).multiplyScalar(up),mid=m[0].clone().add(m[2]);if(mid.dot(new T.Vector3().addVectors(v[0],v[2]).multiplyScalar(.5).sub(new T.Vector3(x,(rings[j][1]+rings[j+1][1])/2,-(rings[j][0]+rings[j+1][0])/2)))<0)m.forEach(q=>q.negate());if(out.dot(m[0])<0)k.reverse();put(paint(j,i),k.map(t=>v[t]),k.map(t=>m[t]));}
     for(const [j,s]of[[0,-up],[rows.length-1,up]]){const m=new T.Vector3(0,0,-s),c=new T.Vector3(x,rings[j][1],-rings[j][0]);for(let i=0;i<sides;i++){const a=rows[j][i],b=rows[j][(i+1)%sides],v=a.clone().sub(c).cross(b.clone().sub(c)).z*m.z>0?[c,a,b]:[c,b,a];put(paint(j?j-1:0,i),v,[m,m,m]);}}
     for(const [c,{p,n}]of groups){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));this.geo(g,c,o);}return this;
+  }
+  // 앞뒤로 늘어선 단면들을 이어 만든 좌우 대칭 껍질. cols는 [{f, pts:[[x,y],…]}]이고 pts는 옆 아래에서 가운데 위로 간다. color(단, 칸)이 null이면 그 조각을 비운다.
+  skin(cols,color,o={}){
+    const n=cols[0].pts.length,at=(i,j)=>{const c=cols[i];return new T.Vector3(c.pts[j][0],c.pts[j][1],-c.f);},grid=cols.map((_,i)=>cols[0].pts.map((_,j)=>at(i,j))),groups=new Map();
+    const normal=(i,j)=>{const u=new T.Vector3().subVectors(grid[Math.min(cols.length-1,i+1)][j],grid[Math.max(0,i-1)][j]),v=new T.Vector3().subVectors(grid[i][Math.min(n-1,j+1)],grid[i][Math.max(0,j-1)]);if(j===n-1)v.set(-1,0,0);const m=u.cross(v).normalize();return m.x*.4+m.y*.9+.2<0&&m.x<0?m.negate():m;};
+    const ns=grid.map((r,i)=>r.map((_,j)=>normal(i,j)));
+    for(let i=0;i+1<cols.length;i++)for(let j=0;j+1<n;j++){const c=color(i,j);if(c===null||c===undefined)continue;if(!groups.has(c))groups.set(c,{p:[],n:[]});const g=groups.get(c),v=[[i,j],[i+1,j],[i+1,j+1],[i,j+1]];
+      for(const s of[1,-1])for(const k of s>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]){const [a,b]=v[k],q=grid[a][b],m=ns[a][b];g.p.push(q.x*s,q.y,q.z);g.n.push(m.x*s,m.y,m.z);}}
+    for(const [c,{p,n:m}]of groups){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(m,3));this.geo(g,c,o);}return this;
+  }
+  // 차체 아랫부분: 문턱, 불룩한 옆면, 어깨, 보닛과 트렁크. 바퀴 자리는 둥글게 파낸다. cut 사이의 윗면은 비운다(창이나 좌석이 앉는다).
+  hull({wide,belt,deck,base,axles,R,hub=.34,cut,open=null,lite=false},color){
+    const f0=wide[0][0],f1=wide.at(-1)[0],fs=new Set();for(let i=0;i<=(lite?12:30);i++)fs.add(+(f0+(f1-f0)*i/(lite?12:30)).toFixed(3));for(const a of axles)for(let i=0;i<=(lite?6:12);i++)fs.add(+(a+Math.cos(i/(lite?6:12)*Math.PI)*(R+.03)).toFixed(3));
+    const cols=[...fs].sort((a,b)=>a-b).filter((f,i,l)=>!i||f-l[i-1]>.012).map(f=>{const w=curve(wide,f),s=curve(belt,f),d=Math.max(s,curve(deck,f)),b=curve(base,f);let arch=0;for(const a of axles){const q=f-a;if(Math.abs(q)<R)arch=hub+Math.sqrt(R*R-q*q);}
+      const y=(t,k)=>Math.min(s-.03+k*.004,Math.max(b+(s-b)*t,arch+k*.012));return {f,pts:[[w*.8,Math.max(b,arch)],[w*.985,y(0,0)],[w,y(.35,1)],[w*.988,y(.62,2)],[w*.945,s],[w*.8,s+(d-s)*.66],[w*.42,s+(d-s)*.95],[0,d]]};});
+    const row=j=>!(open&&j>=open);this.skin(cols,(i,j)=>{const f=(cols[i].f+cols[i+1].f)/2;return cut&&f>cut[0]&&f<cut[1]&&j>=5?null:!row(j)?null:color;});
+    for(const [i,z]of[[0,1],[cols.length-1,-1]]){const c=cols[i].pts,g=new T.BufferGeometry(),p=[],n=[],k=z>0?1:-1;for(let j=0;j+1<c.length;j++)for(const s of[1,-1]){const q=[[c[j][0]*s,c[j][1]],[c[j+1][0]*s,c[j+1][1]],[0,c[j+1][1]],[0,c[j][1]]];for(const t of s*k>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]){p.push(q[t][0],q[t][1],-cols[i].f);n.push(0,0,z);}}g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));this.geo(g,color);}
+    return this;
   }
   // 옆을 보고 선 바퀴: 둥근 타이어와 오목한 휠, 빛나는 테
   tire(x,y,f,r,w,neon,rim=STEEL){
@@ -75,6 +97,11 @@ export function bikeShape(shell=0xffe21f){
     p.block(s*.2,1.03,.47,.26,.045,.05,DARK).block(s*.385,1.035,.42,.15,.055,.06,COAL,{ry:s*.3}).block(s*.465,1.04,.395,.02,.07,.075,YELLOW,{g:NEON}).block(s*.27,.33,-.28,.2,.035,.09,PALE);
     p.tube(s*.12,.7,.92,.055,.3,COAL,{rx:Math.PI/2-.12,sides:6}).tube(s*.12,.715,1.075,.042,.02,YELLOW,{rx:Math.PI/2-.12,sides:6,g:HOT});});
   p.slab([[-.6,.8],[-1.22,.99],[-1.2,1.04],[-.62,.9]],.2,DARK).block(0,1.005,-1.22,.16,.05,.03,RED,{g:BRAKE});
+  // 브레이크 디스크와 집게, 거울, 배기관, 냉각판, 번호판
+  p.pair(s=>{for(const f of[AXLE,-AXLE]){p.tube(s*.12,WHEEL,-f,.2,.012,PALE,{rz:Math.PI/2,sides:18}).block(s*.125,WHEEL+(f>0?.1:.05),f-(f>0?.16:-.17),.05,.12,.07,f>0?0xd8433a:0x3b4058);}
+    p.tube(s*.33,1.12,-.42,.012,.2,COAL,{rz:-s*.6,sides:6}).block(s*.42,1.22,.4,.17,.09,.035,COAL,{power:4}).box(s*.42,1.22,-.378,.14,.07,.006,PALE);p.box(s*.13,.64,-.52,.02,.3,.03,PALE,{rx:.25});});
+  p.tube(.2,.4,.5,.06,.95,PALE,{rx:Math.PI/2-.1,sides:12}).tube(.2,.447,1.0,.05,.06,COAL,{rx:Math.PI/2-.1,sides:12}).tube(.2,.36,.02,.035,.4,0x8a92a8,{rx:Math.PI/2+.35,sides:10});for(let i=0;i<6;i++)p.box(0,.5+i*.05,-.5,.26,.012,.05,PALE);
+  p.box(0,.86,1.3,.2,.13,.012,0xf2f3ee,{rx:-.3}).box(0,.862,1.309,.13,.04,.006,0x1b2440,{rx:-.3});
   // 뒷바퀴 덮개
   p.slab([[-.66,.9],[-.98,.985],[-1.22,.88],[-1.2,.84],[-.98,.94],[-.66,.86]],.26,STEEL,{b:.012});
   return p.build();
@@ -86,42 +113,36 @@ export function podShape(){
   p.tube(0,-.115,0,.2,.02,0xbdf6ff,{sides:10,g:HOT});for(let i=0;i<5;i++){const a=(i+.5)/5*Math.PI*2;p.box(Math.cos(a)*.262,.02,Math.sin(a)*.262,.02,.1,.05,i%2?YELLOW:STEEL,{ry:-a});}return p.build();
 }
 export const PODS=[[-.69,.42,1.24],[.69,.42,1.24],[-.69,.42,-1.24],[.69,.42,-1.24]];
+// 하늘 차: 지붕 없는 2인승 스포츠카. 가운데는 사람이 앉게 비우고, 바퀴 자리에는 추진기가 앉는다.
 export function carShape(){
-  const p=new Kit(),SHELL=0xffe21f,STEEL=0xf2f0ff;
-  p.loft([[2.02,.52,.07,.5],[1.9,.55,.13,.62],[1.5,.64,.19,.68],[1.05,.74,.2,.68],[.7,.78,.2,.62]],(j,i)=>i>2&&i<5&&j?COAL:SHELL,{square:.55}).loft([[-.72,.8,.22,.62],[-1.1,.82,.22,.66],[-1.5,.76,.2,.62],[-1.82,.68,.12,.5]],(j,i)=>i>2&&i<5?COAL:SHELL,{square:.55});
-  // 바닥과 앞뒤 몸통. 가운데는 사람이 앉게 비워 둔다.
-  p.slab([[-1.7,.26],[-1.75,.4],[1.72,.4],[1.6,.26]],.78,COAL).block(0,.25,0,.5,.03,2.6,CYAN,{g:NEON});
-  p.slab([[.62,.4],[.62,.9],[.8,.92],[1.72,.68],[1.86,.56],[1.8,.4]],.72,SHELL,{slim:.22,b:.04}).slab([[.86,.905],[1.66,.7],[1.66,.72],[.86,.945]],.16,PINK,{b:0});
-  p.slab([[-.68,.4],[-.68,1.0],[-.95,1.04],[-1.66,.9],[-1.8,.7],[-1.74,.4]],.74,SHELL,{slim:.2,b:.04}).slab([[-.74,1.04],[-1.2,1.03],[-1.5,.95],[-1.2,1.1],[-.8,1.16]],.3,DARK);
-  for(let i=0;i<3;i++)p.block(0,1.02-i*.035,-1.3-i*.12,.44,.03,.06,i===1?YELLOW:CYAN,{g:HOT,rx:-.2});
+  const p=new Kit(),SHELL=0xffd21f,STEEL=0xf2f0ff,GAP=0x090a10;
+  const o={wide:[[-1.95,.62],[-1.75,.8],[-1.24,.94],[-.5,.84],[.4,.83],[1.24,.92],[1.7,.8],[2.05,.56]],belt:[[-1.95,.8],[-1.75,.9],[-1.2,.94],[-.6,.86],[.5,.8],[1.24,.8],[1.7,.64],[2.05,.46]],deck:[[-1.95,.86],[-1.7,1.0],[-1.0,1.06],[.7,.95],[1.24,.86],[1.7,.68],[2.05,.48]],base:[[-1.95,.4],[-1.7,.25],[1.7,.23],[2.05,.3]]},W=f=>curve(o.wide,f),S=f=>curve(o.belt,f),D=f=>curve(o.deck,f);
+  p.hull({...o,axles:[1.24,-1.24],R:.4,hub:.42,cut:[-.78,.62]},SHELL);
+  // 바닥, 좌석 둘레의 어두운 안쪽, 앞 유리 밑
+  p.block(0,.33,0,1.28,.12,3.3,COAL).block(0,.26,0,.5,.03,2.6,CYAN,{g:NEON}).slab([[.56,.44],[.6,.93],[.74,.95],[.8,.44]],1.3,GAP,{b:.02}).slab([[-.72,.44],[-.76,1.0],[-.94,1.05],[-.98,.44]],1.3,GAP,{b:.02});
+  p.pair(s=>{for(let i=0;i<8;i++){const f=-.74+i*.19;p.box(s*(W(f)*.8),S(f)+.03,-f,.05,.03,.2,GAP);}p.box(s*.62,.62,0,.03,.36,1.3,COAL);});
+  // 보닛의 줄 두 개와 공기 구멍, 뒤의 엔진 덮개
+  for(const x of[-.13,.13])for(let i=0;i<8;i++){const a=.84+i*.14,b=a+.145,y=f=>D(f)+.004;p.box(x,(y(a)+y(b))/2,-(a+b)/2,.12,.008,b-a+.01,0x1a1c26,{rx:Math.atan2(y(b)-y(a),b-a)});}
+  p.pair(s=>p.slab([[.92,.89],[1.2,.845],[1.24,.86],[.96,.91]],.2,GAP,{x:s*.36,b:.01}));for(let i=0;i<4;i++)p.box(0,1.055-i*.012,1.02+i*.14,.7,.02,.07,GAP,{rx:-.3}).block(0,1.05-i*.012,-1.09-i*.14,.62,.012,.02,i===1?YELLOW:CYAN,{g:HOT});
   p.pair(s=>{
-    // 문이 되는 옆판과 빛줄
-    p.slab([[-.96,.62],[-.98,.8],[-.6,.94],[.6,.88],[.96,.7],[.94,.58]],.2,STEEL,{x:s*.56,b:.035}).slab([[-.92,.34],[-.95,.6],[.93,.56],[.9,.34],[.6,.26],[-.6,.26]],.2,DARK,{x:s*.555,b:.03}).slab([[-.5,.9],[-.46,.74],[.4,.7],[.5,.85]],.02,SHELL,{x:s*.662,b:0}).block(s*.68,.8,-.32,.02,.03,.14,PALE).slab([[-.95,.72],[-.92,.8],[-.62,.9],[-.68,.72]],.02,COAL,{x:s*.664,b:0}).slab([[-.8,.66],[-.8,.7],[.86,.64],[.86,.6]],.02,PINK,{x:s*.668,b:0,g:NEON}).block(s*.665,.4,0,.02,.05,1.2,CYAN,{g:NEON}).block(s*.67,.52,-.42,.02,.1,.3,YELLOW).block(s*.672,.52,-.5,.02,.1,.05,COAL).block(s*.672,.52,-.38,.02,.1,.05,COAL);
+    // 문 틈, 손잡이, 거울, 옆의 빛줄, 공기 구멍
+    for(const [f,y0,y1]of[[.56,.32,.79],[-.62,.34,.86]])p.box(s*(W(f)*.985+.003),(y0+y1)/2,-f,.012,y1-y0,.014,GAP);for(let i=0;i<8;i++){const f=-.55+i*.15;p.box(s*(W(f)+.004),.32,-f,.016,.03,.155,s<0?PINK:CYAN,{g:NEON});}
+    p.block(s*(W(-.4)+.012),.72,-.4,.03,.035,.17,PALE).slab([[-.5,.42],[-.56,.6],[-.8,.7],[-.76,.44]],.03,GAP,{x:s*.86,b:.01});
+    p.block(s*.98,.98,.5,.2,.12,.1,SHELL,{power:4}).box(s*.98,.98,.445,.16,.085,.012,PALE).box(s*.88,.9,-.5,.06,.12,.05,COAL);
+    // 앞의 공기 구멍과 날
+    p.block(s*.3,.36,2.0,.3,.09,.12,GAP).slab([[1.55,.25],[1.6,.29],[2.12,.27],[2.1,.24]],.6,0x1a1c26,{x:s*.3,b:.008});
     // 갈라진 두 갈래 코와 전조등
-    p.slab([[1.36,.36],[1.4,.62],[1.72,.62],[2.0,.5],[1.96,.36]],.2,DARK,{x:s*.3}).block(s*.3,.505,1.985,.17,.035,.03,WHITE,{g:NEON}).block(s*.3,.43,1.975,.17,.02,.03,CYAN,{g:NEON}).block(s*.215,.47,1.94,.02,.14,.08,CYAN,{g:NEON});
+    p.block(s*.4,.445,2.0,.28,.07,.12,DARK).block(s*.4,.455,2.062,.24,.03,.02,WHITE,{g:NEON});for(let i=0;i<4;i++){const f=1.96-i*.07;p.box(s*(W(f)*.99+.004),.47+i*.012,-f,.03,.055-i*.009,.075,i>1?YELLOW:WHITE,{g:NEON,ry:s*.55});}
     // 추진기를 잡는 팔과 흙받이
-    for(const f of[1.24,-1.24]){p.block(s*.43,.44,f,.3,.09,.2,PALE);p.slab([[f-.34,.62],[f-.24,.74],[f+.24,.7],[f+.36,.58],[f+.3,.56],[f+.2,.64],[f-.2,.67],[f-.3,.58]],.42,f>0?SHELL:DARK,{x:s*.69,b:.02}).slab([[f-.22,.745],[f+.22,.71],[f+.22,.725],[f-.22,.76]],.06,f>0?CYAN:PINK,{x:s*.69,b:0,g:NEON});}
+    for(const f of[1.24,-1.24]){p.block(s*.43,.44,f,.3,.09,.2,PALE);for(let i=0;i<9;i++){const a=Math.PI*(.06+.88*(i+.5)/9),q=f+Math.cos(a)*.42;p.box(s*(W(q)+.004),.42+Math.sin(a)*.42,-q,.045,.03,.155,GAP,{rx:Math.atan2(Math.cos(a),-Math.sin(a))});}}
     // 꼬리 날개, 붉은 등, 뒤 분사구
-    p.slab([[-1.2,.8],[-1.42,1.2],[-1.9,1.36],[-1.84,1.2],[-1.7,.8]],.05,STEEL,{x:s*.42,rz:-s*.12}).block(s*.545,1.33,-1.8,.08,.05,.2,PINK,{g:NEON}).slab([[-1.5,1.0],[-1.56,1.1],[-1.86,1.2],[-1.83,1.1]],.062,DARK,{x:s*.42,b:0,rz:-s*.12}).slab([[-1.46,.9],[-1.48,.94],[-1.79,1.03],[-1.78,.98]],.064,CYAN,{x:s*.42,b:0,rz:-s*.12,g:NEON}).block(s*.27,.79,-1.77,.26,.05,.05,RED,{g:BRAKE}).block(s*.4,.7,-1.78,.05,.16,.05,RED,{g:BRAKE});
-    p.tube(s*.2,.55,1.78,.12,.2,COAL,{rx:Math.PI/2,sides:8}).tube(s*.2,.55,1.885,.09,.02,YELLOW,{rx:Math.PI/2,sides:8,g:HOT});
+    p.slab([[-1.2,.8],[-1.42,1.2],[-1.9,1.36],[-1.84,1.2],[-1.7,.8]],.05,STEEL,{x:s*.42,rz:-s*.12}).block(s*.545,1.33,-1.8,.08,.05,.2,PINK,{g:NEON}).slab([[-1.5,1.0],[-1.56,1.1],[-1.86,1.2],[-1.83,1.1]],.062,DARK,{x:s*.42,b:0,rz:-s*.12}).slab([[-1.46,.9],[-1.48,.94],[-1.79,1.03],[-1.78,.98]],.064,CYAN,{x:s*.42,b:0,rz:-s*.12,g:NEON}).block(s*.36,.74,-1.95,.44,.05,.05,RED,{g:BRAKE}).block(s*(W(-1.88)+.002),.74,-1.86,.03,.05,.14,RED,{g:BRAKE});
+    p.tube(s*.2,.52,1.9,.12,.2,COAL,{rx:Math.PI/2,sides:12}).tube(s*.2,.52,2.005,.09,.02,YELLOW,{rx:Math.PI/2,sides:8,g:HOT});
     // 유리 덮개의 뼈대
     const bar=(a,b,w=.035)=>{const d=new T.Vector3().subVectors(b,a),l=d.length(),g=new T.BoxGeometry(w,l,w);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));p.geo(g,DARK,{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2});},v=(x,y,f)=>new T.Vector3(s*x,y,-f);
     bar(v(...DOME[0]),v(...DOME[1]));bar(v(...DOME[1]),v(...DOME[2]));bar(v(...DOME[2]),v(...DOME[3]));p.block(s*.2,DOME[1][1],DOME[1][2],.42,.035,.05,DARK).block(s*.2,DOME[2][1],DOME[2][2],.42,.035,.05,DARK);});
   // 의자와 운전대, 계기판
   p.slab([[-.5,.4],[-.62,1.12],[-.5,1.14],[-.36,.5],[.1,.48],[.12,.4]],.42,COAL).block(0,1.0,-.62,.3,.03,.02,PINK,{g:NEON}).block(0,.8,.6,.8,.1,.16,DARK).block(0,.86,.53,.5,.05,.02,CYAN,{g:NEON,rx:-.4}).block(0,.84,.42,.05,.05,.26,STEEL).block(0,.87,.3,.4,.045,.05,PALE).pair(s=>p.block(s*.2,.92,.3,.05,.13,.06,COAL));
-  return p.build();
-}
-// 거리의 차: 낮고 긴 쐐기 모양. 유리는 검어서 안이 보이지 않는다. 차체는 흰색이고 색은 traffic.js가 곱한다.
-export function sedanShape(){
-  const p=new Kit(),BODY=0xf4f4fa,GLASS=0x101a34,SHINE=0x4fb4dc;
-  p.loft([[-2.12,.66,.13,.7],[-2.05,.64,.24,.86],[-1.7,.62,.29,.93],[-.9,.58,.27,.94],[.2,.56,.25,.93],[1.1,.54,.23,.92],[1.75,.5,.18,.88],[2.08,.45,.11,.78],[2.16,.43,.06,.66]],(j,i)=>i>8&&i<15?COAL:BODY,{square:.42});
-  p.loft([[-1.72,.84,.05,.62],[-1.3,.94,.16,.66],[-.72,1.02,.22,.66],[-.1,1.02,.22,.65],[.5,.93,.15,.64],[1.05,.8,.04,.6]],(j,i)=>j>0&&j<4&&i>2&&i<5?BODY:i===2&&j===3||i===5&&j===3?SHINE:GLASS,{square:.5});
-  p.loft([[2.17,.33,.05,.6],[1.9,.29,.07,.9],[1.6,.28,.05,.92]],COAL,{square:.5}).block(0,.27,-1.95,1.7,.12,.34,COAL).block(0,.24,0,1.5,.04,2.5,CYAN,{g:NEON});
-  p.block(0,.52,2.12,1.1,.028,.04,CYAN,{g:NEON}).block(0,.72,-2.13,1.4,.05,.04,RED,{g:BRAKE}).slab([[1.2,.755],[1.9,.655],[1.9,.675],[1.2,.785]],.3,COAL,{b:0});
-  p.pair(s=>{for(const f of[1.32,-1.36]){p.tire(s*.86,.36,f,.36,.26,f>0?CYAN:PINK);p.slab([[f-.46,.42],[f-.4,.72],[f-.12,.84],[f+.16,.84],[f+.42,.7],[f+.48,.42],[f+.4,.42],[f+.3,.66],[f,.76],[f-.3,.66],[f-.38,.42]],.15,BODY,{x:s*.93,b:.03});}
-    p.block(s*.6,.54,2.06,.4,.07,.1,WHITE,{g:NEON}).block(s*.62,.44,2.08,.3,.02,.06,YELLOW,{g:NEON}).block(s*.945,.5,-.02,.02,.035,1.7,s<0?PINK:CYAN,{g:NEON}).block(s*.8,.94,.62,.2,.1,.1,COAL).block(s*.5,.4,-2.16,.2,.09,.06,YELLOW,{g:HOT});
-    p.slab([[-1.62,.86],[-1.75,1.12],[-2.12,1.16],[-2.0,.84]],.05,COAL,{x:s*.66,b:.01});});
-  p.slab([[-1.72,1.12],[-1.74,1.17],[-2.2,1.2],[-2.2,1.15]],1.5,BODY,{b:.02}).block(0,1.18,-2.2,1.3,.03,.03,RED,{g:BRAKE});
   return p.build();
 }
 const DOME=[[.44,.9,.8],[.33,1.56,.2],[.33,1.58,-.48],[.42,1.0,-.98]]; // 유리 덮개의 오른쪽 모서리 (x,y,f)

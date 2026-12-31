@@ -6,7 +6,7 @@ import * as THREE from '../lib/three.module.js';
 import { CHUNK, worldMaterialOptions } from './world.js';
 import { useTiles } from './textures.js';
 import {
-  FACE_PARS_GLSL, LIGHT_GLSL, LIT_PARS_GLSL, SHADOW, SHADOW_GLSL, SURFACE_GLSL, TONE, WATER_GLSL, TONE_MAPPINGS,
+  FACE_PARS_GLSL, LIGHT_GLSL, LIT_PARS_GLSL, SHADOW, SHADOW_GLSL, SURFACE_GLSL, TONE, WATER_GLSL, WET_GLSL, TONE_MAPPINGS,
   bakedShadeGlsl, createLightState, lightState, shadeKey, shadowSteps, snapShadowCenter, sunVisible,
 } from './lighting.js';
 import { surfaceTexture } from './surface.js';
@@ -187,7 +187,7 @@ const FOG_GLSL = /* glsl */`
 const UP_Z = new THREE.Vector3(0, 0, 1); // 해 궤도는 +Z축과 늘 39°(밤에는 141°)를 이룬다 → 그림자 카메라 up으로 쓰면 퇴화하지 않는다
 const _d = new THREE.Vector3(), _frustum = new THREE.Frustum(), _view = new THREE.Matrix4(), _inverse = new THREE.Matrix4();
 const LIT_UNIFORMS = ['uSunDir', 'uZenith', 'uHorizon', 'uGlow', 'uHalo', 'uTime',
-  'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY'];
+  'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY', 'uNwMirrorOn', 'uNwWet'];
 
 // 깊이만 담는 그림자 맵. 그래픽 카드가 네 칸을 한 번에 견줘 주므로(sampler2DShadow) 적게 읽어도 테두리가 부드럽다.
 function shadowTarget(renderer) {
@@ -218,7 +218,7 @@ export class Graphics {
       uNwAzimuth: { value: l.azimuth }, uNwShadowFade: { value: SHADOW.fade },
       uNwLightDir: { value: l.dir }, uNwLightColor: { value: new THREE.Color(0, 0, 0) }, uNwSurface: { value: surfaceTexture() },
       uNwShadow0: { value: null }, uNwShadow1: { value: null }, uNwShadowM: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uNwShadowW: { value: new THREE.Vector2() },
-      uNwMirror: { value: null }, uNwMirrorM: { value: new THREE.Matrix4() }, uNwMirrorY: { value: -1 },
+      uNwMirror: { value: null }, uNwMirrorM: { value: new THREE.Matrix4() }, uNwMirrorY: { value: -1 }, uNwMirrorOn: { value: 0 }, uNwWet: { value: 0 },
     };
 
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
@@ -295,7 +295,7 @@ export class Graphics {
         .replace('#include <common>', '#include <common>\n' + (hero ? '#define NW_HERO\n' : '') + LIT_PARS_GLSL + SHADOW_GLSL + (face ? FACE_PARS_GLSL : '') + SKY_BASE_GLSL)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE_GLSL + (face && !water ? '\tnwGround( nwN, nwRough, diffuseColor.rgb );\n' : ''))
         .replace('#include <lights_fragment_begin>', LIGHT_GLSL).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '')
-        .replace('#include <opaque_fragment>', (water ? WATER_GLSL : '') + '#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>', (water ? WATER_GLSL : face ? WET_GLSL : '') + '#include <opaque_fragment>')
         .replace('#include <fog_fragment>', FOG_GLSL);
     };
     m.customProgramCacheKey = () => 'nw-lit-' + shadeKey(shade) + (water ? '-water' : '');

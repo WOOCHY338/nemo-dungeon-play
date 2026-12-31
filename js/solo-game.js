@@ -331,6 +331,7 @@ export class SoloGame {
         alive(); const b = this.body; if (b.ride === 'train') fail('기차 안에서는 탈 수 없어요.'); if (passing(b.ride)) fail('다 지나간 뒤에 불러 주세요.'); if (!value) { b.halt(); break; }
         if (!Object.hasOwn(RIDES, value)) fail('없는 탈것이에요.'); if (!this.freeRides && !p.rides[value]) fail('도시의 무기고에서 살 수 있어요.'); if (inside) fail('던전 안에서는 탈 수 없어요.'); if (!b.mount(value, this.terrain)) fail('여기는 좁아요. 넓은 곳에서 불러 주세요.'); this.ticket = false; this.charge = 0; this.combo = -1; break;
       }
+      case 'bump': alive(); if (Object.hasOwn(RIDES, this.body.ride)) this.body.speed *= .55; break; // 다른 차에 살짝 닿아 느려진다
       case 'crash': alive(); if (!Object.hasOwn(RIDES, this.body.ride)) fail('타고 있지 않아요.'); this.wreck('car'); break; // 화면이 거리의 차와 부딪힌 것을 알린다
       case 'lift': { alive(); const l = !this.body.ride && liftNear(this.body.pos); if (!l) fail('승강기 앞으로 가 주세요.'); this.charge = 0; pass(this.body, l.i); break; }
       case 'board': { alive(); const i = this.body.ride ? -1 : trainNear(this.body.pos, this.body.clock); if (i < 0) fail('문이 열린 기차 앞으로 가 주세요.'); this.pay(); board(this.body, i); this.refresh(); break; }

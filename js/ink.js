@@ -43,9 +43,9 @@ void main(){
     vec3 p=vec3((vUv*2.0-1.0)*uTan,-1.0)*z;vec2 e=1.0/vec2(textureSize(uDepth,0));e*=2.0;
     vec3 a=at(vUv+vec2(e.x,0.0))-p,b=p-at(vUv-vec2(e.x,0.0)),c=at(vUv+vec2(0.0,e.y))-p,d=p-at(vUv-vec2(0.0,e.y));
     vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
-    vec2 span=min(vec2(2.4)/(2.0*uTan*z),vec2(.16));float sum=0.0;
-    for(int i=0;i<8;i++){float t=(float(i)+ign)*2.39996,k=(float(i)+.6)/8.0;vec3 v=at(vUv+vec2(cos(t),sin(t))*k*span)-p;float q=dot(v,v);sum+=max(dot(v,n)-.05-z*.004,0.0)/(q+.12)*(1.0-smoothstep(3.0,9.0,q));}
-    ao=mix(clamp(1.0-sum*.21,.28,1.0),1.0,smoothstep(45.0,70.0,z));
+    vec2 span=min(vec2(2.8)/(2.0*uTan*z),vec2(.2));float sum=0.0;
+    for(int i=0;i<9;i++){float t=(float(i)+ign)*2.39996,k=(float(i)+.6)/9.0;k*=mix(.55,1.0,k);vec3 v=at(vUv+vec2(cos(t),sin(t))*k*span)-p;float q=dot(v,v);sum+=max(dot(v,n)-.05-z*.004,0.0)/(q+.12)*(1.0-smoothstep(4.0,12.0,q));}
+    ao=mix(clamp(1.0-sum*.27,.2,1.0),1.0,smoothstep(45.0,70.0,z));
   }
   // 안개 속을 여덟 걸음 나아가며 낮은 곳에 고인 짙기와 그 자리에 해가 드는지를 더한다
   vec3 dir=uF+uR*((vUv.x*2.0-1.0)*uTan.x)+uU*((vUv.y*2.0-1.0)*uTan.y);float len=length(dir),far=min(z,96.0)*len,start=uIndoor>.5?6.0:12.0,seen=1.0,shine=0.0;dir/=len;
@@ -132,7 +132,7 @@ export class Ink{
     const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height){this.target.setSize(W,H);this.low.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
     const px=Math.max(1,Math.round(H/1000));u.uTexel.value.set(px/W,px/H);u.uNear.value=camera.near;u.uFar.value=camera.far;u.uAngle.value=2*Math.tan(camera.fov*Math.PI/360)*px/H;u.uLine.value=this.on?1:0;
     if(scene.fog){u.uFogNear.value=scene.fog.near;u.uFogFar.value=scene.fog.far;}
-    if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky);
+    if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky,this.pace.level<2||!!this.lock);if(full)gfx.uniforms.uNwWet.value=gfx.indoor?0:1;
     // 텍스처에 그릴 때 안개와 배경 색만 sRGB로 바뀌지 않아 까맣게 나온다. 그리는 동안만 미리 바꿔 둔다.
     const tints=[scene.fog?.color,scene.background?.isColor?scene.background:null].map((c,i,a)=>c&&a.indexOf(c)===i?c:null),keep=this.keep??=[new T.Color(),new T.Color()];tints.forEach((c,i)=>{if(c){keep[i].copy(c);c.convertLinearToSRGB();}});
     r.setRenderTarget(this.target);r.render(scene,camera);tints.forEach((c,i)=>c?.copy(keep[i]));const {calls,triangles}=r.info.render;

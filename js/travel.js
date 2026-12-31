@@ -16,10 +16,10 @@ import { SAND,SNOW,STONE } from './blocks.js';
 const $=id=>document.getElementById(id);
 const VIEW={x0:-320,x1:320,z0:-530,z1:110},STEP=4;
 // 땅을 바꾼 구역은 지형 생성기의 겉면 값과 달라서 지도에서 따로 칠한다.
-const GROUND={5:[96,44,84],6:[92,104,150]};
+const GROUND={5:[232,205,214],6:[206,214,226]},INK='#15201c',SIGN='#0b6248',WAY='#ffffff',FAST='#ffab2e',SIGNFONT='"Do Hyeon","Malgun Gothic",sans-serif';
 const COUNT=['','한','두','세','네','다섯','여섯'];
 const RAILS=LINES.map((l,k)=>({color:l.color,points:Array.from({length:Math.ceil(l.length/8)},(_,i)=>{const {x,z}=poseAt(i*8,k);return {x,z};})}));
-const drawRail=(c,X,Z,width)=>{for(const r of RAILS)for(const [w,color]of[[width+2,'#070817b0'],[width,r.color]]){c.lineWidth=w;c.strokeStyle=color;c.beginPath();r.points.forEach((o,i)=>i?c.lineTo(X(o.x),Z(o.z)):c.moveTo(X(o.x),Z(o.z)));c.closePath();c.stroke();}};
+const drawRail=(c,X,Z,width)=>{for(const r of RAILS)for(const [w,color]of[[width+2,'#ffffff'],[width,r.color]]){c.lineWidth=w;c.strokeStyle=color;c.beginPath();r.points.forEach((o,i)=>i?c.lineTo(X(o.x),Z(o.z)):c.moveTo(X(o.x),Z(o.z)));c.closePath();c.stroke();}};
 const flat=(r,x,z)=>Math.hypot(r.center.x-x,r.center.z-z)<=r.radius;
 const el=(tag,props={},...children)=>{const e=Object.assign(document.createElement(tag),props);e.append(...children);return e;};
 export class Travel{
@@ -52,38 +52,38 @@ export class Travel{
   }
   background(){
     if(this.island)return this.island;const w=Math.ceil((VIEW.x1-VIEW.x0)/STEP),h=Math.ceil((VIEW.z1-VIEW.z0)/STEP),cv=el('canvas',{width:w,height:h}),c=cv.getContext('2d'),img=c.createImageData(w,h);
-    for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=Math.floor(VIEW.x0+i*STEP),z=Math.floor(VIEW.z0+j*STEP),q=this.gen.columnInfo(x,z),painted=inLight({x,z})?[70,58,116]:GROUND[REGIONS.find(r=>GROUND[r.id]&&flat(r,x,z))?.id],wet=q.waterTop>q.h||q.h<SEA,base=wet?[8,14,38]:painted?painted:q.surface===SNOW?[150,168,214]:q.surface===SAND?[92,104,150]:q.surface===STONE?[66,76,124]:[44,52,100],k=wet?1:.84+Math.min(.2,Math.max(0,(q.h-64)/170));
+    for(let j=0;j<h;j++)for(let i=0;i<w;i++){const x=Math.floor(VIEW.x0+i*STEP),z=Math.floor(VIEW.z0+j*STEP),q=this.gen.columnInfo(x,z),painted=inLight({x,z})?[233,229,222]:GROUND[REGIONS.find(r=>GROUND[r.id]&&flat(r,x,z))?.id],wet=q.waterTop>q.h||q.h<SEA,base=wet?[159,204,224]:painted?painted:q.surface===SNOW?[246,249,250]:q.surface===SAND?[240,229,196]:q.surface===STONE?[207,211,206]:[196,220,182],k=wet?1:.9+Math.min(.12,Math.max(0,(q.h-64)/170));
       img.data.set([base[0]*k,base[1]*k,base[2]*k,255],(j*w+i)*4);}
     c.putImageData(img,0,0);return this.island=cv;
   }
   draw(){
     const cv=$('map-canvas'),c=cv.getContext('2d'),k=cv.width/(VIEW.x1-VIEW.x0),X=x=>(x-VIEW.x0)*k,Z=z=>(z-VIEW.z0)*k,s=this.self,p=s.progress;cv.height=Math.round((VIEW.z1-VIEW.z0)*k);
-    c.imageSmoothingEnabled=true;c.drawImage(this.background(),0,0,cv.width,cv.height);c.fillStyle='#0708173d';c.fillRect(0,0,cv.width,cv.height);
+    c.imageSmoothingEnabled=true;c.drawImage(this.background(),0,0,cv.width,cv.height);
     c.textAlign='center';c.textBaseline='middle';
-    drawWays(c,X,Z,ROADS,7,'#070817b0');drawWays(c,X,Z,ROADS,3.5,'#8cf0ff');drawWays(c,X,Z,HIGHWAYS,9,'#070817b0');drawWays(c,X,Z,HIGHWAYS.slice(1),3,'#ffb454');drawWays(c,X,Z,HIGHWAYS.slice(0,1),5.5,'#ff9a2e');
-    drawRail(c,X,Z,2.5);for(const q of STATIONS){c.fillStyle=LINES[q.line].color;c.strokeStyle='#070817';c.lineWidth=2;c.beginPath();c.rect(X(q.x)-4,Z(q.z)-4,8,8);c.fill();c.stroke();}
+    drawWays(c,X,Z,ROADS,7,'#8b9892');drawWays(c,X,Z,ROADS,4.5,WAY);drawWays(c,X,Z,HIGHWAYS,9,'#a8590f');drawWays(c,X,Z,HIGHWAYS.slice(1),4,FAST);drawWays(c,X,Z,HIGHWAYS.slice(0,1),6,FAST);
+    drawRail(c,X,Z,2.5);for(const q of STATIONS){c.fillStyle='#fff';c.strokeStyle=LINES[q.line].color;c.lineWidth=3;c.beginPath();c.arc(X(q.x),Z(q.z),5,0,7);c.fill();c.stroke();}
     for(const r of REGIONS){const open=p.found[r.id-1],x=X(r.center.x),z=Z(r.center.z),R=r.radius*k;
-      c.beginPath();c.arc(x,z,R,0,7);c.fillStyle=open?'#26e2ff1f':'#07081780';c.fill();
-      c.lineWidth=3;c.strokeStyle=open?'#26e2ff':'#46518f';c.beginPath();c.arc(x,z,R,0,7);c.stroke();
-      const gx=X(r.gate.x),gz=Z(r.gate.z);c.fillStyle=p.done[r.id-1]?'#26c9a0':'#ff3d96';c.beginPath();c.arc(gx,gz,6,0,7);c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();
-      const tx=X(r.camp.x),tz=Z(r.camp.z);c.fillStyle=open?'#fade34':'#3a427a';c.beginPath();c.rect(tx-7,tz-5,14,12);c.moveTo(tx-10,tz-5);c.lineTo(tx,tz-14);c.lineTo(tx+10,tz-5);c.closePath();c.fill();c.strokeStyle='#070817';c.stroke();if(!open){c.font='bold 12px sans-serif';c.fillStyle='#fff';c.fillText('?',tx,tz+1);}
-      c.font='bold 17px sans-serif';c.lineWidth=5;c.strokeStyle='#070817ee';c.fillStyle='#fff';const label=`${r.id}. ${r.name}`;const lx=Math.max(70,Math.min(cv.width-70,x)),lz=z+(r.camp.z>r.center.z?-R*.3:R*.45);c.strokeText(label,lx,lz);c.fillText(label,lx,lz);}
-    {const x=X(LIGHT.x),z=Z(LIGHT.z),w=LIGHT.edge*k;c.strokeStyle='#fade34';c.lineWidth=3;c.strokeRect(x-w,z-w,w*2,w*2);c.font='900 21px sans-serif';c.lineWidth=6;c.strokeStyle='#070817ee';c.fillStyle='#fade34';c.strokeText(LIGHT.name,x,z);c.fillText(LIGHT.name,x,z);}
-    if(p.cleared>=REGIONS.length){const x=X(TOWER_GATE.x),z=Z(TOWER_GATE.z);c.fillStyle=p.zero?'#26c9a0':'#ff4a4a';c.beginPath();c.arc(x,z,8,0,7);c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();}
-    for(const f of this.friends)if(!f.dungeon){c.fillStyle='#2f6fd0';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(f.x),Z(f.z),6,0,7);c.fill();c.stroke();}
-    if(s.place.k==='field'){const b=s.body.pos??s.body;c.save();c.translate(X(b.x),Z(b.z));c.rotate(-(s.body.yaw??0));c.fillStyle='#fade34';c.strokeStyle='#070817';c.lineWidth=2.5;c.beginPath();c.moveTo(0,-13);c.lineTo(9,10);c.lineTo(0,5);c.lineTo(-9,10);c.closePath();c.fill();c.stroke();c.restore();}
+      c.beginPath();c.arc(x,z,R,0,7);c.fillStyle=open?'#0b624814':'#15201c4d';c.fill();
+      c.lineWidth=3;c.strokeStyle=open?SIGN:'#6c7a74';c.beginPath();c.arc(x,z,R,0,7);c.stroke();
+      const gx=X(r.gate.x),gz=Z(r.gate.z);c.fillStyle=p.done[r.id-1]?SIGN:'#d5362c';c.beginPath();c.arc(gx,gz,6,0,7);c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();
+      const tx=X(r.camp.x),tz=Z(r.camp.z);c.fillStyle=open?'#ffc629':'#8b9892';c.beginPath();c.rect(tx-7,tz-5,14,12);c.moveTo(tx-10,tz-5);c.lineTo(tx,tz-14);c.lineTo(tx+10,tz-5);c.closePath();c.fill();c.strokeStyle=INK;c.stroke();if(!open){c.font='bold 12px sans-serif';c.fillStyle='#fff';c.fillText('?',tx,tz+1);}
+      c.font='20px '+SIGNFONT;c.lineWidth=5;c.strokeStyle='#ffffffe8';c.fillStyle=INK;const label=r.name;const lx=Math.max(70,Math.min(cv.width-70,x)),lz=z+(r.camp.z>r.center.z?-R*.3:R*.45);c.strokeText(label,lx,lz);c.fillText(label,lx,lz);}
+    {const x=X(LIGHT.x),z=Z(LIGHT.z),w=LIGHT.edge*k;c.strokeStyle=SIGN;c.lineWidth=3;c.strokeRect(x-w,z-w,w*2,w*2);c.font='22px '+SIGNFONT;const half=c.measureText(LIGHT.name).width/2+10;c.fillStyle=SIGN;c.beginPath();c.roundRect(x-half,z-17,half*2,34,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.roundRect(x-half+3,z-14,half*2-6,28,5);c.stroke();c.fillStyle='#fff';c.fillText(LIGHT.name,x,z+1);}
+    if(p.cleared>=REGIONS.length){const x=X(TOWER_GATE.x),z=Z(TOWER_GATE.z);c.fillStyle=p.zero?SIGN:'#d5362c';c.beginPath();c.arc(x,z,8,0,7);c.fill();c.lineWidth=2;c.strokeStyle='#fff';c.stroke();}
+    for(const f of this.friends)if(!f.dungeon){c.fillStyle='#1d5ea8';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(f.x),Z(f.z),6,0,7);c.fill();c.stroke();}
+    if(s.place.k==='field'){const b=s.body.pos??s.body;c.save();c.translate(X(b.x),Z(b.z));c.rotate(-(s.body.yaw??0));c.fillStyle='#d5362c';c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.moveTo(0,-13);c.lineTo(9,10);c.lineTo(0,5);c.lineTo(-9,10);c.closePath();c.fill();c.stroke();c.restore();}
   }
   // 화면 오른쪽 위의 작은 지도. 북쪽이 위이고 가운데가 나다. 던전 안에서는 땅 대신 눈금만 보인다.
   mini(cv,self,pos,yaw,monsters){
     const c=cv.getContext('2d'),w=cv.width,h=cv.height,k=1.7,X=x=>w/2+(x-pos.x)*k,Z=z=>h/2+(z-pos.z)*k,field=self.place.k==='field',p=self.progress;
-    c.fillStyle='#080e26';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=true;if(field)c.drawImage(this.background(),X(VIEW.x0),Z(VIEW.z0),(VIEW.x1-VIEW.x0)*k,(VIEW.z1-VIEW.z0)*k);
-    c.fillStyle='#26e2ff1c';for(let q=Math.floor((pos.x-w/k)/16)*16;X(q)<w;q+=16)c.fillRect(X(q),0,1,h);for(let q=Math.floor((pos.z-h/k)/16)*16;Z(q)<h;q+=16)c.fillRect(0,Z(q),w,1);
-    const pin=(o,color,r)=>{const x=Math.max(8,Math.min(w-8,X(o.x))),z=Math.max(8,Math.min(h-8,Z(o.z)));c.fillStyle='#070817';c.fillRect(x-r-1.5,z-r-1.5,r*2+3,r*2+3);c.fillStyle=color;c.fillRect(x-r,z-r,r*2,r*2);};
-    if(field){drawWays(c,X,Z,ROADS,5,'#26e2ffa0');drawWays(c,X,Z,HIGHWAYS.slice(1),4,'#ffb454b0');drawWays(c,X,Z,HIGHWAYS.slice(0,1),7,'#ff9a2eb0');
-      drawRail(c,X,Z,2);for(const q of STATIONS)pin(q,LINES[q.line].color,3);for(let i=0;i<TRAINS;i++){const a=trainAt(self.body.clock,i),t=poseAt(a.s,a.line);c.fillStyle='#fff';c.fillRect(X(t.x)-3,Z(t.z)-3,6,6);}
-      pin(LIGHT.camp,'#fade34',4);const r=regionOf(self.place.region);pin(r.camp,p.found[r.id-1]?'#fade34':'#8c97cc',4);pin(r.gate,p.done[r.id-1]?'#26c9a0':'#c06bff',4);if(p.cleared>=REGIONS.length)pin(TOWER_GATE,p.zero?'#26c9a0':'#ff4a4a',4);}
-    for(const m of monsters)if(m.hp>0){const x=X(m.x),z=Z(m.z),r=m.boss?4:2;if(x>0&&x<w&&z>0&&z<h){c.fillStyle='#ff3d96';c.fillRect(x-r,z-r,r*2,r*2);}}
-    c.save();c.translate(w/2,h/2);c.rotate(-yaw);c.fillStyle='#fff';c.strokeStyle='#070817';c.lineWidth=2;c.beginPath();c.moveTo(0,-9);c.lineTo(6,7);c.lineTo(0,3);c.lineTo(-6,7);c.closePath();c.stroke();c.fill();c.restore();
+    c.fillStyle=field?'#9fcce0':'#dfe5e1';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=true;if(field)c.drawImage(this.background(),X(VIEW.x0),Z(VIEW.z0),(VIEW.x1-VIEW.x0)*k,(VIEW.z1-VIEW.z0)*k);
+    if(!field){c.fillStyle='#15201c14';for(let q=Math.floor((pos.x-w/k)/16)*16;X(q)<w;q+=16)c.fillRect(X(q),0,1,h);for(let q=Math.floor((pos.z-h/k)/16)*16;Z(q)<h;q+=16)c.fillRect(0,Z(q),w,1);}
+    const pin=(o,color,r)=>{const x=Math.max(8,Math.min(w-8,X(o.x))),z=Math.max(8,Math.min(h-8,Z(o.z)));c.fillStyle='#fff';c.beginPath();c.arc(x,z,r+2,0,7);c.fill();c.fillStyle=color;c.beginPath();c.arc(x,z,r,0,7);c.fill();};
+    if(field){drawWays(c,X,Z,ROADS,8,'#8b9892');drawWays(c,X,Z,ROADS,6,WAY);drawWays(c,X,Z,HIGHWAYS,8,'#a8590f');drawWays(c,X,Z,HIGHWAYS,5.5,FAST);
+      drawRail(c,X,Z,2);for(const q of STATIONS)pin(q,LINES[q.line].color,3);for(let i=0;i<TRAINS;i++){const a=trainAt(self.body.clock,i),t=poseAt(a.s,a.line);c.fillStyle=INK;c.beginPath();c.arc(X(t.x),Z(t.z),3,0,7);c.fill();}
+      pin(LIGHT.camp,'#ffc629',4);const r=regionOf(self.place.region);pin(r.camp,p.found[r.id-1]?'#ffc629':'#6c7a74',4);pin(r.gate,p.done[r.id-1]?SIGN:'#d5362c',4);if(p.cleared>=REGIONS.length)pin(TOWER_GATE,p.zero?SIGN:'#d5362c',4);}
+    for(const m of monsters)if(m.hp>0){const x=X(m.x),z=Z(m.z),r=m.boss?4:2;if(x>0&&x<w&&z>0&&z<h){c.fillStyle='#d5362c';c.beginPath();c.arc(x,z,r+1,0,7);c.fill();}}
+    c.save();c.translate(w/2,h/2);c.rotate(-yaw);c.fillStyle=SIGN;c.strokeStyle='#fff';c.lineWidth=4;c.beginPath();c.moveTo(0,-9);c.lineTo(6,7);c.lineTo(0,3);c.lineTo(-6,7);c.closePath();c.stroke();c.fill();c.restore();
   }
   // ---------- 던전 입장 ----------
   showGate(self){
@@ -92,7 +92,7 @@ export class Travel{
     $('gate-text').textContent=gateText(d,self.progress);
     $('gate-message').textContent='';$('gate-resume').hidden=true;$('gate-runs').replaceChildren();$('gate').showModal();
     const load=()=>this.request('gate',undefined,(info,error)=>{if(error){$('gate-message').textContent=error;return;}this.info=info;$('gate-resume').hidden=!info.resume;
-      $('gate-runs').replaceChildren(...info.runs.map(r=>{const b=el('button',{type:'button',textContent:'함께 가기'});b.onclick=()=>this.enter({mode:'join',run:r.id});return el('div',{className:'region-row'},el('div',{},el('strong',{textContent:r.names.join(', ')}),el('span',{textContent:`${r.names.length}명 · ${r.opened?`방 ${r.opened}곳을 비웠어요`:'이제 시작했어요'}`})),b);}));$('gate-friends').hidden=!info.runs.length;});
+      $('gate-runs').replaceChildren(...info.runs.map(r=>{const b=el('button',{type:'button',textContent:'함께 가기'});b.onclick=()=>this.enter({mode:'join',run:r.id});return el('div',{className:'region-row'},el('div',{},el('strong',{textContent:r.names.join(', ')}),el('span',{textContent:`${r.names.length}명, ${r.opened?`방 ${r.opened}곳을 비웠어요`:'이제 시작했어요'}`})),b);}));$('gate-friends').hidden=!info.runs.length;});
     load();clearInterval(this.timer);this.timer=setInterval(load,3000);
   }
   enter(value){this.request('enter',value,(_,error)=>{if(error)$('gate-message').textContent=error;else $('gate').close();});}

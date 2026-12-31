@@ -54,7 +54,7 @@ export class LightCity{
     const t=lotAt(2,1),g=new T.CylinderGeometry(9,.6,120,14,1,true);g.translate(0,60,0);this.lamps=[0,1,2].map(i=>{const m=new T.Mesh(g,new T.ShaderMaterial({uniforms:{uColor:{value:new T.Color([0xffdc1c,0xff2e92,0x26e2ff][i])}},vertexShader:UV,fragmentShader:BEAM,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false}));m.position.set(t.x,LIGHT.floor+88,t.z);m.renderOrder=5;this.root.add(m);return m;});
   }
   // 하늘 길의 차와 부딪혔는가
-  hit({x,y,z}){return this.shown&&this.spots?.some(p=>Math.abs(p.y-.4-y-.6)<1.5&&Math.hypot(p.x-x,p.z-z)<2.4)||false;}
+  hit({x,y,z}){return this.shown&&this.spots?.some(p=>Math.abs(p.y-.4-y-.6)<1.5&&Math.hypot(p.x-x,p.z-z)<1.7)||false;}
   update(time,camera,eye){
     const still=reducedMotion(),t=still?3:time,{x,y,z}=LIGHT.camp;this.time.value=t;this.keepers.update(time,eye);this.smoke.update(t,this.world);
     for(const m of this.names){const a=m.userData.a+t*.22;m.position.set(x+Math.sin(a)*8.6,y+14.5,z+Math.cos(a)*8.6);m.rotation.y=a;}

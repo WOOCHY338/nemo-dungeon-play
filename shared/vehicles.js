@@ -6,8 +6,9 @@ export const RIDES=Object.freeze({
  bike:{name:'오토바이',half:.5,tall:1.9,top:18,boost:27,back:5,gain:16,turn:3.4,jump:10.5},
  car:{name:'하늘 차',half:1.1,tall:1.7,top:22,boost:30,back:8,gain:18,turn:2.2,lift:13},
 });
-// 벽을 똑바로 이만큼(m/s)보다 빠르게 들이받으면 사고가 난다. 비스듬히 스치거나 천천히 부딪히면 멈추기만 한다.
-export const CRASH=Object.freeze({bike:11,car:13});
+// 벽을 똑바로 이만큼(m/s)보다 빠르게 들이받으면 사고가 난다. 보통 속도(top)로는 나지 않고, 빠르게 달리다(boost) 정면으로 박을 때만 난다.
+export const CRASH=Object.freeze({bike:22,car:26});
+export const CAR_CRASH=24; // 다른 차와 마주 다가가는 빠르기가 이보다 크면 사고, 작으면 서로 밀리기만 한다
 export const SKY=182; // 하늘 차가 올라갈 수 있는 높이
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),near=(v,to,step)=>v<to?Math.min(to,v+step):Math.max(to,v-step);
 // 가려는 쪽 벽까지의 거리(없으면 Infinity). 벽과 나란할수록 멀어지므로, 모서리가 들쭉날쭉한 난간을 비스듬히 스쳤는지 똑바로 박았는지 가린다.
