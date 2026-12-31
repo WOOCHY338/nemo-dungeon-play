@@ -1,0 +1,68 @@
+// vehicles.js — 오토바이, 하늘 차, 기차를 탔을 때의 움직임. 서버 몫과 화면이 똑같이 부른다(Player.update가 부른다).
+// heading은 탈것이 향한 쪽이고 yaw는 보는 쪽이다. 탈것은 보는 쪽으로 정해진 빠르기만큼씩 돌아간다.
+import { trainAt, poseAt, insidePoint, solidInside, STATIONS, GATES, LIFT_B, stationPoint, TRAINS, TRAIN_HALF, CAR_HALF } from './rail.js';
+export const RIDES=Object.freeze({
+ bike:{name:'오토바이',half:.5,tall:1.9,top:18,boost:27,back:5,gain:16,turn:3.4,jump:10.5},
+ car:{name:'하늘 차',half:1.1,tall:1.7,top:22,boost:30,back:8,gain:18,turn:2.2,lift:13},
+});
+export const SKY=182; // 하늘 차가 올라갈 수 있는 높이
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),near=(v,to,step)=>v<to?Math.min(to,v+step):Math.max(to,v-step);
+export function drive(b,dt,keys,world){
+ const r=RIDES[b.ride],steer=(keys.left?1:0)-(keys.right?1:0),back=keys.back&&!keys.forward,car=b.ride==='car';
+ const off=wrap(b.yaw+steer*.9*(back?-1:1)-b.heading),grip=r.turn*Math.min(1,.35+Math.abs(b.speed)/9),step=Math.max(-grip*dt,Math.min(grip*dt,off));
+ b.heading=wrap(b.heading+step);b.turn+=(step/(r.turn*dt)-b.turn)*Math.min(1,dt*9);b.boost=!!keys.sprint&&!!keys.forward;
+ const want=keys.forward?b.boost?r.boost:r.top:back?-r.back:0;b.speed=near(b.speed,want,dt*(want*b.speed<0||!want?r.gain*1.5:r.gain));
+ const dx=-Math.sin(b.heading),dz=-Math.cos(b.heading),x=b.pos.x,z=b.pos.z,y=b.pos.y;
+ const slide=()=>{b.vel.x=dx*b.speed;b.vel.z=dz*b.speed;b.pos.x+=b.vel.x*dt;const hitX=b._resolveX(world);b.pos.z+=b.vel.z*dt;return b._resolveZ(world)||hitX;};
+ let hit=slide();
+ // 오토바이는 달리다가 한 칸짜리 턱을 저절로 넘는다.
+ if(hit&&!car&&b.onGround){const at={x:b.pos.x,z:b.pos.z};b.pos.x=x;b.pos.z=z;b.pos.y=y+1.01;const gone=()=>Math.hypot(b.pos.x-x,b.pos.z-z),far=Math.hypot(at.x-x,at.z-z);if(b.inside(world)||(slide(),gone()<=far+1e-4)){b.pos.x=at.x;b.pos.y=y;b.pos.z=at.z;}else hit=false;}
+ if(hit)b.speed=Math.sign(b.speed)*Math.min(Math.abs(b.speed),Math.hypot(b.pos.x-x,b.pos.z-z)/dt+1);
+ if(car){b.vel.y=near(b.vel.y,((keys.jump?1:0)-(keys.dash?1:0))*r.lift,dt*34);if(b.pos.y>SKY&&b.vel.y>0)b.vel.y=0;}
+ else{b.vel.y=Math.max(-55,b.vel.y-30*dt);if(keys.jump&&b.onGround&&!b.jumpHeld){b.vel.y=r.jump;b.onGround=false;}}
+ b.jumpHeld=!!keys.jump;b.dashHeld=!!keys.dash;b.pos.y+=b.vel.y*dt;b._resolveY(world);
+}
+const at={x:0,y:0,z:0,yaw:0,pitch:0};
+const place=(b,t)=>{const p=insidePoint(t.s,t.line,b.u,b.v,0,at);b.pos.x=p.x;b.pos.y=p.y;b.pos.z=p.z;};
+const blocked=(u,v)=>[[.27,.27],[.27,-.27],[-.27,.27],[-.27,-.27]].some(([a,c])=>solidInside(u+a,v+c,.5));
+// 기차 안에서는 기차를 기준으로 한 자리(u: 앞뒤, v: 오른쪽)를 걷는다. 기차가 달리거나 휘어도 바닥에서 미끄러지지 않는다.
+export function walkTrain(b,dt,keys){
+ const t=trainAt(b.clock,b.train),p=insidePoint(t.s,t.line,b.u,b.v,0,at),f=(keys.forward?1:0)-(keys.back?1:0),r=(keys.right?1:0)-(keys.left?1:0),n=Math.hypot(f,r)||1,a=b.yaw-p.yaw,pace=(keys.sprint?5.4:3.4)*dt/n;
+ const du=(f*Math.cos(a)+r*Math.sin(a))*pace,dv=(r*Math.cos(a)-f*Math.sin(a))*pace,u=Math.max(-TRAIN_HALF+.4,Math.min(TRAIN_HALF-.4,b.u+du)),v=Math.max(-CAR_HALF+.35,Math.min(CAR_HALF-.35,b.v+dv));
+ if(!blocked(u,b.v))b.u=u;if(!blocked(b.u,v))b.v=v;
+ b.vel.x=b.vel.y=b.vel.z=0;b.onGround=true;b.jumpHeld=!!keys.jump;b.dashHeld=!!keys.dash;b.speed=t.speed;place(b,t);
+}
+// 문이 열린 기차 옆 승강장에 서 있으면 그 기차의 번호를, 아니면 -1을 준다.
+export function trainNear(p,clock){
+ for(let i=0;i<TRAINS;i++){const t=trainAt(clock,i);if(!t.station||t.doors<.5)continue;const q=poseAt(t.s,t.line),x=p.x-q.x,z=p.z-q.z,u=-x*Math.sin(q.yaw)-z*Math.cos(q.yaw),v=x*Math.cos(q.yaw)-z*Math.sin(q.yaw);if(Math.abs(u)<TRAIN_HALF+2&&Math.abs(v)<CAR_HALF+4.5&&Math.abs(p.y-q.y)<2.5)return i;}
+ return -1;
+}
+export function board(b,i){const t=trainAt(b.clock,i),q=poseAt(t.s,t.line),x=b.pos.x-q.x,z=b.pos.z-q.z;b.halt();b.ride='train';b.train=i;b.u=Math.max(-TRAIN_HALF+1,Math.min(TRAIN_HALF-1,-x*Math.sin(q.yaw)-z*Math.cos(q.yaw)));b.v=0;place(b,t);}
+// 내릴 수 있으면 승강장에 세우고 true
+export function alight(b){
+ const t=trainAt(b.clock,b.train);if(!t.station||t.doors<.5)return false;const s=STATIONS.find(s=>s.id===t.station),p=poseAt(t.s+b.u,t.line);b.setPosition(p.x+s.side[0]*(CAR_HALF+1.6),s.platform,p.z+s.side[1]*(CAR_HALF+1.6));return true;
+}
+// ---------- 승강기와 개찰구 ----------
+// 지나는 동안 ride는 'lift'나 'gate', train은 PASSES의 번호, v는 순서(0 문 앞으로, 1 문이 열리면 걷기, 2 승강기가 움직이기, 3 내리기), u는 그 순서에서 지난 시간(1/60초)이다.
+export const PASSES=Object.freeze([
+ ...STATIONS.flatMap(s=>s.lifts.map(l=>({...l,kind:'lift',station:s,mid:stationPoint(s,l.a,LIFT_B,l.from.y),time:Math.round(60*(1+Math.abs(l.to.y-l.from.y)/12))}))),
+ ...GATES.flatMap(g=>[{kind:'gate',enter:true,station:g.station,from:g.outside,to:g.inside,gate:g},{kind:'gate',enter:false,station:g.station,from:g.inside,to:g.outside,gate:g}])]);
+export const passing=ride=>ride==='lift'||ride==='gate';
+export const DOOR_TIME=18; // 문이 열리거나 닫히는 시간
+const PACE=4.6,soft=x=>x*x*(3-2*x);
+export function pass(b,i){b.halt();b.vel.x=b.vel.y=b.vel.z=0;b.dashWait=0;b.ride=PASSES[i].kind;b.train=i;}
+export function passThrough(b,dt,keys){
+ const p=PASSES[b.train],lift=p.kind==='lift',next=()=>{b.v++;b.u=0;},walk=to=>{const x=to.x-b.pos.x,z=to.z-b.pos.z,d=Math.hypot(x,z),k=d>PACE*dt?PACE*dt/d:1;b.pos.x+=x*k;b.pos.z+=z*k;return k===1;};
+ b.vel.x=b.vel.y=b.vel.z=0;b.onGround=true;b.jumpHeld=!!keys.jump;b.dashHeld=!!keys.dash;b.u++;
+ if(b.v===0){b.pos.y=p.from.y;if(walk(p.from))next();}
+ else if(b.v===1){if(b.u>DOOR_TIME&&walk(lift?p.mid:p.to)){if(lift)next();else b.setPosition(p.to.x,p.to.y,p.to.z);}}
+ else if(b.v===2){b.pos.y=p.from.y+(p.to.y-p.from.y)*soft(Math.max(0,Math.min(1,(b.u-DOOR_TIME)/p.time)));if(b.u>=p.time+DOOR_TIME*2)next();}
+ else if(walk(p.to))b.setPosition(p.to.x,p.to.y,p.to.z);
+}
+// 지나는 중이면 {p, from: 들어가는 문이 열렸나, to: 나가는 문이 열렸나}, 아니면 null. 문 그림이 쓴다.
+export function passDoors(b){if(!passing(b.ride))return null;const p=PASSES[b.train];return {p,from:b.v<2,to:b.v===3||b.v===2&&b.u>p.time+DOOR_TIME};}
+const close=(p,a,r)=>Math.hypot(p.x-a.x,p.z-a.z)<r&&Math.abs(p.y-a.y)<2;
+// 승강기 앞이면 그 승강기의 PASSES 번호와 안내 글을 준다.
+export function liftNear(p){const i=PASSES.findIndex(l=>l.kind==='lift'&&close(p,l.from,2.2));return i<0?null:{i,text:PASSES[i].text};}
+// 가장 가까운 개찰구의 PASSES 번호를 준다. enter가 true면 들어가는 쪽이다.
+export function turnstileNear(p){let best=null,d=1.8;PASSES.forEach((g,i)=>{if(g.kind!=='gate')return;const q=Math.hypot(p.x-g.from.x,p.z-g.from.z);if(q<d&&Math.abs(p.y-g.from.y)<2){d=q;best={i,enter:g.enter,station:g.station};}});return best;}

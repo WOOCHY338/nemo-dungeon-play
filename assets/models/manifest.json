@@ -1,0 +1,1774 @@
+{
+  "sourceRepository": "https://github.com/kyoon1976/nemonemo-dungeon",
+  "sourceCommit": "be1d28e37e0495bb3d92fb7e0d44181031303f0b",
+  "date": "2026-10-30",
+  "threeVersion": "0.160.0",
+  "policy": "Original FBX mesh, UV, skeleton and baked clips converted with Three.js r160; all 20 face/hair variants and 10 clothing colors restored for character creation. Original textures supplied separately.",
+  "models": [
+    {
+      "id": "mine-slime",
+      "source": "unity/Assets/Resources/Roster/mine-slime.fbx",
+      "sourceSha256": "7a1cc6caa0365380f95a4f7a52d05ae828dbc8150c028ef9daf221b473c5674a",
+      "file": "mine-slime.glb",
+      "sha256": "357ee3e570420b1698a54d93e4ba2f74570de4c14ab72f10f9d29074c9329145",
+      "bytes": 68528,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 12,
+      "meshes": [
+        "mine-slime_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.41599997544288675,
+          -1.1860625083258752e-07,
+          -0.3640000962146846
+        ],
+        "max": [
+          0.41599997544288675,
+          0.6630000818897899,
+          0.36400009621468477
+        ]
+      }
+    },
+    {
+      "id": "vine-beast",
+      "source": "unity/Assets/Resources/Roster/vine-beast.fbx",
+      "sourceSha256": "abf3ee98f07e69a7bed5ff0df06433148d9d3eb324394a0709bb05b8446e4f6d",
+      "file": "vine-beast.glb",
+      "sha256": "fca8e8ed293de9d5cfa52ad27b6a29675e74b0c8f3b2a6ade8da0564e323905b",
+      "bytes": 201040,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 96,
+      "meshes": [
+        "vine-beast_Body",
+        "vine-beast_Head"
+      ],
+      "bounds": {
+        "min": [
+          -0.5355000960230816,
+          -3.992114478850675e-07,
+          -1.147500078589093
+        ],
+        "max": [
+          0.5355000960230816,
+          1.287750624816468,
+          1.2495005268319002
+        ]
+      }
+    },
+    {
+      "id": "vine-alpha",
+      "source": "unity/Assets/Resources/Roster/vine-alpha.fbx",
+      "sourceSha256": "7624e36f07b047cbed8ef87ad25f62a2dc6d9f1cdd172befbfae94fab7da42cb",
+      "file": "vine-alpha.glb",
+      "sha256": "2766c01cb6e39d10d6a6ce225060983a9fc5253b2915f67623d5a34da16f2ced",
+      "bytes": 258028,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 408,
+      "meshes": [
+        "vine-alpha_Body",
+        "vine-alpha_Head",
+        "vine-alpha_BodyModules",
+        "vine-alpha_HeadModules"
+      ],
+      "bounds": {
+        "min": [
+          -0.7526000142097473,
+          -3.4294800636102334e-07,
+          -1.3500000971561394
+        ],
+        "max": [
+          0.7526000142097473,
+          1.8200003163835474,
+          1.47000007585722
+        ]
+      }
+    },
+    {
+      "id": "stone-guard",
+      "source": "unity/Assets/Resources/Roster/stone-guard.fbx",
+      "sourceSha256": "2953cb73b98dd1a41d8cead5e5be56985bb39236b90ef6a7d431ea04d70f7eb9",
+      "file": "stone-guard.glb",
+      "sha256": "c4d45289631bff224f89bcbe61beb26feaa738427ff283a47c2db34aba77f47e",
+      "bytes": 197444,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 132,
+      "meshes": [
+        "stone-guard_Head",
+        "stone-guard_Legs",
+        "stone-guard_Body",
+        "stone-guard_BodyModules",
+        "stone-guard_Arms"
+      ],
+      "bounds": {
+        "min": [
+          -0.7415999903678879,
+          -8.969359501683552e-08,
+          -0.24480009793351357
+        ],
+        "max": [
+          0.7415999903678879,
+          1.8540002221972285,
+          0.2674800271370166
+        ]
+      }
+    },
+    {
+      "id": "stone-captain",
+      "source": "unity/Assets/Resources/Roster/stone-captain.fbx",
+      "sourceSha256": "89736b59daed8d8694ee9ce5ab936a26a058a82de129b6b5ac58799b36a888e7",
+      "file": "stone-captain.glb",
+      "sha256": "8846c668f2d666ffa95c4245b440845e50fffa19fde4fd5f9896c3a94117c2e4",
+      "bytes": 234792,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 312,
+      "meshes": [
+        "stone-captain_HeadModules",
+        "stone-captain_Arms",
+        "stone-captain_Head",
+        "stone-captain_ArmModules",
+        "stone-captain_BodyModules",
+        "stone-captain_Body",
+        "stone-captain_Legs"
+      ],
+      "bounds": {
+        "min": [
+          -0.9040000069141388,
+          -1.0880696619542695e-07,
+          -0.3040000502431419
+        ],
+        "max": [
+          0.9040000069141388,
+          2.060000132080639,
+          0.35920003478948115
+        ]
+      }
+    },
+    {
+      "id": "tunnel-archer",
+      "source": "unity/Assets/Resources/Roster/tunnel-archer.fbx",
+      "sourceSha256": "e3480dcff30cdb5370d8bc7aeb6fa0bf742beed20bdcc23807cf26217dc10033",
+      "file": "tunnel-archer.glb",
+      "sha256": "922add1a1d02d1ab56701b1ab9007e4284df86bd6e99128a23112d60f9f53d65",
+      "bytes": 256644,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 444,
+      "meshes": [
+        "tunnel-archer_Head",
+        "tunnel-archer_Legs",
+        "tunnel-archer_Arms",
+        "tunnel-archer_HeadModules",
+        "tunnel-archer_Body",
+        "tunnel-archer_BodyModules",
+        "tunnel-archer_Weapon"
+      ],
+      "bounds": {
+        "min": [
+          -0.45919999133348455,
+          -5.729230985094468e-08,
+          -0.4633000501136615
+        ],
+        "max": [
+          0.45919999133348455,
+          1.6851000966933158,
+          0.5772945221019173
+        ]
+      }
+    },
+    {
+      "id": "cave-bat",
+      "source": "unity/Assets/Resources/Roster/cave-bat.fbx",
+      "sourceSha256": "796ec3336aa0a8203ccb03bb3dcf5abdd758ad7ccb10dde8be61dd59e5b97272",
+      "file": "cave-bat.glb",
+      "sha256": "341c50cbbae09d688dfa8ecb92c584eb81cec8077e99a60bf6a342fe7f5ff9fc",
+      "bytes": 171460,
+      "texture": "roster-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 192,
+      "meshes": [
+        "cave-bat_Head",
+        "cave-bat_Body",
+        "cave-bat_HeadModules",
+        "cave-bat_BodyModules"
+      ],
+      "bounds": {
+        "min": [
+          -0.675000011920929,
+          0.2399999795654214,
+          -0.09250004192226288
+        ],
+        "max": [
+          0.675000011920929,
+          0.8800000107090925,
+          0.10750004251830932
+        ]
+      }
+    },
+    {
+      "id": "sprout-hare",
+      "source": "unity/Assets/Resources/Regional/sprout-hare.fbx",
+      "sourceSha256": "aef47eeb77b93073e7f7bc965d8d8926d5b2ee46a3181da751870e9c538acc38",
+      "file": "sprout-hare.glb",
+      "sha256": "bfcf9d363a6e7122c8cce53753b3ff7b78a62c4701e1f9ff9ad8bac0297e5f93",
+      "bytes": 191672,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 264,
+      "meshes": [
+        "sprout-hare_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.39390912652015686,
+          0.0036471455071492758,
+          -0.5434488191170304
+        ],
+        "max": [
+          0.39390912652015686,
+          1.2000001009259595,
+          0.6258779067621245
+        ]
+      }
+    },
+    {
+      "id": "acorn-ram",
+      "source": "unity/Assets/Resources/Regional/acorn-ram.fbx",
+      "sourceSha256": "6fdb3c5a5e2016c037143b32c42aa4ddb8f5ecdc5dc8c13df8a2b72b2db4b149",
+      "file": "acorn-ram.glb",
+      "sha256": "854c3c10a7e75647ae898a450efaa101ad76dcec893b0b014e7209a503a37a73",
+      "bytes": 191728,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 264,
+      "meshes": [
+        "acorn-ram_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.47535210847854614,
+          0.004401239733546818,
+          -0.49735922576336045
+        ],
+        "max": [
+          0.47535210847854614,
+          1.250000102255651,
+          0.7552817589058533
+        ]
+      }
+    },
+    {
+      "id": "mushroom-scout",
+      "source": "unity/Assets/Resources/Regional/mushroom-scout.fbx",
+      "sourceSha256": "793e429e65c30249c8e611a01e7ccb3a278a85f44295b3ca492ce704abdb678e",
+      "file": "mushroom-scout.glb",
+      "sha256": "cff29daeb388d338b1130c070f97b79269f4e8f6c8f434d897b77cc0300689de",
+      "bytes": 179184,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 192,
+      "meshes": [
+        "mushroom-scout_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.5017291307449341,
+          -1.1021956223841274e-07,
+          -0.3835067384990799
+        ],
+        "max": [
+          0.5017291307449341,
+          1.45000015369109,
+          0.38350689540401844
+        ]
+      }
+    },
+    {
+      "id": "moss-boar",
+      "source": "unity/Assets/Resources/Regional/moss-boar.fbx",
+      "sourceSha256": "1b3d19a1311a48a48aea8f4b4386eaa8c386e9161fd3d6df580e5626b6d0a52a",
+      "file": "moss-boar.glb",
+      "sha256": "60fe5d07237a4b586545d80398ea144e6a672877d659f099bb50fe960de8b2a5",
+      "bytes": 189904,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 252,
+      "meshes": [
+        "moss-boar_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.4482213854789734,
+          0.004150037458940459,
+          -0.4772728145339755
+        ],
+        "max": [
+          0.4482213854789734,
+          1.0500001587493197,
+          0.8590911557136791
+        ]
+      }
+    },
+    {
+      "id": "crystal-crab",
+      "source": "unity/Assets/Resources/Regional/crystal-crab.fbx",
+      "sourceSha256": "d4d75c108ecbed98dd31d99c67041d7cf2f3a9ebeedc8adabcf5b7280c7b3104",
+      "file": "crystal-crab.glb",
+      "sha256": "41dc7424269411c2fb4d3bebb1f7da03c5390d20a910a9f763610cf57bd64984",
+      "bytes": 238720,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 348,
+      "meshes": [
+        "crystal-crab_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.7216326594352722,
+          0.03960168425841912,
+          -0.3432156417338587
+        ],
+        "max": [
+          0.7216326594352722,
+          1.050000107879989,
+          0.796436193982934
+        ]
+      }
+    },
+    {
+      "id": "pebble-tortoise",
+      "source": "unity/Assets/Resources/Regional/pebble-tortoise.fbx",
+      "sourceSha256": "53ab2625253a44d93144a493593680b832a4b7181e57d97a7d1e771fd506a2b2",
+      "file": "pebble-tortoise.glb",
+      "sha256": "898d138adaf6cc13988a132f7b3a85e37987d49c236c4001d3fff3791f1fabc0",
+      "bytes": 187672,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 240,
+      "meshes": [
+        "pebble-tortoise_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.493043452501297,
+          0.004565034649344768,
+          -0.561521784829673
+        ],
+        "max": [
+          0.493043452501297,
+          1.0500001349857475,
+          0.7833912949465148
+        ]
+      }
+    },
+    {
+      "id": "frost-cub",
+      "source": "unity/Assets/Resources/Regional/frost-cub.fbx",
+      "sourceSha256": "0914915043a5d75f44cb9b6d49baa00e232e06f227f5f69c1e6a10c5611c7404",
+      "file": "frost-cub.glb",
+      "sha256": "47cf2fbf087e02a7b2f7298db9f1c4ba5178bebf1471c0abfd6f10bd222c6b53",
+      "bytes": 189660,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 240,
+      "meshes": [
+        "frost-cub_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.5586207509040833,
+          0.0051723190755329,
+          -0.5275866037819877
+        ],
+        "max": [
+          0.5586207509040833,
+          1.3500003019288591,
+          1.0344826899530115
+        ]
+      }
+    },
+    {
+      "id": "icicle-penguin",
+      "source": "unity/Assets/Resources/Regional/icicle-penguin.fbx",
+      "sourceSha256": "7cc28d2c1564ee4738de1781d216fcbf87dac6b95fbb87f18b71d491e232c8b1",
+      "file": "icicle-penguin.glb",
+      "sha256": "46b985bbb42213d3a25785dce2760b18499771fb9cd926ab10f4ce9d93427c5b",
+      "bytes": 178184,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 180,
+      "meshes": [
+        "icicle-penguin_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.4896831214427948,
+          -1.1648066175747368e-07,
+          -0.42897212370119897
+        ],
+        "max": [
+          0.4896831214427948,
+          1.3500001315542955,
+          0.4710281840842687
+        ]
+      }
+    },
+    {
+      "id": "coral-crab",
+      "source": "unity/Assets/Resources/Regional/coral-crab.fbx",
+      "sourceSha256": "d003eeb6be1328e6b46da25d21c362253f0ad33f5731a01d1e8cdbcfe82cc68f",
+      "file": "coral-crab.glb",
+      "sha256": "0245dbc550a14dc7e544a1be089cf07494990c148133b356ebb8a93df758916d",
+      "bytes": 238732,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 348,
+      "meshes": [
+        "coral-crab_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.7216326594352722,
+          0.03960168425841912,
+          -0.3432156417338587
+        ],
+        "max": [
+          0.7216326594352722,
+          1.050000107879989,
+          0.796436193982934
+        ]
+      }
+    },
+    {
+      "id": "shell-turtle",
+      "source": "unity/Assets/Resources/Regional/shell-turtle.fbx",
+      "sourceSha256": "8ef703dfec322b3cba4dba1c27be2387e97aaf3837889959c9475f3cafa23b06",
+      "file": "shell-turtle.glb",
+      "sha256": "ec2f5cb7ed71b70b8359fb84c69a80c86c263180a20cfc3d99d6cce564d2979b",
+      "bytes": 187756,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 240,
+      "meshes": [
+        "shell-turtle_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.46956518292427063,
+          0.0043476524017874,
+          -0.5347826607336909
+        ],
+        "max": [
+          0.46956518292427063,
+          1.0000001739709201,
+          0.7460869475681084
+        ]
+      }
+    },
+    {
+      "id": "ember-lizard",
+      "source": "unity/Assets/Resources/Regional/ember-lizard.fbx",
+      "sourceSha256": "3ca88277c058534c22628103c9ad9a5d1137c5cfebe4830479706afe23b24c22",
+      "file": "ember-lizard.glb",
+      "sha256": "aada4c0f69cf6c662d4476d7995b36f3c63bbad4893239738bcbf82e3fecd994",
+      "bytes": 194536,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 276,
+      "meshes": [
+        "ember-lizard_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.5085201859474182,
+          0.00470822934616847,
+          -1.2100897901616916
+        ],
+        "max": [
+          0.5085201859474182,
+          1.0500000317894238,
+          0.8079821684497426
+        ]
+      }
+    },
+    {
+      "id": "basalt-beetle",
+      "source": "unity/Assets/Resources/Regional/basalt-beetle.fbx",
+      "sourceSha256": "636dccd40445c9dfa496e5b8a098338decd97764a0fb508e6565813c47c80c9f",
+      "file": "basalt-beetle.glb",
+      "sha256": "76a9f5987e55a4279031e3b9e11a2f2278d51170bca4adda9ed3d9fd9ab64415",
+      "bytes": 228708,
+      "texture": "regional-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 288,
+      "meshes": [
+        "basalt-beetle_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.7999999523162842,
+          0.044444320815936474,
+          -0.3851852866515007
+        ],
+        "max": [
+          0.7999999523162842,
+          1.1999999960563255,
+          0.8691359256830004
+        ]
+      }
+    },
+    {
+      "id": "fire-mine-slime",
+      "source": "unity/Assets/Resources/Regional/fire-mine-slime.fbx",
+      "sourceSha256": "21c655031dc181909556536338ce4113249674b530db2f0a224f8e45c9afd4ad",
+      "file": "fire-mine-slime.glb",
+      "sha256": "3da21401ac6d5fa20ac6f10dba691cccb15a15ad7369aab441368343eeb45a1b",
+      "bytes": 73940,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 120,
+      "meshes": [
+        "fire-mine-slime_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.41599997878074646,
+          -1.1860625267391141e-07,
+          -0.36400015438924604
+        ],
+        "max": [
+          0.41599997878074646,
+          0.9930000375474815,
+          0.3640001006254328
+        ]
+      }
+    },
+    {
+      "id": "fire-vine-beast",
+      "source": "unity/Assets/Resources/Regional/fire-vine-beast.fbx",
+      "sourceSha256": "954e51951aa5e6ef845a3c002b0f05c0564ece92ed43c41fdda671aecad635dc",
+      "file": "fire-vine-beast.glb",
+      "sha256": "60daaa461734deb393da61fe440e77cd27aef58dc6794ca3977438273bb0eea1",
+      "bytes": 204532,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 204,
+      "meshes": [
+        "fire-vine-beast_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.5354999899864197,
+          -2.9150581511769846e-07,
+          -1.147500152843078
+        ],
+        "max": [
+          0.5354999899864197,
+          1.609250136235882,
+          1.2495001934173324
+        ]
+      }
+    },
+    {
+      "id": "fire-vine-alpha",
+      "source": "unity/Assets/Resources/Regional/fire-vine-alpha.fbx",
+      "sourceSha256": "5730407c985edb47724ae9d65d908b9430f59f3f09f481d8fe0d50e90c2f1763",
+      "file": "fire-vine-alpha.glb",
+      "sha256": "054bb654ed2f77100a78000cb515b3cf7e3c08f9317db4d85f56ff0291e792cf",
+      "bytes": 263708,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 516,
+      "meshes": [
+        "fire-vine-alpha_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.7526000142097473,
+          -3.682007168196388e-07,
+          -1.3500001720996089
+        ],
+        "max": [
+          0.7526000142097473,
+          1.9750001020437644,
+          1.4700002135251846
+        ]
+      }
+    },
+    {
+      "id": "fire-stone-guard",
+      "source": "unity/Assets/Resources/Regional/fire-stone-guard.fbx",
+      "sourceSha256": "e5cbbd535c461e0867e50dfc43be70ccc4c8b72f889fb8f53e4282ad4bc58a2f",
+      "file": "fire-stone-guard.glb",
+      "sha256": "4baa1da0f65b8eccd3e433b53abd147a84167cf800457793422fd2cf81fc515b",
+      "bytes": 193260,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 240,
+      "meshes": [
+        "fire-stone-guard_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.7416000366210938,
+          -7.214124688668105e-08,
+          -0.24480015567891733
+        ],
+        "max": [
+          0.7416000366210938,
+          2.1840000661682026,
+          0.26748010970692127
+        ]
+      }
+    },
+    {
+      "id": "fire-stone-captain",
+      "source": "unity/Assets/Resources/Regional/fire-stone-captain.fbx",
+      "sourceSha256": "f8b301ad4e31f9a10d7343b1938551c756378ea084a31993c9e9ffa2d6daaaca",
+      "file": "fire-stone-captain.glb",
+      "sha256": "af6677474fb21f69c08dd65bfb7ca7d23a3790ef7b8b2398f080e6ca5763f6fc",
+      "bytes": 228032,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 420,
+      "meshes": [
+        "fire-stone-captain_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.9039999842643738,
+          -9.579732508280678e-08,
+          -0.3040001658533344
+        ],
+        "max": [
+          0.9039999842643738,
+          2.3900001636533563,
+          0.3592002927168051
+        ]
+      }
+    },
+    {
+      "id": "fire-tunnel-archer",
+      "source": "unity/Assets/Resources/Regional/fire-tunnel-archer.fbx",
+      "sourceSha256": "58b0993ff17abec75e4b5e0539b11052b7e668b8e796f08afc6030b21596da6b",
+      "file": "fire-tunnel-archer.glb",
+      "sha256": "9f276f4b67b21da7639e85aef5defb773d38dc88bbaf3c2f76e017c5fa1f0e18",
+      "bytes": 253972,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 552,
+      "meshes": [
+        "fire-tunnel-archer_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.459199994802475,
+          -9.5520362579999e-08,
+          -0.46330012696099415
+        ],
+        "max": [
+          0.459199994802475,
+          2.0151001053433606,
+          0.57729460348583
+        ]
+      }
+    },
+    {
+      "id": "fire-cave-bat",
+      "source": "unity/Assets/Resources/Regional/fire-cave-bat.fbx",
+      "sourceSha256": "759a8a5fc297ee0e7ae4f79dcd70dafc137bd98af42b7f8756489e646cd82c2a",
+      "file": "fire-cave-bat.glb",
+      "sha256": "8ea4559ce8927a3b05da95b16341a3c0b38a0fddf13db2d3605c70c6bff43ecc",
+      "bytes": 173776,
+      "texture": "fire-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 0.9666664600372314
+        },
+        {
+          "name": "attack",
+          "duration": 1.0333330631256104
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 300,
+      "meshes": [
+        "fire-cave-bat_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.675000011920929,
+          0.23999997101209042,
+          -0.09250011605117785
+        ],
+        "max": [
+          0.675000011920929,
+          1.2100000617704594,
+          0.10750008569228818
+        ]
+      }
+    },
+    {
+      "id": "conch-crab",
+      "source": "tools/nemonemo-models/build-coast.mjs",
+      "sourceSha256": "b0f024600988fc34f66ee717fce2a38c4f0582cd893e02ea375881bbc333778d",
+      "file": "conch-crab.glb",
+      "sha256": "d4d009fc907e68f847f13e9ce9a3a251ddfdda1c9d10914368a9037bcaaf655a",
+      "bytes": 91380,
+      "texture": "coast-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2
+        },
+        {
+          "name": "walk",
+          "duration": 1
+        },
+        {
+          "name": "attack",
+          "duration": 1
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 552,
+      "meshes": [
+        "conch-crab_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.698038637638092,
+          0,
+          -0.726752519607544
+        ],
+        "max": [
+          0.698038637638092,
+          1.5165834426879883,
+          1.1787341833114624
+        ]
+      }
+    },
+    {
+      "id": "jellyfish",
+      "source": "tools/nemonemo-models/build-coast.mjs",
+      "sourceSha256": "b0f024600988fc34f66ee717fce2a38c4f0582cd893e02ea375881bbc333778d",
+      "file": "jellyfish.glb",
+      "sha256": "b1cade26059de03d2b86daad5a061a8317a29a3bd923fec432b6de4b7ad28b39",
+      "bytes": 145792,
+      "texture": "coast-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2
+        },
+        {
+          "name": "walk",
+          "duration": 1
+        },
+        {
+          "name": "attack",
+          "duration": 1
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 552,
+      "meshes": [
+        "jellyfish_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.6399999856948853,
+          0,
+          -0.6399999856948853
+        ],
+        "max": [
+          0.6399999856948853,
+          1.7699999809265137,
+          0.6399999856948853
+        ]
+      }
+    },
+    {
+      "id": "spike-puffer",
+      "source": "tools/nemonemo-models/build-coast.mjs",
+      "sourceSha256": "b0f024600988fc34f66ee717fce2a38c4f0582cd893e02ea375881bbc333778d",
+      "file": "spike-puffer.glb",
+      "sha256": "67c3178dc5c39a2d2284ef455c03dc66b922c3088524648a2d61c55c412af936",
+      "bytes": 85004,
+      "texture": "coast-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2
+        },
+        {
+          "name": "walk",
+          "duration": 1
+        },
+        {
+          "name": "attack",
+          "duration": 1
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 564,
+      "meshes": [
+        "spike-puffer_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.8446307182312012,
+          0,
+          -1.0199999809265137
+        ],
+        "max": [
+          0.8446307182312012,
+          1.3899999856948853,
+          0.6899999976158142
+        ]
+      }
+    },
+    {
+      "id": "sand-scorpion",
+      "source": "tools/nemonemo-models/build-coast.mjs",
+      "sourceSha256": "b0f024600988fc34f66ee717fce2a38c4f0582cd893e02ea375881bbc333778d",
+      "file": "sand-scorpion.glb",
+      "sha256": "b272dd0c0f704a81e3920d0438dcbc42bf0d10082d7cbd68b6cbcfc7728fd92c",
+      "bytes": 126468,
+      "texture": "coast-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2
+        },
+        {
+          "name": "walk",
+          "duration": 1
+        },
+        {
+          "name": "attack",
+          "duration": 1
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 720,
+      "meshes": [
+        "sand-scorpion_Body"
+      ],
+      "bounds": {
+        "min": [
+          -0.8013641834259033,
+          0,
+          -1.0370583534240723
+        ],
+        "max": [
+          0.8013641834259033,
+          1.690000057220459,
+          1.2255773544311523
+        ]
+      }
+    },
+    {
+      "id": "king-octopus",
+      "source": "tools/nemonemo-models/build-coast.mjs",
+      "sourceSha256": "b0f024600988fc34f66ee717fce2a38c4f0582cd893e02ea375881bbc333778d",
+      "file": "king-octopus.glb",
+      "sha256": "dc6de665bdecbb9c3462407799aafe0aff10a773a8730ca5aac017c371ab1c8c",
+      "bytes": 179376,
+      "texture": "coast-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2
+        },
+        {
+          "name": "walk",
+          "duration": 1
+        },
+        {
+          "name": "attack",
+          "duration": 1
+        },
+        {
+          "name": "hit",
+          "duration": 0.5
+        },
+        {
+          "name": "death",
+          "duration": 1
+        }
+      ],
+      "triangles": 840,
+      "meshes": [
+        "king-octopus_Body"
+      ],
+      "bounds": {
+        "min": [
+          -1.1054012775421143,
+          0,
+          -1.1054012775421143
+        ],
+        "max": [
+          1.1054012775421143,
+          1.4049999713897705,
+          1.1054012775421143
+        ]
+      }
+    },
+    {
+      "id": "player",
+      "source": "unity/Assets/Resources/Hero/player.fbx",
+      "sourceSha256": "7667b0df453bb9e05c3b5a2e08ad9f9646689f99b5eaa34b989690d65494ee94",
+      "file": "player.glb",
+      "sha256": "47e8a871e967a19839846fec5df884040b28f0dff4cb22d976dc8f9e90e5f901",
+      "bytes": 3278348,
+      "texture": "player-pixels.png",
+      "clips": [
+        {
+          "name": "idle",
+          "duration": 2.0333333015441895
+        },
+        {
+          "name": "walk",
+          "duration": 1.1999998092651367
+        },
+        {
+          "name": "run",
+          "duration": 0.8333330154418945
+        },
+        {
+          "name": "attack",
+          "duration": 1
+        },
+        {
+          "name": "attack-twohand",
+          "duration": 1.2333331108093262
+        },
+        {
+          "name": "attack-thrust",
+          "duration": 0.9999995231628418
+        },
+        {
+          "name": "bow-draw",
+          "duration": 1.0333328247070312
+        },
+        {
+          "name": "bow-release",
+          "duration": 0.46666622161865234
+        },
+        {
+          "name": "jump",
+          "duration": 0.46666622161865234
+        },
+        {
+          "name": "fall",
+          "duration": 1.0333328247070312
+        },
+        {
+          "name": "land",
+          "duration": 0.3666658401489258
+        },
+        {
+          "name": "hit",
+          "duration": 0.39999961853027344
+        },
+        {
+          "name": "death",
+          "duration": 1.1999998092651367
+        }
+      ],
+      "triangles": 14288,
+      "meshes": [
+        "Equip_chest_2_Arm",
+        "Face_16_Head",
+        "Equip_legs_1_Body",
+        "Base_Body",
+        "Face_19_Head",
+        "Face_02_Head",
+        "Hair_08_Head",
+        "Hair_11_Head",
+        "Hair_16_Head",
+        "Equip_hands_1_Arm",
+        "Equip_legs_3_Body",
+        "Face_18_Head",
+        "Equip_feet_2_Body",
+        "Hair_14_Head",
+        "Hair_00_Head",
+        "Face_11_Head",
+        "Equip_feet_3_Body",
+        "Face_14_Head",
+        "Hair_19_Head",
+        "Tint_Body",
+        "Base_Weapon",
+        "Face_06_Head",
+        "Equip_chest_1_Body",
+        "Face_17_Head",
+        "Hair_10_Head",
+        "Equip_hands_3_Arm",
+        "Hair_15_Head",
+        "Hair_02_Head",
+        "Hair_18_Head",
+        "Equip_feet_1_Body",
+        "Equip_chest_3_Body",
+        "Hair_12_Head",
+        "Face_05_Head",
+        "Tint_Arm",
+        "Equip_head_2_Head",
+        "Equip_chest_2_Body",
+        "Hair_05_Head",
+        "Face_10_Head",
+        "Face_07_Head",
+        "Face_08_Head",
+        "Face_12_Head",
+        "Equip_hands_2_Arm",
+        "Hair_13_Head",
+        "Equip_legs_2_Body",
+        "Face_04_Head",
+        "Face_09_Head",
+        "Equip_chest_3_Arm",
+        "Face_03_Head",
+        "Hair_03_Head",
+        "Hair_04_Head",
+        "Hair_01_Head",
+        "Hair_17_Head",
+        "Hair_06_Head",
+        "Hair_09_Head",
+        "Base_Head",
+        "Face_01_Head",
+        "Face_13_Head",
+        "Hair_07_Head",
+        "Equip_head_3_Head",
+        "Face_15_Head",
+        "Equip_head_1_Head",
+        "Face_00_Head",
+        "Equip_chest_1_Arm"
+      ],
+      "bounds": {
+        "min": [
+          -0.5,
+          -4.235937521970433e-08,
+          -0.3850001169624767
+        ],
+        "max": [
+          0.5009913051274745,
+          2.0305214865232806,
+          0.77001178015695
+        ]
+      }
+    }
+  ],
+  "textures": [
+    {
+      "file": "roster-pixels.png",
+      "source": "unity/Assets/Resources/Roster/roster-pixels.png",
+      "sha256": "976476ed7872877b8f42974a07e720158a3fdc46f9a0c263e4ab29ccbcdeb8c8"
+    },
+    {
+      "file": "regional-pixels.png",
+      "source": "unity/Assets/Resources/Regional/regional-pixels.png",
+      "sha256": "d637b2202ea45b49b648ea79de0f41430804f3005784b668a841bef90e9edcc1"
+    },
+    {
+      "file": "fire-pixels.png",
+      "source": "unity/Assets/Resources/Regional/fire-pixels.png",
+      "sha256": "e555ea9df4b7e8ed657ca8d8a779d6ee228d04033d6aae29efa9820d981659f6"
+    },
+    {
+      "file": "player-pixels.png",
+      "source": "unity/Assets/Resources/Hero/player-pixels.png",
+      "sha256": "889847505bb04a02e6de5fad49ce1d79443be5c5065a8bafc7566f4f620120fb"
+    },
+    {
+      "file": "item-atlas.png",
+      "source": "unity/Assets/Resources/ItemAssets/item-atlas.png",
+      "sha256": "6cbcb67bbb65fbb6fc338642f479575ae144565f5e23bd35d9e79b11a4e19f3a"
+    },
+    {
+      "file": "coast-pixels.png",
+      "source": "tools/nemonemo-models/build-coast.mjs",
+      "sha256": "0ae667f2d8c7c7b48fceda892dd850949cc4c011eca0d1e69ea3b2b653610fde"
+    }
+  ],
+  "items": [
+    {
+      "id": "short_sword",
+      "source": "unity/Assets/Resources/ItemAssets/short_sword.json",
+      "sourceSha256": "6ae0552a88f086758c926c30b5e88cc92e18b8a1b8329aef03f3dfb703df2ac3"
+    },
+    {
+      "id": "sharp_short_sword",
+      "source": "unity/Assets/Resources/ItemAssets/sharp_short_sword.json",
+      "sourceSha256": "fa8b4e6abf0761036d3df9dc111d487ee4c9f6d33d815864cfa8ca4f569442a8"
+    },
+    {
+      "id": "guard_short_sword",
+      "source": "unity/Assets/Resources/ItemAssets/guard_short_sword.json",
+      "sourceSha256": "30d5055a40489bfb2054c0f94fa522598cd0943643e7b0f84a37ba4839d8e874"
+    },
+    {
+      "id": "long_sword",
+      "source": "unity/Assets/Resources/ItemAssets/long_sword.json",
+      "sourceSha256": "de13bc086d3a181e4397824f36e18c0fbcd79abeb4350adbde5d47ca59561689"
+    },
+    {
+      "id": "guard_long_sword",
+      "source": "unity/Assets/Resources/ItemAssets/guard_long_sword.json",
+      "sourceSha256": "d8286065df14c675a8d1d375402cd638e825ba1c368a56e47764fbff6d006acd"
+    },
+    {
+      "id": "two_handed_axe",
+      "source": "unity/Assets/Resources/ItemAssets/two_handed_axe.json",
+      "sourceSha256": "f94c75a8104d3b3d94fe2ca44578d8efb91bf4dcee4f57a0156d26ef5803c3e3"
+    },
+    {
+      "id": "heavy_two_handed_axe",
+      "source": "unity/Assets/Resources/ItemAssets/heavy_two_handed_axe.json",
+      "sourceSha256": "a713b591f247415a7c91d53f6668e380df6cd19496bd83e08dc9c58fae3543fa"
+    },
+    {
+      "id": "battle_axe",
+      "source": "unity/Assets/Resources/ItemAssets/battle_axe.json",
+      "sourceSha256": "6c36236913323b58f545bc342ddf28733eab4d3b02aaea418df3bdbf233cb81d"
+    },
+    {
+      "id": "guard_battle_axe",
+      "source": "unity/Assets/Resources/ItemAssets/guard_battle_axe.json",
+      "sourceSha256": "89fb3cc0b4c0be1449643c3313fd0a8a60a5c200549c4adbf6f00ed3b1f766bb"
+    },
+    {
+      "id": "leather_cap",
+      "source": "unity/Assets/Resources/ItemAssets/leather_cap.json",
+      "sourceSha256": "d3c5e718022b5481eefd2f87eecd7cba8811539ee4e4462b07636e4af4939516"
+    },
+    {
+      "id": "copper_helmet",
+      "source": "unity/Assets/Resources/ItemAssets/copper_helmet.json",
+      "sourceSha256": "bf0f5f7505cfe62db628df80e01ae2a2fb91671c72391cef380bf6eae076547d"
+    },
+    {
+      "id": "iron_helmet",
+      "source": "unity/Assets/Resources/ItemAssets/iron_helmet.json",
+      "sourceSha256": "c93f5c0472d8247a8936d459c2c9111594bcbbe10f868fac0feb80d12d5c7f61"
+    },
+    {
+      "id": "guard_helmet",
+      "source": "unity/Assets/Resources/ItemAssets/guard_helmet.json",
+      "sourceSha256": "1a0a7c97e8bb2360065232b9a5adb456493f10b989032752239cdb73989716e3"
+    },
+    {
+      "id": "leather_armor",
+      "source": "unity/Assets/Resources/ItemAssets/leather_armor.json",
+      "sourceSha256": "93125122e48b53d9a5d8e4460af7805b0803f0e8b00afd5bbd0f295898497051"
+    },
+    {
+      "id": "copper_armor",
+      "source": "unity/Assets/Resources/ItemAssets/copper_armor.json",
+      "sourceSha256": "d69daee28169b884f8fe234eb1dff8e216f620770f34aac2172d6fef8aa2f82d"
+    },
+    {
+      "id": "chain_armor",
+      "source": "unity/Assets/Resources/ItemAssets/chain_armor.json",
+      "sourceSha256": "dbe9ac51511966b77bfbbdf9c0189c169c6804058f3d61cf044aa15fbdf7ce4c"
+    },
+    {
+      "id": "iron_armor",
+      "source": "unity/Assets/Resources/ItemAssets/iron_armor.json",
+      "sourceSha256": "9b4aa0480e1542e683d5d77e2c06684054e4e3b3670376e0056598a002b943bd"
+    },
+    {
+      "id": "leather_boots",
+      "source": "unity/Assets/Resources/ItemAssets/leather_boots.json",
+      "sourceSha256": "c8ce8585d39dab1e91a921fcdd246bbc504818bb9616f84972c18b8f41cf96c6"
+    },
+    {
+      "id": "thick_leather_boots",
+      "source": "unity/Assets/Resources/ItemAssets/thick_leather_boots.json",
+      "sourceSha256": "986ead2e8833fe00e68948fcd3c0431c7cb2beb1d2e836026f6053822db254e2"
+    },
+    {
+      "id": "copper_boots",
+      "source": "unity/Assets/Resources/ItemAssets/copper_boots.json",
+      "sourceSha256": "f626d2247c7695c3fb68990f4677be4e6af8df39739b67d53ef491a59d876e62"
+    },
+    {
+      "id": "iron_boots",
+      "source": "unity/Assets/Resources/ItemAssets/iron_boots.json",
+      "sourceSha256": "6754527d0ab53b5f23816c0f4fcce6ff44065ed008d64dc1894294c4df81eb31"
+    }
+  ],
+  "heroCatalog": {
+    "file": "hero-catalog.json",
+    "source": "unity/Assets/Resources/Hero/catalog.json",
+    "sha256": "1f48bea7a4ee762ea2f4646fb79718f69aee94dc26000c78cba31dd27e7de718"
+  }
+}

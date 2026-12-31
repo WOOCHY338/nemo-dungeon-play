@@ -1,0 +1,131 @@
+// ink.js — 다 그린 장면에 거는 화면 효과. 고화질에서는 만화 외곽선, 건물 안쪽 그늘(AO), 먼 안개와 빛줄기, 블룸을 한 번에 섞는다.
+// 외곽선: 평평한 면에서는 깊이 버퍼 값(1/거리의 1차식)이 화면에서 곧게 변하므로, 이웃 값과의 두 번째 차이가 0이 아니면 모서리나 윤곽이다.
+// 가볍게 하는 법: 그늘과 안개는 1/3 크기 그림 한 장에, 블룸은 1/4보다 작은 그림에 그린다. 그래도 느리면 장면을 조금 작게 그려 늘린다(Pace).
+import * as T from '../lib/three.module.js';
+import { SHADOW_GLSL } from './lighting.js';
+const KEY='nd_ink',LOW=1/3;
+const VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
+const DEPTH='uniform highp sampler2D uDepth;uniform float uNear,uFar;float inv(vec2 uv){return 1.0/uNear-texture2D(uDepth,uv).x*(1.0/uNear-1.0/uFar);}\n';
+const FRAG=`uniform sampler2D uColor;uniform vec2 uTexel;uniform float uAngle,uFogNear,uFogFar,uLine;varying vec2 vUv;
+${DEPTH}
+#ifdef FULL
+uniform sampler2D uLow,uBloomA,uBloomB;uniform vec2 uLowSize;uniform vec3 uFogColor,uShaft;
+// 작은 그림을 늘릴 때 거리가 비슷한 칸을 더 믿는다. 그래야 물체 테두리에 안개가 번지지 않는다.
+vec4 lowAt(float z){float s=sqrt(min(z,200.0)/200.0);vec2 p=vUv*uLowSize-.5,b=floor(p),f=p-b;vec4 sum=vec4(0.0);float all=0.0;
+  for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec4 q=texture2D(uLow,(b+vec2(float(i),float(j))+.5)/uLowSize);float k=((i==1?f.x:1.0-f.x)*(j==1?f.y:1.0-f.y)+.04)/(.004+abs(q.a-s));sum+=q*k;all+=k;}return sum/all;}
+#endif
+void main(){
+  vec3 col=texture2D(uColor,vUv).rgb;float w=inv(vUv);vec2 x=vec2(uTexel.x,0.0),y=vec2(0.0,uTexel.y);
+  float l=inv(vUv-x),r=inv(vUv+x),u=inv(vUv+y),d=inv(vUv-y);
+  float bend=max(abs(l+r-2.0*w),abs(u+d-2.0*w))/w;
+  float line=smoothstep(.012,.05,bend),crease=smoothstep(.7,1.5,bend/uAngle)*.42;
+  // 가까운 쪽이 이웃이면 그 거리로 옅어진다. 하늘과 맞닿은 윤곽도 물체의 거리를 따른다.
+  float z=1.0/max(w,max(max(l,r),max(u,d))),fade=1.0-smoothstep(uFogNear,uFogFar*.96,z);
+  float k=max(line*.9,crease*(1.0-smoothstep(18.0,60.0,z)))*fade*uLine;
+  #ifdef FULL
+  vec4 low=lowAt(1.0/w);float top=max(col.r,max(col.g,col.b));
+  col*=mix(low.r,1.0,smoothstep(.62,.95,top)); // 스스로 빛나는 것은 그늘지지 않는다
+  #endif
+  float g=dot(col,vec3(.3,.59,.11));col=mix(vec3(g),col,1.08);col=mix(col,vec3(.035,.025,.075)+col*.12,k);
+  #ifdef FULL
+  col=mix(col,uFogColor,low.g*.82)+uShaft*low.b;
+  vec3 glow=texture2D(uBloomA,vUv).rgb*.42+texture2D(uBloomB,vUv).rgb*.62;col=1.0-(1.0-min(col,1.0))*(1.0-min(glow,1.0));
+  #endif
+  gl_FragColor=vec4(col,1.0);
+}`;
+// 작은 그림 한 장: 빨강 그늘, 초록 안개의 짙기, 파랑 안개에 비친 햇빛 줄기, 알파 거리
+const LOW_FRAG=`varying vec2 vUv;uniform vec3 uF,uR,uU,uEye,uSunDirW;uniform vec2 uTan;uniform float uGround,uIndoor;uniform sampler2D uNwSurface;uniform float uNwShadowFade;
+${DEPTH}${SHADOW_GLSL}
+vec3 at(vec2 uv){vec2 n=(uv*2.0-1.0)*uTan;return vec3(n,-1.0)/inv(uv);}
+void main(){
+  float w=inv(vUv),z=1.0/w,ign=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));float ao=1.0;
+  if(z<70.0){
+    vec3 p=vec3((vUv*2.0-1.0)*uTan,-1.0)*z;vec2 e=1.0/vec2(textureSize(uDepth,0));e*=2.0;
+    vec3 a=at(vUv+vec2(e.x,0.0))-p,b=p-at(vUv-vec2(e.x,0.0)),c=at(vUv+vec2(0.0,e.y))-p,d=p-at(vUv-vec2(0.0,e.y));
+    vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(d.z)?c:d));
+    vec2 span=min(vec2(2.4)/(2.0*uTan*z),vec2(.16));float sum=0.0;
+    for(int i=0;i<8;i++){float t=(float(i)+ign)*2.39996,k=(float(i)+.6)/8.0;vec3 v=at(vUv+vec2(cos(t),sin(t))*k*span)-p;float q=dot(v,v);sum+=max(dot(v,n)-.05-z*.004,0.0)/(q+.12)*(1.0-smoothstep(3.0,9.0,q));}
+    ao=mix(clamp(1.0-sum*.21,.28,1.0),1.0,smoothstep(45.0,70.0,z));
+  }
+  // 안개 속을 여덟 걸음 나아가며 낮은 곳에 고인 짙기와 그 자리에 해가 드는지를 더한다
+  vec3 dir=uF+uR*((vUv.x*2.0-1.0)*uTan.x)+uU*((vUv.y*2.0-1.0)*uTan.y);float len=length(dir),far=min(z,96.0)*len,start=uIndoor>.5?6.0:12.0,seen=1.0,shine=0.0;dir/=len;
+  if(far>start){float stepLen=(far-start)/8.0;for(int i=0;i<8;i++){vec3 q=uEye+dir*(start+(float(i)+ign)*stepLen);
+    float thick=exp(-max(q.y-uGround,0.0)*.05)*(.35+1.3*texture2D(uNwSurface,q.xz*.0065+vec2(uTime*.0016,q.y*.004)).a)*smoothstep(start,start+38.0,distance(q,uEye));
+    float gone=1.0-exp(-thick*stepLen*(uIndoor>.5?.007:.0105));float lit=0.0;
+    if(uIndoor<.5){lit=1.0;vec4 s=(uNwShadowW.x>=uNwShadowW.y?uNwShadowM[0]:uNwShadowM[1])*vec4(q,1.0);if(all(greaterThan(s.xy,vec2(0.0)))&&all(lessThan(s.xyz,vec3(1.0))))lit=uNwShadowW.x>=uNwShadowW.y?texture(uNwShadow0,s.xyz):texture(uNwShadow1,s.xyz);}
+    shine+=seen*gone*lit;seen*=1.0-gone;}}
+  float toward=.3+.9*pow(max(dot(dir,uNwLightDir),0.0),4.0);
+  gl_FragColor=vec4(ao,1.0-seen,shine*toward,sqrt(min(z,200.0)/200.0));
+}`;
+// 밝고 색이 진한 곳(네온, 전광판, 등)만 남긴다
+const BRIGHT_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;vec3 pick(vec2 o){vec3 c=texture2D(uMap,vUv+o*uStep).rgb;float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b));return c*smoothstep(.66,.98,hi)*min(1.0,.22+(hi-lo)*1.25);}
+void main(){gl_FragColor=vec4((pick(vec2(-1.0,-1.0))+pick(vec2(1.0,-1.0))+pick(vec2(-1.0,1.0))+pick(vec2(1.0,1.0)))*.25,1.0);}`;
+const BLUR_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;void main(){vec3 c=texture2D(uMap,vUv).rgb*4.0;for(int i=0;i<4;i++){float s=i<2?1.0:-1.0,t=(i==0||i==3)?1.0:-1.0;c+=texture2D(uMap,vUv+vec2(s,t)*uStep*1.5).rgb*2.0;c+=texture2D(uMap,vUv+(i<2?vec2(0.0,t):vec2(-t,0.0))*uStep*3.0).rgb;}gl_FragColor=vec4(c/16.0,1.0);}`;
+
+// 느려지면(한 장에 20.5ms 넘게) 장면을 한 단계씩 작게 그린다. 끝까지 줄였는데 오히려 느려졌으면 그림 탓이 아니므로 되돌린다.
+// 빨라지면 다시 키워 보고, 키우자마자 느려지면 다음에 키울 때까지 두 배로 오래 기다린다. 글자와 단추는 늘 또렷하다. 마지막 단계는 아주 느릴 때(30ms 넘게)만 쓴다.
+export const SCALES=[1,.85,.72,.6];
+export class Pace{
+  constructor(){this.level=0;this.rest=40;this.sum=this.n=this.good=this.stuck=this.hold=0;this.wait=8;this.trial=null;}
+  get scale(){return SCALES[this.level];}
+  go(level){this.level=level;this.good=0;this.wait=.4;}
+  // dt: 앞 장면과의 시간(초)
+  tick(dt){
+    if(!(dt>0)||dt>.25){this.sum=this.n=0;return;}this.stuck-=dt;this.hold-=dt;if(this.wait>0){this.wait-=dt;return;}
+    this.sum+=dt;this.n++;if(this.sum<1.2)return;const ms=this.sum/this.n*1000,last=SCALES.length-(ms>30?1:2);this.sum=this.n=0;
+    if(ms<=20.5){this.trial=null;this.good=ms<17.3?this.good+1:0;if(this.good>=4&&this.level&&this.hold<=0){this.go(this.level-1);this.hold=20;}return;}
+    this.good=0;if(this.stuck>0)return;
+    if(this.level<last){this.trial??={ms,level:this.level};if(this.hold>0)this.rest=Math.min(600,this.rest*2);this.hold=this.rest;this.go(this.level+1);}
+    else if(this.trial&&this.level>=last){if(ms>this.trial.ms*1.05){this.go(this.trial.level);this.stuck=30;}this.trial=null;}
+  }
+}
+// three.js는 숨긴 물건의 자리까지 매번 계산한다. 보이는 것만 계산하고, 숨긴 것은 다시 보일 때 계산하게 표시해 둔다.
+function settle(o,force){
+  if(o.matrixAutoUpdate)o.updateMatrix();
+  if(o.matrixWorldNeedsUpdate||force){if(o.parent)o.matrixWorld.multiplyMatrices(o.parent.matrixWorld,o.matrix);else o.matrixWorld.copy(o.matrix);o.matrixWorldNeedsUpdate=false;force=true;}
+  if(o.isSkinnedMesh){if(o.bindMode==='attached')o.bindMatrixInverse.copy(o.matrixWorld).invert();else o.bindMatrixInverse.copy(o.bindMatrix).invert();}else if(o.isCamera)o.matrixWorldInverse.copy(o.matrixWorld).invert();
+  for(const c of o.children){if(!c.visible)c.matrixWorldNeedsUpdate=true;else if(c.matrixWorldAutoUpdate||force)settle(c,force);}
+}
+const target=(w,h,extra={})=>new T.WebGLRenderTarget(w,h,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthBuffer:false,...extra});
+export class Ink{
+  constructor(renderer,store=(()=>{try{return localStorage;}catch{return null;}})()){
+    this.renderer=renderer;this.store=store;this.on=true;try{this.on=store?.getItem(KEY)!=='0';}catch{}
+    const size=renderer.getDrawingBufferSize(new T.Vector2()),rt=this.target=new T.WebGLRenderTarget(size.x,size.y,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)});
+    // 화면에 바로 그릴 때와 같은 톤 매핑과 색 변환을 텍스처에도 적용하게 한다.
+    rt.isXRRenderTarget=true;rt.texture.colorSpace=T.SRGBColorSpace;rt.texture.internalFormat='RGBA8';
+    const v=(value)=>({value}),V3=()=>v(new T.Vector3());this.low=target(4,4);this.blooms=[target(4,4),target(4,4),target(4,4)];this.pace=new Pace();this.last=0;this.lock=0;
+    this.uniforms={uColor:v(rt.texture),uDepth:v(rt.depthTexture),uTexel:v(new T.Vector2()),uNear:v(.1),uFar:v(100),uAngle:v(.002),uFogNear:v(20),uFogFar:v(90),uLine:v(1),
+      uLow:v(this.low.texture),uBloomA:v(this.blooms[0].texture),uBloomB:v(this.blooms[1].texture),uLowSize:v(new T.Vector2()),uFogColor:v(new T.Color()),uShaft:v(new T.Color()),
+      uF:V3(),uR:V3(),uU:V3(),uEye:V3(),uTan:v(new T.Vector2()),uGround:v(66),uIndoor:v(0)};
+    const pass=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({uniforms,vertexShader:VERT,fragmentShader,defines,depthTest:false,depthWrite:false,toneMapped:false});
+    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:pass(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:pass(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())})};
+    this.makeLow=u=>pass(LOW_FRAG,{...this.uniforms,...u});
+    this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.passes.line);
+    this.quad.frustumCulled=false;this.scene=new T.Scene();this.scene.add(this.quad);this.camera=new T.Camera();this.size=size;
+  }
+  toggle(on){this.on=on;try{this.store?.setItem(KEY,on?'1':'0');}catch{}}
+  draw(material,to){const r=this.renderer;this.quad.material=material;r.setRenderTarget(to);r.render(this.scene,this.camera);}
+  render(scene,camera){
+    settle(scene,false);scene.matrixWorldAutoUpdate=false;
+    const r=this.renderer,gfx=scene.userData.gfx,full=gfx?.quality==='high'&&r.capabilities.isWebGL2;if(!full&&(!this.on||!r.capabilities.isWebGL2)){r.render(scene,camera);return;}
+    const now=performance.now();if(full&&!this.lock)this.pace.tick((now-this.last)/1000);this.last=now;
+    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height){this.target.setSize(W,H);this.low.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
+    const px=Math.max(1,Math.round(H/1000));u.uTexel.value.set(px/W,px/H);u.uNear.value=camera.near;u.uFar.value=camera.far;u.uAngle.value=2*Math.tan(camera.fov*Math.PI/360)*px/H;u.uLine.value=this.on?1:0;
+    if(scene.fog){u.uFogNear.value=scene.fog.near;u.uFogFar.value=scene.fog.far;}
+    if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky);
+    // 텍스처에 그릴 때 안개와 배경 색만 sRGB로 바뀌지 않아 까맣게 나온다. 그리는 동안만 미리 바꿔 둔다.
+    const tints=[scene.fog?.color,scene.background?.isColor?scene.background:null].map((c,i,a)=>c&&a.indexOf(c)===i?c:null),keep=this.keep??=[new T.Color(),new T.Color()];tints.forEach((c,i)=>{if(c){keep[i].copy(c);c.convertLinearToSRGB();}});
+    r.setRenderTarget(this.target);r.render(scene,camera);tints.forEach((c,i)=>c?.copy(keep[i]));const {calls,triangles}=r.info.render;
+    if(full)this.extras(gfx,camera);
+    this.draw(full?this.passes.full:this.passes.line,null);r.info.render.calls+=calls;r.info.render.triangles+=triangles;
+  }
+  extras(gfx,camera){
+    const u=this.uniforms,g=gfx.uniforms,e=camera.matrixWorld.elements,tan=Math.tan(camera.fov*Math.PI/360),l=gfx.light;
+    this.passes.low??=this.makeLow(Object.fromEntries(['uNwShadow0','uNwShadow1','uNwShadowM','uNwShadowW','uNwLightDir','uNwLightColor','uTime','uNwSurface','uNwShadowFade'].map(k=>[k,g[k]])));
+    u.uR.value.set(e[0],e[1],e[2]);u.uU.value.set(e[4],e[5],e[6]);u.uF.value.set(-e[8],-e[9],-e[10]);u.uEye.value.copy(camera.position);u.uTan.value.set(tan*camera.aspect,tan);u.uIndoor.value=gfx.indoor?1:0;u.uLowSize.value.set(this.low.width,this.low.height);
+    u.uGround.value=gfx.indoor?camera.position.y-2:62;u.uFogColor.value.copy(gfx.indoor?gfx.indoor.color:gfx.state.horizon).multiplyScalar(gfx.indoor?1:1.15).convertLinearToSRGB();u.uShaft.value.copy(l.color).multiplyScalar(gfx.indoor?0:Math.min(.6,l.intensity*.62));
+    this.draw(this.passes.low,this.low);
+    const step=(m,from,to)=>{m.uniforms.uMap.value=from.texture;m.uniforms.uStep.value.set(1/from.width,1/from.height);this.draw(m,to);},[a,b,c]=this.blooms;
+    step(this.passes.bright,this.target,a);step(this.passes.blur,a,b);step(this.passes.blur,b,c);step(this.passes.blur,c,b);
+  }
+}

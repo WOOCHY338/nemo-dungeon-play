@@ -1,0 +1,306 @@
+{
+  "version": 4,
+  "fps": 30,
+  "colors": [
+    {
+      "name": "남색",
+      "hex": "#41658b"
+    },
+    {
+      "name": "붉은색",
+      "hex": "#b65450"
+    },
+    {
+      "name": "초록색",
+      "hex": "#568263"
+    },
+    {
+      "name": "청록색",
+      "hex": "#468e94"
+    },
+    {
+      "name": "보라색",
+      "hex": "#82649f"
+    },
+    {
+      "name": "금색",
+      "hex": "#c49b51"
+    },
+    {
+      "name": "주황색",
+      "hex": "#c47b47"
+    },
+    {
+      "name": "분홍색",
+      "hex": "#bd7f98"
+    },
+    {
+      "name": "흰색",
+      "hex": "#d7d5ca"
+    },
+    {
+      "name": "검은색",
+      "hex": "#535767"
+    }
+  ],
+  "faces": [
+    {
+      "id": 0,
+      "gender": "male",
+      "name": "남자 1",
+      "hair": "#38291f",
+      "style": 0,
+      "eye": "#435d68"
+    },
+    {
+      "id": 1,
+      "gender": "male",
+      "name": "남자 2",
+      "hair": "#613b25",
+      "style": 1,
+      "eye": "#654936"
+    },
+    {
+      "id": 2,
+      "gender": "male",
+      "name": "남자 3",
+      "hair": "#bc9251",
+      "style": 2,
+      "eye": "#3b6b83"
+    },
+    {
+      "id": 3,
+      "gender": "male",
+      "name": "남자 4",
+      "hair": "#30323c",
+      "style": 3,
+      "eye": "#61734c"
+    },
+    {
+      "id": 4,
+      "gender": "male",
+      "name": "남자 5",
+      "hair": "#9c5136",
+      "style": 4,
+      "eye": "#705544"
+    },
+    {
+      "id": 5,
+      "gender": "male",
+      "name": "남자 6",
+      "hair": "#acaba2",
+      "style": 0,
+      "eye": "#58687c"
+    },
+    {
+      "id": 6,
+      "gender": "male",
+      "name": "남자 7",
+      "hair": "#59473d",
+      "style": 2,
+      "eye": "#745238"
+    },
+    {
+      "id": 7,
+      "gender": "male",
+      "name": "남자 8",
+      "hair": "#34394a",
+      "style": 1,
+      "eye": "#64746c"
+    },
+    {
+      "id": 8,
+      "gender": "male",
+      "name": "남자 9",
+      "hair": "#a57942",
+      "style": 4,
+      "eye": "#597784"
+    },
+    {
+      "id": 9,
+      "gender": "male",
+      "name": "남자 10",
+      "hair": "#51332d",
+      "style": 3,
+      "eye": "#826243"
+    },
+    {
+      "id": 10,
+      "gender": "female",
+      "name": "여자 1",
+      "hair": "#493025",
+      "style": 0,
+      "eye": "#6c503b"
+    },
+    {
+      "id": 11,
+      "gender": "female",
+      "name": "여자 2",
+      "hair": "#b48a46",
+      "style": 1,
+      "eye": "#4c748c"
+    },
+    {
+      "id": 12,
+      "gender": "female",
+      "name": "여자 3",
+      "hair": "#30323c",
+      "style": 2,
+      "eye": "#675b83"
+    },
+    {
+      "id": 13,
+      "gender": "female",
+      "name": "여자 4",
+      "hair": "#9e5035",
+      "style": 3,
+      "eye": "#637c50"
+    },
+    {
+      "id": 14,
+      "gender": "female",
+      "name": "여자 5",
+      "hair": "#76513d",
+      "style": 4,
+      "eye": "#665e45"
+    },
+    {
+      "id": 15,
+      "gender": "female",
+      "name": "여자 6",
+      "hair": "#c7c1b2",
+      "style": 0,
+      "eye": "#506c86"
+    },
+    {
+      "id": 16,
+      "gender": "female",
+      "name": "여자 7",
+      "hair": "#5e3c52",
+      "style": 2,
+      "eye": "#816149"
+    },
+    {
+      "id": 17,
+      "gender": "female",
+      "name": "여자 8",
+      "hair": "#383644",
+      "style": 1,
+      "eye": "#47716c"
+    },
+    {
+      "id": 18,
+      "gender": "female",
+      "name": "여자 9",
+      "hair": "#b27942",
+      "style": 3,
+      "eye": "#657d96"
+    },
+    {
+      "id": 19,
+      "gender": "female",
+      "name": "여자 10",
+      "hair": "#6e4831",
+      "style": 4,
+      "eye": "#78678b"
+    }
+  ],
+  "clips": [
+    {
+      "name": "idle",
+      "label": "대기",
+      "first": 1,
+      "last": 61,
+      "loop": true
+    },
+    {
+      "name": "walk",
+      "label": "걷기",
+      "first": 71,
+      "last": 107,
+      "loop": true
+    },
+    {
+      "name": "run",
+      "label": "달리기",
+      "first": 117,
+      "last": 141,
+      "loop": true
+    },
+    {
+      "name": "attack",
+      "label": "한손 베기",
+      "first": 151,
+      "last": 181,
+      "loop": false
+    },
+    {
+      "name": "attack-twohand",
+      "label": "양손 내려치기",
+      "first": 191,
+      "last": 227,
+      "loop": false
+    },
+    {
+      "name": "attack-thrust",
+      "label": "한손 찌르기",
+      "first": 237,
+      "last": 267,
+      "loop": false
+    },
+    {
+      "name": "bow-draw",
+      "label": "활 당기기",
+      "first": 277,
+      "last": 307,
+      "loop": false
+    },
+    {
+      "name": "bow-release",
+      "label": "활 발사",
+      "first": 317,
+      "last": 332,
+      "loop": false
+    },
+    {
+      "name": "jump",
+      "label": "뛰어오르기",
+      "first": 342,
+      "last": 357,
+      "loop": false
+    },
+    {
+      "name": "fall",
+      "label": "낙하",
+      "first": 367,
+      "last": 397,
+      "loop": true
+    },
+    {
+      "name": "land",
+      "label": "착지",
+      "first": 407,
+      "last": 419,
+      "loop": false
+    },
+    {
+      "name": "hit",
+      "label": "피격",
+      "first": 429,
+      "last": 441,
+      "loop": false
+    },
+    {
+      "name": "death",
+      "label": "쓰러짐",
+      "first": 451,
+      "last": 487,
+      "loop": false
+    }
+  ],
+  "default": {
+    "face": 0,
+    "color": 8
+  },
+  "appearance": "review-v1-basic"
+}

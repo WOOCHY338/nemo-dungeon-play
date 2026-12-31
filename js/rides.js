@@ -1,0 +1,301 @@
+// rides.js — 플레이어가 타는 네온 오토바이와 하늘을 나는 차. 보이는 것만 맡고, 움직임과 충돌은 규칙이 정한다.
+// 앞은 -Z다. 도형을 적을 때는 (오른쪽 x, 높이 y, 앞으로 f)로 적고 z=-f로 바꾼다. turn이 +면 왼쪽(heading이 커지는 쪽)으로 돈다.
+import * as T from '../lib/three.module.js';
+import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
+import { appearance } from '../shared/appearance.js';
+import { Parts,METAL } from './cyber.js';
+import { OUTFIT_SHADE } from './player-style.js';
+import { reducedMotion } from './effects.js';
+
+const SHADE={base:.82,y:.18,z:.06}; // cyber.js가 굽는 면 음영과 같은 값
+const {green:CYAN,copper:PINK,amber:YELLOW}=METAL,DARK=0x191c2c,COAL=0x0e101b,STEEL=0x4a5474,PALE=0xa9bbdc,RED=0xff2038,WHITE=0xf2fbff,SHELL=0x272d48;
+const NEON=1,BRAKE=2,HOT=3; // 꼭짓점의 빛 종류: 늘 켜짐, 브레이크등, 부스트 때 밝아짐
+const WHEEL=.46,AXLE=.9,SCAN=.42,FADE=.36,LIFE=.6,POINTS=40;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k);
+
+// ---------- 도형 ----------
+class Kit extends Parts{
+  constructor(){super();this.g=[];}
+  geo(g,color,o={}){super.geo(g,color,o);while(this.g.length<this.p.length/3)this.g.push(o.g??0);return this;}
+  // 가운데 (x,y,f)에 놓는 상자
+  block(x,y,f,w,h,d,color,o={}){return this.box(x,y,-f,w,h,d,color,o);}
+  // 옆모습 [[f,y],…]을 좌우로 w만큼 밀어낸 판. 모서리를 b만큼 깎는다. slim이면 위로 갈수록 좁아진다.
+  slab(points,w,color,{x=0,b=.025,slim=0,...o}={}){
+    const s=new T.Shape();points.forEach(([f,y],i)=>i?s.lineTo(f,y):s.moveTo(f,y));
+    const g=new T.ExtrudeGeometry(s,{depth:Math.max(.001,w-b*2),bevelEnabled:b>0,bevelSize:b,bevelThickness:b,bevelOffset:-b,bevelSegments:1,curveSegments:1});g.translate(0,0,-w/2+b);g.rotateY(Math.PI/2);
+    if(slim){const p=g.attributes.position,ys=points.map(q=>q[1]),lo=Math.min(...ys),hi=Math.max(...ys);for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)*(1-slim*(p.getY(i)-lo)/(hi-lo)));g.computeVertexNormals();}
+    return this.geo(g,color,{x,...o});
+  }
+  pair(make){for(const s of[-1,1])make(s);return this;}
+  build(){const g=super.build();g.setAttribute('aGlow',new T.Float32BufferAttribute(this.g,1));return g;}
+}
+// 속이 빈 고리 바퀴. x축을 보고 돈다. 끊어진 빛 조각과 안쪽 살이 있어서 도는 것이 보인다.
+function wheelShape(){
+  const p=new Kit(),n=20,arc=Math.PI*2/n;
+  for(let i=0;i<n;i++){const a=i*arc,c=Math.cos(a),s=Math.sin(a),at=(r,w,h,l,color,g=0,x=0)=>p.box(x,s*r,c*r,w,h,l,color,{rx:Math.PI/2-a,g});
+    at(WHEEL-.04,.24,.08,.15,COAL);if(i%5===4)at(WHEEL-.02,.18,.05,.05,PINK,NEON);else at(WHEEL-.02,.045,.05,.146,CYAN,NEON); // 바닥에 닿는 겉과 가운데 빛줄
+    for(const x of[-.115,.115])at(WHEEL-.07,.03,.06,.128,i%5===4?PINK:CYAN,NEON,x); // 옆의 빛나는 고리
+    at(WHEEL-.13,.16,.05,.118,i%2?DARK:STEEL);
+    if(i%4===0){at(WHEEL-.2,.1,.1,.07,CYAN,NEON);at(WHEEL-.265,.13,.05,.05,PALE);}}  // 안쪽 톱니 다섯
+  return p.build();
+}
+function bikeShape(){
+  const p=new Kit();
+  // 배터리 몸통과 아래 골조
+  p.slab([[-.42,.3],[-.5,.62],[-.2,.8],[.35,.86],[.5,.6],[.36,.3],[.2,.22],[-.3,.22]],.3,DARK);
+  p.slab([[-.3,.34],[-.36,.56],[-.1,.7],[.24,.74],[.34,.56],[.24,.34]],.42,SHELL);
+  p.pair(s=>{for(let i=0;i<4;i++)p.block(s*.215,.42+i*.075,-.02+i*.02,.02,.035,.36-i*.03,i===3?YELLOW:CYAN,{g:NEON});p.block(s*.2,.27,-.02,.1,.07,.62,COAL).block(s*.255,.27,-.02,.015,.03,.56,PINK,{g:NEON});});
+  // 연료통 자리의 각진 등판과 의자
+  p.slab([[-.16,.8],[-.06,.98],[.26,1.06],[.62,1.02],[.78,.92],[.42,.8]],.34,SHELL,{slim:.35,b:.03}).slab([[-.02,1],[.24,1.075],[.56,1.045],[.24,1.0]],.1,YELLOW,{b:.01});
+  p.slab([[-.78,.86],[-.72,.92],[-.2,.87],[-.1,.8],[-.62,.79]],.28,COAL).block(0,.915,-.5,.2,.02,.05,PINK,{g:NEON}).block(0,.905,-.38,.2,.02,.03,PINK,{g:NEON});
+  // 앞 덮개: 앞바퀴 위로 뻗은 부리와 세로로 갈라진 등
+  p.slab([[.5,.96],[.6,1.1],[.94,1.08],[1.34,.96],[1.3,.93],[.9,.95]],.24,STEEL,{slim:.3}).slab([[.56,1.085],[.52,1.28],[.58,1.28],[.86,1.09]],.2,0x2b5c78,{b:.01,slim:.25}).block(0,1.27,.55,.15,.025,.03,CYAN,{g:NEON});
+  p.pair(s=>{p.slab([[.5,.9],[.62,1.06],[1.02,1.02],[1.36,.9],[1.18,.86],[.86,.9]],.07,SHELL,{x:s*.16}).slab([[.7,1.0],[1.0,.985],[1.3,.905],[1.0,.95]],.02,PINK,{x:s*.2,b:0,g:NEON}).block(s*.07,.93,1.315,.05,.075,.04,WHITE,{g:NEON}).block(s*.13,.95,1.28,.03,.12,.04,CYAN,{g:NEON});
+    // 앞 포크와 뒤 팔: 바퀴 가운데를 옆에서 잡는다
+    p.slab([[.46,.86],[.62,.9],[AXLE+.07,.5],[AXLE+.03,.4],[AXLE-.09,.42]],.055,STEEL,{x:s*.175}).slab([[.58,.82],[.64,.83],[AXLE,.52],[AXLE-.05,.5]],.02,CYAN,{x:s*.21,b:0,g:NEON});
+    p.slab([[-.24,.36],[-.24,.52],[-AXLE-.03,.54],[-AXLE-.09,.46],[-AXLE,.39]],.055,STEEL,{x:s*.175}).slab([[-.34,.44],[-.34,.47],[-AXLE+.02,.49],[-AXLE+.02,.46]],.02,PINK,{x:s*.21,b:0,g:NEON});
+    for(const f of[AXLE,-AXLE])p.tube(s*.17,WHEEL,-f,.17,.05,DARK,{rz:Math.PI/2,sides:8}).tube(s*.2,WHEEL,-f,.075,.03,f>0?CYAN:PINK,{rz:Math.PI/2,sides:6,g:NEON});
+    // 꼬리: 위로 치켜든 날개 둘과 붉은 등
+    p.slab([[-.55,.84],[-.62,.94],[-1.3,1.16],[-1.34,1.1],[-1.12,.94],[-.8,.82]],.06,SHELL,{x:s*.13}).slab([[-.72,.945],[-1.26,1.12],[-1.24,1.085],[-.74,.92]],.02,PINK,{x:s*.17,b:0,g:NEON}).block(s*.13,1.125,-1.335,.07,.085,.03,RED,{g:BRAKE});
+    // 손잡이와 발판, 배기구
+    p.block(s*.2,1.03,.47,.26,.045,.05,DARK).block(s*.385,1.035,.42,.15,.055,.06,COAL,{ry:s*.3}).block(s*.465,1.04,.395,.02,.07,.075,YELLOW,{g:NEON}).block(s*.27,.33,-.28,.2,.035,.09,PALE);
+    p.tube(s*.12,.7,.92,.055,.3,COAL,{rx:Math.PI/2-.12,sides:6}).tube(s*.12,.715,1.075,.042,.02,YELLOW,{rx:Math.PI/2-.12,sides:6,g:HOT});});
+  p.slab([[-.6,.8],[-1.22,.99],[-1.2,1.04],[-.62,.9]],.2,DARK).block(0,1.005,-1.22,.16,.05,.03,RED,{g:BRAKE});
+  // 뒷바퀴 덮개
+  p.slab([[-.66,.9],[-.98,.985],[-1.22,.88],[-1.2,.84],[-.98,.94],[-.66,.86]],.26,STEEL,{b:.012});
+  return p.build();
+}
+// 앞뒤 옆의 호버 추진기. y가 위. 네 개를 한 번에 그린다.
+function podShape(){
+  const p=new Kit();p.tube(0,.02,0,.27,.2,DARK,{sides:10,top:.24}).tube(0,-.09,0,.275,.035,CYAN,{sides:10,g:NEON}).tube(0,.125,0,.2,.03,COAL,{sides:10}).tube(0,.15,0,.06,.05,PALE,{sides:6});
+  for(let i=0;i<5;i++){const a=i/5*Math.PI*2;p.box(Math.cos(a)*.11,.145,Math.sin(a)*.11,.15,.012,.04,i?STEEL:PINK,{ry:-a});}
+  p.tube(0,-.115,0,.2,.02,0xbdf6ff,{sides:10,g:HOT});for(let i=0;i<5;i++){const a=(i+.5)/5*Math.PI*2;p.box(Math.cos(a)*.262,.02,Math.sin(a)*.262,.02,.1,.05,i%2?YELLOW:STEEL,{ry:-a});}return p.build();
+}
+const PODS=[[-.69,.42,1.24],[.69,.42,1.24],[-.69,.42,-1.24],[.69,.42,-1.24]];
+function carShape(){
+  const p=new Kit();
+  // 바닥과 앞뒤 몸통. 가운데는 사람이 앉게 비워 둔다.
+  p.slab([[-1.7,.26],[-1.75,.4],[1.72,.4],[1.6,.26]],.78,COAL).block(0,.25,0,.5,.03,2.6,CYAN,{g:NEON});
+  p.slab([[.62,.4],[.62,.9],[.8,.92],[1.72,.68],[1.86,.56],[1.8,.4]],.72,SHELL,{slim:.22,b:.04}).slab([[.86,.905],[1.66,.7],[1.66,.72],[.86,.945]],.16,PINK,{b:0});
+  p.slab([[-.68,.4],[-.68,1.0],[-.95,1.04],[-1.66,.9],[-1.8,.7],[-1.74,.4]],.74,SHELL,{slim:.2,b:.04}).slab([[-.74,1.04],[-1.2,1.03],[-1.5,.95],[-1.2,1.1],[-.8,1.16]],.3,DARK);
+  for(let i=0;i<3;i++)p.block(0,1.02-i*.035,-1.3-i*.12,.44,.03,.06,i===1?YELLOW:CYAN,{g:HOT,rx:-.2});
+  p.pair(s=>{
+    // 문이 되는 옆판과 빛줄
+    p.slab([[-.96,.62],[-.98,.8],[-.6,.94],[.6,.88],[.96,.7],[.94,.58]],.2,STEEL,{x:s*.56,b:.035}).slab([[-.92,.34],[-.95,.6],[.93,.56],[.9,.34],[.6,.26],[-.6,.26]],.2,DARK,{x:s*.555,b:.03}).slab([[-.5,.9],[-.46,.74],[.4,.7],[.5,.85]],.02,SHELL,{x:s*.662,b:0}).block(s*.68,.8,-.32,.02,.03,.14,PALE).slab([[-.95,.72],[-.92,.8],[-.62,.9],[-.68,.72]],.02,COAL,{x:s*.664,b:0}).slab([[-.8,.66],[-.8,.7],[.86,.64],[.86,.6]],.02,PINK,{x:s*.668,b:0,g:NEON}).block(s*.665,.4,0,.02,.05,1.2,CYAN,{g:NEON}).block(s*.67,.52,-.42,.02,.1,.3,YELLOW).block(s*.672,.52,-.5,.02,.1,.05,COAL).block(s*.672,.52,-.38,.02,.1,.05,COAL);
+    // 갈라진 두 갈래 코와 전조등
+    p.slab([[1.36,.36],[1.4,.62],[1.72,.62],[2.0,.5],[1.96,.36]],.2,DARK,{x:s*.3}).block(s*.3,.505,1.985,.17,.035,.03,WHITE,{g:NEON}).block(s*.3,.43,1.975,.17,.02,.03,CYAN,{g:NEON}).block(s*.215,.47,1.94,.02,.14,.08,CYAN,{g:NEON});
+    // 추진기를 잡는 팔과 흙받이
+    for(const f of[1.24,-1.24]){p.block(s*.43,.44,f,.3,.09,.2,PALE);p.slab([[f-.34,.62],[f-.24,.74],[f+.24,.7],[f+.36,.58],[f+.3,.56],[f+.2,.64],[f-.2,.67],[f-.3,.58]],.42,f>0?SHELL:DARK,{x:s*.69,b:.02}).slab([[f-.22,.745],[f+.22,.71],[f+.22,.725],[f-.22,.76]],.06,f>0?CYAN:PINK,{x:s*.69,b:0,g:NEON});}
+    // 꼬리 날개, 붉은 등, 뒤 분사구
+    p.slab([[-1.2,.8],[-1.42,1.2],[-1.9,1.36],[-1.84,1.2],[-1.7,.8]],.05,STEEL,{x:s*.42,rz:-s*.12}).block(s*.545,1.33,-1.8,.08,.05,.2,PINK,{g:NEON}).slab([[-1.5,1.0],[-1.56,1.1],[-1.86,1.2],[-1.83,1.1]],.062,DARK,{x:s*.42,b:0,rz:-s*.12}).slab([[-1.46,.9],[-1.48,.94],[-1.79,1.03],[-1.78,.98]],.064,CYAN,{x:s*.42,b:0,rz:-s*.12,g:NEON}).block(s*.27,.79,-1.77,.26,.05,.05,RED,{g:BRAKE}).block(s*.4,.7,-1.78,.05,.16,.05,RED,{g:BRAKE});
+    p.tube(s*.2,.55,1.78,.12,.2,COAL,{rx:Math.PI/2,sides:8}).tube(s*.2,.55,1.885,.09,.02,YELLOW,{rx:Math.PI/2,sides:8,g:HOT});
+    // 유리 덮개의 뼈대
+    const bar=(a,b,w=.035)=>{const d=new T.Vector3().subVectors(b,a),l=d.length(),g=new T.BoxGeometry(w,l,w);g.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()));p.geo(g,DARK,{x:(a.x+b.x)/2,y:(a.y+b.y)/2,z:(a.z+b.z)/2});},v=(x,y,f)=>new T.Vector3(s*x,y,-f);
+    bar(v(...DOME[0]),v(...DOME[1]));bar(v(...DOME[1]),v(...DOME[2]));bar(v(...DOME[2]),v(...DOME[3]));p.block(s*.2,DOME[1][1],DOME[1][2],.42,.035,.05,DARK).block(s*.2,DOME[2][1],DOME[2][2],.42,.035,.05,DARK);});
+  // 의자와 운전대, 계기판
+  p.slab([[-.5,.4],[-.62,1.12],[-.5,1.14],[-.36,.5],[.1,.48],[.12,.4]],.42,COAL).block(0,1.0,-.62,.3,.03,.02,PINK,{g:NEON}).block(0,.8,.6,.8,.1,.16,DARK).block(0,.86,.53,.5,.05,.02,CYAN,{g:NEON,rx:-.4}).block(0,.84,.42,.05,.05,.26,STEEL).block(0,.87,.3,.4,.045,.05,PALE).pair(s=>p.block(s*.2,.92,.3,.05,.13,.06,COAL));
+  return p.build();
+}
+const DOME=[[.44,.9,.8],[.33,1.56,.2],[.33,1.58,-.48],[.42,1.0,-.98]]; // 유리 덮개의 오른쪽 모서리 (x,y,f)
+
+// ---------- 빛 효과: 바닥 빛, 전조등 빛줄기, 불꽃, 추진기 분사, 유리를 한 번에 그린다 ----------
+const POOL=0,BEAM=1,FLAME=2,JET=3,GLASS=4;
+class Glow{
+  constructor(){this.p=[];this.u=[];this.k=[];this.c=[];this.o=[];this.i=[];}
+  quad(kind,color,[a,b,c,d],pivot=[0,0,0],uv=[-1,0,1,0,1,1,-1,1],near=1,far=1){const n=this.k.length/2,t=new T.Color(color);for(const v of[a,b,c,d]){this.p.push(v[0],v[1],-v[2]);this.k.push(kind,v===a||v===b?near:far);this.c.push(t.r,t.g,t.b);this.o.push(pivot[0],pivot[1],-pivot[2]);}this.u.push(...uv);this.i.push(n,n+1,n+2,n,n+2,n+3);return this;}
+  pool(color,f,w,l){return this.quad(POOL,color,[[-w,0,f-l],[w,0,f-l],[w,0,f+l],[-w,0,f+l]],[0,0,0],[-1,-1,1,-1,1,1,-1,1]);}
+  // 옆으로 벌어지며 뻗는 빛. 판 두 장을 엇갈린다.
+  beam(kind,color,x,y,f,r0,r1,length,drop=0){const e=f+length;return this.quad(kind,color,[[x-r0,y,f],[x+r0,y,f],[x+r1,y+drop,e],[x-r1,y+drop,e]],[x,y,f],undefined,r0,r1).quad(kind,color,[[x,y-r0,f],[x,y+r0,f],[x,y+drop+r1,e],[x,y+drop-r1,e]],[x,y,f],undefined,r0,r1);}
+  jet(color,[x,y,f],r,h){for(let i=0;i<3;i++){const a=i*Math.PI/3,c=Math.cos(a),s=Math.sin(a);this.quad(JET,color,[[x-c*r,y,f-s*r],[x+c*r,y,f+s*r],[x+c*r*.6,y-h,f+s*r*.6],[x-c*r*.6,y-h,f-s*r*.6]],[x,y,f]);}return this;}
+  glass(color,...v){return this.quad(GLASS,color,v);}
+  build(){const g=new T.BufferGeometry();for(const [n,a,s]of[['position',this.p,3],['uv',this.u,2],['aKind',this.k,2],['aColor',this.c,3],['aPivot',this.o,3]])g.setAttribute(n,new T.Float32BufferAttribute(a,s));g.setIndex(this.i);return g;}
+}
+const GLOW_VERT=`attribute vec2 aKind;attribute vec3 aColor,aPivot;uniform mat4 uFlat;uniform float uBoost;uniform vec2 uTilt;varying vec2 vUv;varying vec3 vC,vAt;varying float vK,vW;
+void main(){float k=aKind.x;vW=aKind.y;vUv=vec2(uv.x*vW,uv.y);vC=aColor;vK=k;vec3 p=position;vec4 w;
+if(k<.5)w=uFlat*vec4(p,1.0);
+else{if(k>1.5&&k<2.5)p=aPivot+(p-aPivot)*vec3(1.0,1.0,.12+uBoost);
+if(k>2.5&&k<3.5){vec3 d=(p-aPivot)*vec3(1.0,.7+uBoost*.8,1.0);float a=sin(uTilt.x),b=cos(uTilt.x),c=sin(uTilt.y),e=cos(uTilt.y);d=vec3(d.x,d.y*b-d.z*a,d.y*a+d.z*b);p=aPivot+vec3(d.x*e-d.y*c,d.x*c+d.y*e,d.z);}
+w=modelMatrix*vec4(p,1.0);}
+w=viewMatrix*w;vAt=w.xyz;gl_Position=projectionMatrix*w;}`;
+const GLOW_FRAG=`uniform float uTime,uShow,uLow,uBoost,uCalm;varying vec2 vUv;varying vec3 vC,vAt;varying float vK,vW;
+void main(){float side=1.0-abs(vUv.x)/vW,a;vec3 c=vC;float flick=mix(.82+.18*sin(uTime*61.0+vUv.y*9.0)*sin(uTime*37.0),.9,uCalm);
+if(vK<.5){float d=max(0.0,1.0-length(vUv));a=d*d*.62*uLow;}
+else if(vK<1.5){a=pow(1.0-vUv.y,1.7)*side*side*.3*smoothstep(0.0,.02,vUv.y);}
+else if(vK<2.5){float core=smoothstep(.35,1.0,side)*(1.0-vUv.y);a=min(1.0,pow(1.0-vUv.y,1.1)*side*1.7)*flick*smoothstep(0.0,.35,uBoost)*mix(1.0,.7,uCalm);c=mix(c,vec3(1.0),core*.75);}
+else if(vK<3.5){a=pow(1.0-vUv.y,1.5)*side*flick*(.5+uBoost*.4);}
+else{float s=vUv.x*.5+vUv.y;a=.13+.26*step(.62,s)*step(s,.8)+.14*step(.88,s)*step(s,.93);}
+if(vK>.5&&vK<3.5)a*=smoothstep(.02,vK<1.5?.5:.16,abs(dot(normalize(cross(dFdx(vAt),dFdy(vAt))),normalize(vAt)))); // 옆에서 납작하게 보이는 판은 감춘다
+a*=uShow;if(a<.003)discard;gl_FragColor=vec4(c,a);
+#include <colorspace_fragment>
+}`;
+const bikeGlow=()=>{const g=new Glow().pool(CYAN,0,1.15,2.1).pool(PINK,-.5,.7,1.2).pool(0xbfeaff,4.4,1.7,3.2);for(const s of[-1,1])g.beam(BEAM,0xd8f4ff,s*.07,.93,1.34,.03,.75,4.6,-.75).beam(FLAME,0xff9a3c,s*.12,.73,-1.09,.08,.03,-1.5);return g.build();};
+const carGlow=()=>{const g=new Glow().pool(CYAN,0,1.9,2.9).pool(PINK,-1.2,1.3,1.4).pool(0xbfeaff,5,2.2,3.4);for(const s of[-1,1]){g.beam(BEAM,0xd8f4ff,s*.3,.5,2.01,.08,1,5.6,-.7).beam(FLAME,0x4fd8ff,s*.2,.55,-1.9,.13,.04,-2.4);}for(const q of PODS)g.jet(CYAN,[q[0],q[1]-.12,q[2]],.21,.42);
+  const l=DOME.map(([x,y,f])=>[-x,y,f]),r=DOME,ice=0x7fe4ff;for(let i=0;i<3;i++)g.glass(ice,l[i],r[i],r[i+1],l[i+1]);for(const m of[l,r])g.quad(GLASS,ice,[m[0],m[1],m[2],m[3]]);return g.build();};
+
+// ---------- 뒤에 남는 빛 띠 ----------
+const TRAIL_VERT='attribute vec2 aBorn;attribute float aSide;attribute vec3 aColor;uniform float uTime;varying vec3 vC;varying float vA,vS;void main(){vC=aColor;vS=aSide;vA=max(0.0,1.0-(uTime-aBorn.x)/0.6)*aBorn.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}';
+const TRAIL_FRAG=`uniform float uShow;varying vec3 vC;varying float vA,vS;void main(){float s=1.0-vS*vS,a=vA*vA*s*uShow;if(a<.003)discard;gl_FragColor=vec4(mix(vC,vec3(1.0),s*s*s*vA*.55),a*.7);
+#include <colorspace_fragment>
+}`;
+// 가닥마다 [색, 끝점, 끝점]. 지나온 자리를 배열 안에서 한 칸씩 밀어 두므로 매 프레임 새로 만드는 것이 없다.
+class Trail{
+  constructor(strands){
+    this.strands=strands.map(([,...e])=>e.map(([x,y,f])=>new T.Vector3(x,y,-f)));const n=strands.length,count=n*POINTS*2,g=this.geometry=new T.BufferGeometry(),index=[],side=new Float32Array(count),color=new Float32Array(count*3),c=new T.Color();
+    strands.forEach(([hue],s)=>{c.set(hue);for(let i=0;i<POINTS;i++){const v=(s*POINTS+i)*2;side[v]=-1;side[v+1]=1;for(const k of[v,v+1])c.toArray(color,k*3);if(i)index.push(v-2,v-1,v,v,v-1,v+1);}});
+    this.at=new T.BufferAttribute(new Float32Array(count*3),3).setUsage(T.DynamicDrawUsage);this.born=new T.BufferAttribute(new Float32Array(count*2),2).setUsage(T.DynamicDrawUsage);
+    g.setAttribute('position',this.at);g.setAttribute('aBorn',this.born);g.setAttribute('aSide',new T.BufferAttribute(side,1));g.setAttribute('aColor',new T.BufferAttribute(color,3));g.setIndex(index);this.last=0;this.fresh=true;this.v=new T.Vector3();
+  }
+  reset(){this.fresh=true;}
+  // 맨 앞 점은 늘 탈것에 붙어 있고, 0.015초마다 뒤로 한 칸씩 민다.
+  push(matrix,time,power){
+    const p=this.at.array,b=this.born.array,wide=POINTS*6,pair=POINTS*4,all=this.fresh,step=all||time-this.last>=LIFE/POINTS;if(step)this.last=time;
+    for(let s=0;s<this.strands.length;s++){const o=s*wide,q=s*pair;if(step&&!all){p.copyWithin(o+6,o,o+wide-6);b.copyWithin(q+4,q,q+pair-4);}
+      for(let e=0;e<2;e++){const v=this.v.copy(this.strands[s][e]).applyMatrix4(matrix);for(let i=0;i<(all?POINTS:1);i++){v.toArray(p,o+i*6+e*3);b[q+i*4+e*2]=all&&i?-9:time;b[q+i*4+e*2+1]=power;}}}
+    this.fresh=false;this.at.needsUpdate=this.born.needsUpdate=true;
+  }
+}
+
+// ---------- 재질 ----------
+// 어느 재질에나 붙이는 홀로그램 훑기: uScan 높이보다 위는 그리지 않고 바로 아래는 하늘색으로 빛난다. aGlow가 있으면 네온은 낮밤과 관계없이 밝다.
+function scanned(material,u,key,neon){
+  const before=material.onBeforeCompile;
+  material.onBeforeCompile=shader=>{before?.call(material,shader);Object.assign(shader.uniforms,u);
+    shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying float vScanY;'+(neon?'attribute float aGlow;varying float vGlow;':'')).replace('#include <project_vertex>',`#include <project_vertex>
+vec4 scanAt=vec4(transformed,1.0);
+#ifdef USE_INSTANCING
+scanAt=instanceMatrix*scanAt;
+#endif
+vScanY=(modelMatrix*scanAt).y;${neon?'vGlow=aGlow;':''}`);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vScanY;uniform float uScan;'+(neon?'varying float vGlow;uniform float uBrake,uHot;':'')).replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+vec2 scanCell=floor(gl_FragCoord.xy/5.0);float scanGap=uScan-vScanY-fract(sin(dot(scanCell,vec2(12.9898,78.233)))*43758.5453)*.22;if(scanGap<0.0)discard;`)
+      .replace('#include <colorspace_fragment>',`${neon?'gl_FragColor.rgb=mix(gl_FragColor.rgb,vColor*(vGlow>2.5?uHot:vGlow>1.5?uBrake:1.0),step(.5,vGlow));':''}
+gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.12,.85,1.0)*(.55+.45*step(.4,fract(vScanY*14.0)))+vec3(.6)*(1.0-smoothstep(0.0,.07,scanGap)),1.0-smoothstep(.1,.6,scanGap));
+#include <colorspace_fragment>`);};
+  material.customProgramCacheKey=()=>'nd-ride-'+key;return material;
+}
+// 뼈로 구부린 뒤의 법선으로 하늘빛을 다시 잰다(model-library.js와 같다).
+function bent(m){const before=m.onBeforeCompile;m.onBeforeCompile=shader=>{before.call(m,shader);shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>','#include <skinnormal_vertex>\nvNwNormal=normalize(mat3(modelMatrix)*objectNormal);');};}
+class Paint{
+  constructor(gfx,u,key,shade=SHADE,skinned=false){this.basic=scanned(new T.MeshBasicMaterial({vertexColors:true}),u,key+'-basic',true);this.high=scanned(gfx.litMaterial({vertexColors:true},shade),u,key+'-high',true);if(skinned)bent(this.high);}
+}
+
+// ---------- 타는 사람 ----------
+// 뼈는 모두 -Y로 뻗고 앞은 +Z다. 탈것의 (x,y,f)를 모델 자리로 바꿔 두 마디 팔다리를 목표에 맞춘다.
+const POSES={
+  bike:{hip:[0,.96,-.42],lean:.82,head:-.6,hand:[.385,1.08,.4],elbow:[.8,-.45,-.5],foot:[.255,.43,-.3],knee:[.35,.45,1],toe:.25},
+  car:{hip:[0,.6,-.3],lean:-.06,head:.04,hand:[.2,.96,.27],elbow:[.75,-.8,-.2],foot:[.13,.5,.5],knee:[.18,1,.5],toe:-.35},
+};
+class Rider{
+  constructor(library,uniforms){
+    this.library=library;const file=library.templates.get('player').entry.texture;const p=this.skin=library.material(file);scanned(p.basic,uniforms,'skin-basic',false);scanned(p.high,uniforms,'skin-high',false);this.wear=new Paint(library.gfx,uniforms,'wear',OUTFIT_SHADE,true);
+    this.root=new T.Group();this.root.name='rider';this.key='';this.actor=null;this.kit=null;this.parts=[];this.head=null;this.pose=null;this.quality=null;this.own=[];
+  }
+  // 고른 얼굴로 새로 짓는다. 보이는 부위만 남겨 몸과 옷 두 덩이로 합친다.
+  dress(look){
+    if(this.actor&&this.face===look?.face&&this.dye===look?.color)return;this.face=look?.face;this.dye=look?.color;this.drop();const a=appearance(look);
+    const actor=this.actor=this.library.actor('player'),{min,max}=actor.entry.bounds;this.library.applyAppearance(actor,a,{});this.scale=1.8/(max[1]-min[1]);
+    const seen=[];for(const m of actor.meshes)if(m.isSkinnedMesh){if(m.visible&&!/^(Base_Weapon|Equip_)/.test(m.name))seen.push(m);else m.removeFromParent();}
+    this.join(seen,this.skin,m=>m.geometry);const {solid,glow}=actor.outfit;
+    this.join([solid,glow],this.wear,m=>{const g=m.geometry.clone();g.setAttribute('aGlow',new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(m===glow?NEON:0),1));this.own.push(g);return g;});
+    this.bones=new Map();actor.root.traverse(o=>{if(o.isBone)this.bones.set(o.name.replace(/_\d+$/,''),o);});this.head=this.bones.get('head');
+    actor.root.scale.setScalar(this.scale);actor.root.rotation.y=Math.PI;this.root.add(actor.root);this.pose=null;this.quality=null;
+  }
+  // 같은 뼈대를 쓰는 덩이들을 하나로 합쳐 한 번에 그린다. 합칠 수 없으면 따로 그린다.
+  join(list,pair,shape){
+    const [first,...rest]=list,shapes=list.map(shape),same=rest.every(m=>m.skeleton===first.skeleton&&m.parent===first.parent&&m.matrix.equals(first.matrix)&&m.bindMatrix.equals(first.bindMatrix)),all=same&&rest.length?mergeGeometries(shapes):null;
+    if(all){first.geometry=all;this.own.push(all);for(const m of rest)m.removeFromParent();}else list.forEach((m,i)=>{m.geometry=shapes[i];});for(const m of all?[first]:list)this.parts.push([m,pair]);
+  }
+  drop(){for(const g of this.own)g.dispose();this.own=[];this.parts=[];this.actor?.dispose();this.actor=null;}
+  sit(kind){
+    if(this.pose===kind)return;this.pose=kind;const p=POSES[kind],k=this.scale,b=this.bones,root=this.actor.root,HIP=.87;root.position.set(p.hip[0],p.hip[1]-HIP*k,-p.hip[2]);
+    const local=([x,y,f],s)=>new T.Vector3(-s*x/k,(y-root.position.y)/k,(f-p.hip[2])/k),axis=([x,y,f],s)=>new T.Vector3(-s*x,y,f),none=new T.Quaternion(),spin=a=>new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),a),lean=spin(p.lean),basis=new T.Matrix4();
+    b.get('torso').quaternion.copy(lean);this.head.quaternion.copy(spin(p.head));
+    // 뼈의 -Y를 dir로, 앞(+Z)을 face 쪽으로 돌린다.
+    const aim=(dir,face)=>{const y=dir.clone().negate().normalize(),z=face.clone().addScaledVector(y,-face.dot(y)).normalize();return new T.Quaternion().setFromRotationMatrix(basis.makeBasis(new T.Vector3().crossVectors(y,z),y,z));};
+    const reach=(upper,lower,parent,from,to,l1,l2,pole,front)=>{
+      const d=to.clone().sub(from),l=clamp(d.length(),.05,(l1+l2)*.995);d.normalize();const a=Math.acos(clamp((l1*l1+l*l-l2*l2)/(2*l1*l),-1,1)),out=pole.clone().addScaledVector(d,-pole.dot(d)).normalize(),one=d.clone().multiplyScalar(Math.cos(a)).addScaledVector(out,Math.sin(a)),two=d.clone().multiplyScalar(l).addScaledVector(one,-l1),f=out.multiplyScalar(front);
+      const q1=aim(one,f),q2=aim(two,f);upper.quaternion.copy(parent).invert().multiply(q1);lower.quaternion.copy(q1).invert().multiply(q2);return q2;};
+    for(const [side,s]of[['R',1],['L',-1]]){
+      const shoulder=new T.Vector3(-s*.345,.5,0).applyQuaternion(lean).add(new T.Vector3(0,.84,0));reach(b.get('arm_'+side),b.get('forearm_'+side),lean,shoulder,local(p.hand,s),.24,.25,axis(p.elbow,s),-1);b.get('hand_'+side)?.quaternion.identity();
+      const shin=reach(b.get('leg_'+side),b.get('shin_'+side),none,new T.Vector3(-s*.14,HIP,0),local(p.foot,s),.4,.34,axis(p.knee,s),1);b.get('foot_'+side).quaternion.copy(shin).invert().multiply(spin(p.toe));
+    }
+    this.base=p.head;
+  }
+  update(high,light,turn,roll,time){
+    if(this.quality!==high){this.quality=high;for(const [m,p]of this.parts)m.material=high?p.high:p.basic;}
+    this.library.tint(this.skin,light);this.wear.basic.color.copy(light);
+    this.head.rotation.set(this.base+Math.sin(time*1.7)*.015,turn*.3,roll*.45);
+  }
+}
+
+// ---------- 탈것 ----------
+const _e=new T.Euler(0,0,0,'YXZ'),_q=new T.Quaternion(),_v=new T.Vector3(),_m=new T.Matrix4(),_one=new T.Vector3(1,1,1);
+class Vehicle{
+  constructor(rides,name,body,spin,count,glow,strands){
+    this.root=new T.Group();this.root.name='ride-'+name;this.root.rotation.order='YXZ';this.tilt=new T.Group();this.tilt.rotation.order='ZXY';this.root.add(this.tilt);this.frame=new T.Group();this.tilt.add(this.frame);
+    this.body=new T.Mesh(body,rides.paint.basic);this.spin=new T.InstancedMesh(spin,rides.moving.basic,count);this.spin.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    this.uniforms={uTime:rides.clock,uFlat:{value:new T.Matrix4()},uBoost:{value:0},uTilt:{value:new T.Vector2()},uShow:{value:0},uLow:{value:0},uCalm:rides.calm};
+    const light=(vertexShader,fragmentShader,uniforms)=>new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-3});
+    this.glow=new T.Mesh(glow,light(GLOW_VERT,GLOW_FRAG,this.uniforms));this.trail=new Trail(strands);this.tail={value:0};this.ribbon=new T.Mesh(this.trail.geometry,light(TRAIL_VERT,TRAIL_FRAG,{uTime:rides.clock,uShow:this.tail}));this.ribbon.matrixAutoUpdate=false;this.ribbon.name='ride-trail';
+    for(const m of[this.body,this.spin,this.glow,this.ribbon])m.frustumCulled=false;this.body.receiveShadow=this.spin.receiveShadow=true;this.glow.renderOrder=6;this.ribbon.renderOrder=5;
+    this.frame.add(this.body,this.glow);this.tilt.add(this.spin);rides.scene.add(this.root,this.ribbon);this.visible=false;for(let i=0;i<count;i++)this.spin.setMatrixAt(i,_m.identity());
+  }
+  set visible(on){this.root.visible=this.root.matrixWorldAutoUpdate=this.ribbon.visible=on;}
+}
+export class Rides{
+  constructor({scene,world,gfx,library}){
+    Object.assign(this,{scene,world,gfx,library});this.time=0;this.clock={value:0};this.calm={value:0};this.scan={uScan:{value:1e6},uBrake:{value:.6},uHot:{value:.7}};this.paint=new Paint(gfx,this.scan,'body');this.moving=new Paint(gfx,this.scan,'spin');
+    this.bike=new Vehicle(this,'bike',bikeShape(),wheelShape(),2,bikeGlow(),[[PINK,[-.2,1.15,-1.34],[-.07,1.09,-1.34]],[PINK,[.2,1.15,-1.34],[.07,1.09,-1.34]],[CYAN,[-.13,.05,-1.15],[.13,.05,-1.15]]]);
+    this.car=new Vehicle(this,'car',carShape(),podShape(),4,carGlow(),[[PINK,[-.61,1.36,-1.9],[-.49,1.31,-1.9]],[PINK,[.61,1.36,-1.9],[.49,1.31,-1.9]],[CYAN,[-.93,.38,-1.4],[-.83,.35,-1.4]],[CYAN,[.93,.38,-1.4],[.83,.35,-1.4]]]);
+    this.rider=null;this.now=null;this.kind='';this.calmAt=-9;this.reset();
+  }
+  reset(){Object.assign(this,{age:0,leaving:0,roll:0,pitch:0,yaw:0,dip:0,dipSpeed:0,push:0,boost:0,brake:0,spun:0,tiltX:0,tiltZ:0,speed:0,climb:0,fall:0,grounded:true,low:0});}
+  // 바로 없앤다(던전에 들어가거나 게임을 다시 시작할 때).
+  clear(){this.bike.visible=this.car.visible=false;this.bike.trail.reset();this.car.trail.reset();this.now=null;this.kind='';this.scan.uScan.value=1e6;this.reset();}
+  update(dt,s){
+    this.time+=dt;this.clock.value=this.time;if(this.time-this.calmAt>1){this.calmAt=this.time;this.calm.value=reducedMotion()?1:0;}
+    // 타지 않을 때도 사람과 재질을 준비해 두어, 처음 탈 때 멈칫하지 않게 한다.
+    const high=this.gfx.quality==='high';if(!this.rider&&this.library.templates.has('player')){this.rider=new Rider(this.library,this.scan);this.bike.frame.add(this.rider.root);}
+    if(this.high!==high){this.high=high;for(const v of[this.bike,this.car]){v.body.material=high?this.paint.high:this.paint.basic;v.spin.material=high?this.moving.high:this.moving.basic;}}
+    if(this.rider&&(s.kind||!this.rider.actor)){this.rider.dress(s.appearance);this.rider.sit(s.kind||'bike');this.rider.update(high,this.world.matOpaque.color,0,0,this.time);}
+    if(s.kind!==this.kind){this.kind=s.kind;if(s.kind)this.mount(s);else if(this.now){this.leaving=this.time;if(this.rider)this.rider.root.visible=false;}}
+    const v=this.now;if(!v)return;this.paint.basic.color.copy(this.world.matOpaque.color);this.moving.basic.color.copy(this.world.matOpaque.color);
+    if(!s.kind){this.fade(v);return;}
+    this.age+=dt;this.move(dt,s,v);
+    const k=Math.min(1,this.age/SCAN);this.scan.uScan.value=k<1?s.y-.1+k*2.7:1e6;v.uniforms.uShow.value=clamp((this.age-SCAN*.7)/.25,0,1);
+  }
+  mount(s){this.clear();this.kind=s.kind;const v=this.now=s.kind==='car'?this.car:this.bike;v.visible=true;v.trail.reset();this.speed=s.speed;this.yaw=s.heading;this.px=s.x;this.pz=s.z;this.py=s.y;if(this.rider){v.frame.add(this.rider.root);this.rider.root.visible=true;}}
+  // 내리면 위에서 아래로 흩어진다.
+  fade(v){const k=(this.time-this.leaving)/FADE;if(k>=1){this.clear();return;}this.scan.uScan.value=this.py+2.3-k*2.5;v.uniforms.uShow.value=v.tail.value=1-k;}
+  move(dt,s,v){
+    const bike=s.kind==='bike',calm=this.calm.value,speed=s.speed||0,turn=clamp(s.turn||0,-1,1),fast=clamp(Math.abs(speed)/(bike?16:24),0,1),climb=s.climb||0;
+    if(Math.hypot(s.x-this.px,s.y-this.py,s.z-this.pz)>10)v.trail.reset();this.px=s.x;this.py=s.y;this.pz=s.z;
+    // 앞뒤 힘은 조금 뒤늦게 따라온다. 빨라지면 뒤로, 멈추면 앞으로 쏠린다.
+    const pull=dt>0?clamp((speed-this.speed)/dt/22,-1,1):0;this.speed=speed;this.push+=(pull-this.push)*ease(dt,7);this.boost+=((s.boost?1:0)-this.boost)*ease(dt,s.boost?9:5);
+    this.brake+=((pull*Math.sign(speed||1)<-.12||speed<-.3?1:0)-this.brake)*ease(dt,14);this.climb+=(climb-this.climb)*ease(dt,8);
+    // 땅에 닿으면 떨어지던 빠르기만큼 눌렸다가 돌아온다.
+    if(!s.grounded)this.fall=Math.max(this.fall*Math.exp(-dt*3),-climb);else if(!this.grounded){this.dipSpeed+=clamp(this.fall*.22,.35,2.4);this.fall=0;}this.grounded=!!s.grounded;
+    for(let n=Math.max(1,Math.ceil(dt/.02)),h=dt/n;n--;){this.dipSpeed+=(-this.dip*190-this.dipSpeed*13)*h;this.dip+=this.dipSpeed*h;}this.dip=clamp(this.dip,-.06,.15);
+    const slope=Math.atan2(this.climb,Math.max(4,Math.abs(speed)))*Math.sign(speed||1);
+    const roll=bike?turn*.52*clamp(Math.abs(speed)/5,.12,1):turn*.42*(.35+.65*fast),pitch=bike?(s.grounded?slope*.75:slope*.45)+this.boost*.13+this.push*.07:slope*.55-this.push*-.1+this.boost*.05;
+    this.roll+=(roll-this.roll)*ease(dt,bike?9:6);this.pitch+=(pitch-this.pitch)*ease(dt,bike?9:6);
+    const bob=bike||calm?0:(1-fast*.8)*(Math.sin(this.time*1.9)*.05+Math.sin(this.time*3.1)*.014),{root,tilt,frame,spin}=v;
+    root.position.set(s.x,s.y+(bike?0:.14+bob),s.z);root.rotation.y=s.heading;tilt.rotation.set(this.pitch,0,this.roll+(bike||calm?0:(1-fast)*Math.sin(this.time*1.3)*.012));
+    if(bike){
+      // 앞을 들 때는 뒷바퀴가 닿은 자리를 축으로 돈다.
+      const up=AXLE*Math.sin(this.pitch);tilt.position.set(-Math.sin(this.roll)*up,Math.cos(this.roll)*up,AXLE*(1-Math.cos(this.pitch)));frame.position.y=-this.dip;frame.rotation.x=-this.dip*.35;this.spun=(this.spun+speed/WHEEL*dt)%(Math.PI*2);
+      for(let i=0;i<2;i++){_e.set(-this.spun,i?0:turn*.16,0);spin.setMatrixAt(i,_m.compose(_v.set(0,WHEEL,i?AXLE:-AXLE),_q.setFromEuler(_e),_one));}
+    }else{
+      // 추진기는 가려는 쪽으로 눕는다.
+      frame.position.y=-this.dip*.5;this.tiltX+=(-fast*.42*Math.sign(speed||1)-this.push*.35-this.tiltX)*ease(dt,7);this.tiltZ+=(turn*.3-this.tiltZ)*ease(dt,7);v.uniforms.uTilt.value.set(this.tiltX,this.tiltZ);
+      for(let i=0;i<4;i++){const p=PODS[i];_e.set(this.tiltX,0,this.tiltZ,'ZXY');spin.setMatrixAt(i,_m.compose(_v.set(p[0],p[1]-this.dip*.5,-p[2]),_q.setFromEuler(_e),_one));}_e.order='YXZ';
+    }
+    spin.instanceMatrix.needsUpdate=true;
+    // 바닥 빛은 기울지 않고 땅에 붙어 있다. 높이 뜨면 옅어진다.
+    const ground=this.world.groundBelow(s.x,s.y+.4,s.z,8),gap=ground==null?8:Math.max(0,s.y-ground);this.low+=(clamp(1-gap/6,0,1)-this.low)*ease(dt,12);v.uniforms.uLow.value=this.low;
+    v.uniforms.uFlat.value.compose(_v.set(s.x,(ground??s.y)+.035,s.z),_q.setFromEuler(_e.set(0,s.heading,0)),_one);v.uniforms.uBoost.value=this.boost*(calm?.7:1);
+    this.scan.uBrake.value=.55+this.brake*.95;this.scan.uHot.value=.55+this.boost*.6+(calm?0:Math.sin(this.time*23)*.05*this.boost);
+    v.root.updateMatrixWorld(true);v.trail.push(v.frame.matrixWorld,this.time,clamp((Math.abs(speed)-1.5)/9,0,1)*(1+this.boost*.35));v.tail.value=calm?.65:1;
+    this.rider?.update(this.high,this.world.matOpaque.color,turn,-this.roll,this.time);
+  }
+}

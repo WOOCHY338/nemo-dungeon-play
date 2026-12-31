@@ -1,0 +1,320 @@
+import * as THREE from '../lib/three.module.js';
+import { World, CHUNK } from './world.js';
+import { buildAtlas } from './textures.js';
+import { Graphics } from './graphics.js';
+import { GraphicsSettings } from './graphics-settings.js';
+import { ModelLibrary } from './model-library.js';
+import { EntryFlow } from './entry-flow.js';
+import { CombatModels, RemoteModels } from './model-view.js';
+import { Player,DASH_WAIT } from '../shared/player.js';
+import { VERSION, SEED, STEP, EMPTY, wrapYaw } from '../shared/protocol.js';
+import { mergeSnapshot } from '../shared/snapshot.js';
+import { Hud, GEAR_NAMES, WEAPON_NOTES } from './hud.js';
+import { Effects,reducedMotion } from './effects.js';
+import { GameAudio } from './audio.js';
+import { Music, trackFor } from './music.js';
+import { GameWorldGen } from './game-worldgen.js';
+import { Places } from './places.js';
+import { Travel,objective,placeName,risky } from './travel.js';
+import { josa } from './words.js';
+import { landing } from './attack-effects.js';
+import { Link } from './link.js';
+import { Ink } from './ink.js';
+import { Touch, touchOnly } from './touch.js';
+import { icon } from './icons.js';
+import { Shop } from './shop.js';
+import { WEAPONS,LOOT,owns } from '../shared/arms.js';
+import { shopNear } from '../shared/towns.js';
+import { soloSocket } from './solo-socket.js';
+import { Rides } from './rides.js';
+import { TrainView } from './train.js';
+import { LineGuide } from './line-guide.js';
+import { RIDES,trainNear,liftNear,turnstileNear,passing,passDoors } from '../shared/vehicles.js';
+import { trainAt,insidePoint,STATIONS,LINES,FARE } from '../shared/rail.js';
+import { isSolid } from './blocks.js';
+import { REGIONS,regionOf,confine,bearing } from '../shared/regions.js';
+import { dungeonOf } from '../shared/dungeons.js';
+import { TOWER_DUNGEON as TOWER,gateAt } from '../shared/tower.js';
+import { SCENES,ENDINGS,pendingStory } from '../shared/story.js';
+import { StoryView } from './story-view.js';
+const $=id=>document.getElementById(id),KEY='nd-world-v1-token',NICK='nd-world-v1-name';
+const read=k=>{try{return localStorage.getItem(k);}catch{return null;}},save=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
+// The replacement starts fresh; remove only the retired dungeon's browser records.
+if(location.pathname.startsWith('/nemodungeon/'))for(const key of ['nn-hero-v4','nn-character-v1']){try{localStorage.removeItem(key);}catch{}}
+let renderer;
+try{renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});}catch(e){$('entry-loading').hidden=true;$('entry-error').hidden=false;$('load-error').textContent='WebGL을 사용할 수 없어 게임을 열지 못했어요.';$('retry-entry').onclick=()=>location.reload();throw e;}
+document.exitPointerLock??=()=>{}; // 휴대폰에는 마우스 잠금이 없다
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;$('game').appendChild(renderer.domElement);
+const canvas=renderer.domElement,scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,124);
+scene.fog=new THREE.Fog(0x1c2160,36,92);
+const atlas=buildAtlas(THREE),world=new World(THREE,{scene,atlas,seed:SEED,renderDistance:6}),gfx=new Graphics({scene,atlas,renderer}),library=new ModelLibrary(gfx),avatars=new RemoteModels(scene,library,world),player=new Player();
+world.gen=new GameWorldGen(SEED); // 도시와 던전까지 있는 이 게임의 지형. 첫 청크를 만들기 전에 바꾼다.
+gfx.attach(world);const spawn=world.findSpawn();player.setPosition(spawn.x,spawn.y,spawn.z);world.setCenter(spawn.x,spawn.z);
+const visuals=new CombatModels({scene,camera,world,library});
+const audio=new GameAudio({store:(()=>{try{return localStorage;}catch{return null;}})()}),effects=new Effects({scene,camera,layer:$('floats'),vignette:$('hurt-edge'),banner:$('banner')});
+const music=new Music(audio);
+// 멀리서 쏘거나 돌진하는 공격은 더 먼 곳에서도 경고음을 낸다.
+visuals.onWindup=m=>{if(m.boss||Math.hypot(m.x-player.pos.x,m.z-player.pos.z)<(m.tele?12:5))audio.play('warn');};
+visuals.onLand=(m,tele)=>landing({effects,audio,player},m,tele);
+let dustAt=0;visuals.onDash=(m,p)=>{if(effects.time-dustAt<.05)return;dustAt=effects.time;effects.burst(p.x,p.y+.15,p.z,{count:m.boss?5:3,color:[0xcfc6b4,0xffffff],speed:1.2,size:m.boss?.16:.1,life:.45});};
+const ink=new Ink(renderer);$('ink').checked=ink.on;$('ink').addEventListener('change',e=>ink.toggle(e.target.checked));
+const places=new Places({scene,world,gfx,camera,library}),rides=new Rides({scene,world,gfx,library}),trains=new TrainView({scene,world,gfx,camera});
+// 탈것 화면에서 쓰는 값: s는 그림에 넘기는 상태, back은 카메라가 물러난 거리, y는 턱을 넘을 때 부드럽게 따라가는 높이, turn은 직전 기차 방향
+const lineGuide=new LineGuide($('line'));
+const rideView={pass:0,s:{kind:'',x:0,y:0,z:0,heading:0,speed:0,turn:0,climb:0,boost:false,grounded:true,appearance:null,time:0},back:0,y:null,turn:null,stop:0};
+// 아이폰은 손가락을 뗄 때만 소리를 켤 수 있다
+for(const type of ['pointerdown','keydown','touchend','click'])window.addEventListener(type,()=>audio.unlock(),{capture:true});
+for(const type of ['gesturestart','dblclick'])document.addEventListener(type,e=>e.preventDefault()); // 아이폰이 화면을 확대하지 않게 한다
+const settings=new GraphicsSettings({renderer,scene,camera,world,gfx,avatars,
+  onQuality(high){visuals.setQuality(high);},
+  onDowngrade(){message('화면이 느려서 기본 화질로 바꿨어요. 설정에서 바꿀 수 있어요.');}
+});
+let socket=null,link=null,self=null,list=[],state='entry',locked=false,dragMode=false,dragging=false,seq=0,pending=[],keys={...EMPTY},acc=0,last=performance.now(),lastHud=0,hurt=0,swingTime=0,lastSwings=0,lastHit=0,played=false;
+let swingLength=.28,hitStop=0;
+const SWING_TIME={sword:.3,axe:.42,spear:.32,hammer:.62},WEIGHT={sword:1,axe:1.2,spear:.9,hammer:1.8};
+let lastMini=0,warmed='';let evades=0,ready=false,eye={x:0,y:0,z:0},prev=null; // eye는 물리 계산 사이를 이어 그린 눈의 자리, prev는 직전 계산의 자리
+let shownOpen=0,roared=false,lastClear=0,greeting=null,relock=false;
+let samples=[],frameTimes=[],receivedBytes=0,networkStart=performance.now(),lastStatus='',lastSnapshot=null;
+const lookKeys=new Set();
+const entry=new EntryFlow({library,onStart:enter,
+  onEdit:look=>new Promise((resolve,reject)=>{if(!socket?.connected)return reject(Error('다시 접속해 주세요.'));socket.timeout(5000).emit('action',{type:'appearance',value:look},(error,r)=>error||!r?.ok?reject(Error(r?.error||'외형을 저장하지 못했어요.')):resolve());}),
+  onEditing(open){settings.resetGuard();if(state!=='play')return;if(open){freeze();locked=false;document.exitPointerLock();$('hud').hidden=true;$('pause').hidden=true;}else{$('hud').hidden=false;syncPause();}}
+});
+const hud=new Hud({onUpgrade:(slot,offer)=>action('upgrade',slot,()=>{audio.play('upgrade');hud.note(`${GEAR_NAMES[slot]} ${offer.tier}등급이 됐어요. ${offer.effect}`,true);})});
+const message=(text,hold)=>hud.message(text,hold);
+// 대답에 담긴 자료나 오류 문구를 돌려준다. 지도와 던전 입장 창이 쓴다.
+const request=(type,value,reply)=>{if(!socket?.connected)return;socket.timeout(4000).emit('action',{type,value},(err,r)=>reply(r?.data,err?'요청이 전달되지 않았어요.':r?.ok?'':r?.error||'요청 오류'));};
+const travel=new Travel({gen:world.gen,request,onClose:()=>{syncPause();resumeLock();}});
+const shop=new Shop({action:(type,value,text,sound)=>request(type,value,(_,error)=>{audio.play(error?'refuse':sound);shop.note(error||text,!error);}),onClose:()=>{syncPause();resumeLock();}});
+// 이야기 창. 끝까지 본 것만 규칙에 알린다. storyFrom은 마지막으로 알릴 때의 progress라서 같은 장면이 두 번 뜨지 않는다.
+let storyFrom=null,storyAt=0,nextScene=null;const heroName=()=>entry.character?.name||'나';
+const story=new StoryView({
+  onDone(scene){const i=SCENES.indexOf(scene);if(i<0)return;storyFrom=self?.progress;storyAt=0;request('story',i,(_,error)=>{if(error)message(error);});},
+  onChoose(id){storyFrom=self?.progress;storyAt=0;nextScene=ENDINGS[id];request('ending',id,(_,error)=>{if(error)message(error);});},
+  onClose(){if(nextScene&&state==='play'){const s=nextScene;nextScene=null;story.show(s,heroName());return;}nextScene=null;syncPause();resumeLock();}
+});
+// 볼 이야기가 있으면 안전할 때 연다. 중간에 닫으면 1분 뒤에 다시 보여 준다.
+function tellStory(now){
+  if(state!=='play'||!locked||!self||self.hp<=0||player.ride||now<storyAt||self.progress===storyFrom||!(self.safe||self.place.cleared)||story.open||travel.open||shop.open||$('inventory').open||$('settings').open||entry.editing)return;
+  const scene=pendingStory(self.progress);if(!scene)return;storyAt=now+60000;openTravel(()=>story.show(scene,heroName()));
+}
+// 창을 열기 전에 게임을 조작하고 있었으면 창을 닫은 뒤 바로 이어서 조작한다. 브라우저가 막으면 쉬는 화면이 남는다.
+function resumeLock(){if(!relock||state!=='play'||story.open||travel.open||shop.open||$('inventory').open||!(self?.hp>0))return;relock=false;if(dragMode){locked=true;syncPause();}else try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
+function freeze(){touch.release();keys={...EMPTY};lookKeys.clear();if(socket?.connected&&self){const m={seq:++seq,yaw:player.yaw,pitch:player.pitch,keys:{...keys}};socket.emit('input',m);pending.push(m);}}
+function syncPause(){if(state!=='play')return;$('pause').hidden=locked||$('inventory').open||$('settings').open||story.open||travel.open||shop.open||entry.editing;const down=self?.hp<=0;$('pause-title').textContent=down?'쓰러졌어요':played?'멈춤':'이렇게 해요';$('controls').hidden=down;$('respawn').hidden=!down;$('respawn').className=down?'primary':'';$('resume').hidden=down;$('resume').textContent=played?'계속하기':'시작하기';const inside=self?.place.k==='dungeon';$('respawn').textContent=!inside?'가까운 도시에서 다시 일어나기':self.place.cleared?'밖으로 나가기':'다시 도전하기';$('give-up').hidden=inside?down&&self.place.cleared:down||!self;$('give-up').textContent=inside?'던전에서 나가기':'가까운 도시로 돌아가기';}
+function capture(){if(self?.hp>0&&state==='play'){played=true;if(touching){dragMode=true;locked=true;fullscreen();syncPause();return;}const fallback=()=>{dragMode=true;locked=true;syncPause();message('오른쪽 버튼을 누르고 움직이면 시점이 돌아가요.');};try{canvas.requestPointerLock()?.catch(fallback);}catch{fallback();}}}
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;if(!locked)freeze();syncPause();});
+window.addEventListener('blur',()=>{freeze();if(dragMode){locked=false;syncPause();}});document.addEventListener('visibilitychange',()=>{settings.resetGuard();if(document.hidden){freeze();music.update(null);}});
+function apply(s){
+  const before=lastSnapshot?.self;s=mergeSnapshot(lastSnapshot,s);lastSnapshot=s;
+  self=s.self;list=s.monsters;library.zeroLook=self.progress.appearance;const moved=arrive(before,self);react(before,self);
+  const was={...player.pos},yaw=moved??player.yaw,pitch=moved===null?player.pitch:0;player.restore(self.body);player.yaw=yaw;player.pitch=pitch;
+  pending=pending.filter(m=>m.seq>self.ack);for(const m of pending){player.yaw=m.yaw;player.pitch=m.pitch;player.update(STEP,m.keys,world);confine(player,self.place);}player.yaw=yaw;player.pitch=pitch;
+  if(Math.hypot(player.pos.x-was.x,player.pos.y-was.y,player.pos.z-was.z)>2)prev=null;
+  const ids=new Set(s.players.map(p=>p.id));for(const id of avatars.map.keys())if(!ids.has(id))avatars.remove(id);
+  for(const p of s.players){if(!avatars.map.has(p.id))avatars.add(p);}avatars.applyTick(s.players);
+  if(self.hurts>hurt){hurt=self.hurts;effects.hurt();audio.play(self.hp>0?'hurt':'death');}
+  if(self.swings>lastSwings){lastSwings=self.swings;const weapon=self.progress.weapon;swingLength=Math.min(SWING_TIME[weapon],self.progress.interval*.9);swingTime=swingLength;const {step=0,heavy=false}=self.strike??{};if(heavy)swingLength=swingTime=swingLength*1.25;audio.play({axe:'cleave',spear:'thrust',hammer:'heave'}[weapon]??'swing');if(heavy)audio.play('charged');visuals.swingArc(weapon,step,heavy);}
+  if(self.evades>evades){evades=self.evades;audio.play('evade');message('피했어요! 다음 공격은 바로 모아치기예요.');}
+  if(self.charge>=1&&!ready)audio.play('full');ready=self.charge>=1;
+  if(self.hp<=0&&locked){locked=false;freeze();document.exitPointerLock();}
+  syncPause();
+}
+// 다른 장소로 옮겨졌으면 그곳을 불러올 때까지 화면을 가린다. 옮겨진 경우에만 바라볼 방향을 돌려준다.
+const placeKey=q=>q.k==='field'?'f':'d'+q.id;
+let named=0,namedAt=-1e9; // 마지막으로 이름을 알려 준 구역
+const welcome=(r,text='')=>{named=r.id;namedAt=performance.now();effects.announce(r.name,text||`몬스터 레벨 ${r.levels[0]}~${r.levels[1]}`+(risky(self)?', 지금 레벨로는 위험해요':''),'place',3);};
+function arrive(before,now){
+  const q=now.place,changed=!before||placeKey(before.place)!==placeKey(q),far=before&&Math.hypot(before.body.pos.x-now.body.pos.x,before.body.pos.z-now.body.pos.z)>20;
+  const a=before?.progress.found,found=a?now.progress.found.findIndex((v,k)=>v&&!a[k]):-1,cheer=()=>{const r=regionOf(found+1);named=r.id;namedAt=performance.now();effects.announce(`${josa(r.camp.name,'을','를')} 찾았어요`,'이제 지도에서 바로 올 수 있어요','clear',4);audio.play('found');};
+  if(!changed&&!far){
+    // 걸어서 이웃 구역으로 넘어갔을 때는 화면을 가리지 않고 이름만 알려 준다. 경계를 오가며 자꾸 뜨지 않게 조금 쉰다.
+    if(found>=0)cheer();
+    else if(q.k==='field'&&q.region!==named&&performance.now()-namedAt>6000)welcome(regionOf(q.region));
+    return null;
+  }
+  const inside=q.k==='dungeon',d=inside?dungeonOf(q.id):null,r=inside?null:regionOf(q.region);
+  {effects.dropBanners();places.show(q);settings.setIndoor(d?d.colors.fog:null);avatars.clear();visuals.clear();travel.close();shop.close();shownOpen=inside?q.opened:0;
+    greeting=()=>{if(inside)effects.announce(d.name,`권장 레벨 ${d.recommend}. 방을 비우면 다음 문이 열려요`,'place',3);else if(found>=0)cheer();else welcome(r);if(before)audio.play('travel');};}
+  pending=[];world.setCenter(now.body.pos.x,now.body.pos.z);if(state==='play'){state='loading';$('loading-title').textContent=inside?d.name:now.safe?r.camp.name:r.name;$('load-progress').value=0;$('loading').hidden=false;}
+  return inside?d.entry.yaw:Math.atan2(now.body.pos.x-r.center.x,now.body.pos.z-r.center.z);
+}
+// 서버가 준 값이 지난번과 달라진 만큼만 보여 준다: 맞힌 피해, 얻은 경험치와 크레딧, 레벨 상승.
+function react(before,now){
+  const hit=now.lastHit;let spot=null;
+  if(hit&&hit.n>lastHit){lastHit=hit.n;const all=[hit,...hit.more??[]];
+    // 도끼는 한 번에 여러 마리를 맞힌다. 획득 글은 가장 가까운 몬스터 위에 띄운다.
+    for(const hit of all.reverse()){const m=list.find(m=>m.id===hit.id),at=visuals.monsters.get(hit.id)?.position??m;if(!m||!at)continue;spot={x:at.x,y:at.y+m.height,z:at.z};effects.label(String(hit.amount),spot.x,at.y+m.height*.8,spot.z,hit.kill?'kill':hit.heavy||hit.step===2?'heavy':'damage');if(hit.daze){effects.label('기절',spot.x,spot.y+.5,spot.z,'daze',1.4);audio.play('daze');}const dx=at.x-player.pos.x,dz=at.z-player.pos.z,d=Math.hypot(dx,dz)||1,near=Math.max(0,m.width*.45),dir={x:dx/d,z:dz/d};effects.impact(at.x-dir.x*near,at.y+m.height*.55,at.z-dir.z*near,{power:WEIGHT[now.progress.weapon],kill:hit.kill,heavy:hit.heavy,dir,main:hit===all[all.length-1]});}
+    // 맞힌 순간 무기를 아주 잠깐 느리게 해서 손맛을 낸다. 규칙의 시간은 멈추지 않는다.
+    const killed=all.some(h=>h.kill);hitStop=reducedMotion()?0:(killed||hit.heavy?.07:.045)*Math.sqrt(WEIGHT[now.progress.weapon]);const mark=$('crosshair');mark.classList.remove('hit','kill');void mark.offsetWidth;mark.classList.add(killed?'kill':'hit');
+    audio.play(killed?'kill':'hit',now.progress.weapon);}
+  const q=now.place,boss=list.find(m=>m.boss&&m.engaged&&m.hp>0);if(q.k==='dungeon'&&q.opened>shownOpen){shownOpen=q.opened;audio.play('door');const d=dungeonOf(q.id),last=q.opened>=d.monsters.length,mid=d.mid?.room===q.opened?d.mid:null;
+    effects.announce(last?'우두머리 방이 열렸어요':'문이 열렸어요',last?`${josa(d.boss.name,'은','는')} ${d.boss.hint}`:mid?`체력이 가득 찼어요. ${josa(mid.name,'이','가')} 지키는 방이에요`:'체력이 가득 찼어요','door',last?4.5:mid?3.4:2.4);}
+  if(boss&&!roared){roared=true;audio.play('roar');}else if(!boss)roared=false;
+  const c=now.lastClear;if(c&&c.n>lastClear){lastClear=c.n;storyAt=performance.now()+5000;audio.play('clear');const d=dungeonOf(c.dungeon),gear=c.slot?`${GEAR_NAMES[c.slot]} ${c.tier}등급`:'';
+    effects.announce(`${josa(d.name,'을','를')} 깼어요`,[`경험치 ${c.xp}`,`${c.gold}크레딧`,gear].filter(Boolean).join(', ')+(c.first&&c.dungeon===TOWER?'. 제로를 이겼어요':c.first?`. 깬 던전 ${now.progress.cleared}/${REGIONS.length}`:''),'clear',5);}
+  const a=before?.progress,b=now.progress;if(!a||!b||a===b)return;
+  if(b.kills>a.kills&&b.cleared===a.cleared&&now.lastClear?.n===before.lastClear?.n){const d=player.dir();spot??={x:player.pos.x+d.x*2,y:player.pos.y+1.4,z:player.pos.z+d.z*2};effects.label('+'+(b.xp-a.xp)+' 경험치',spot.x,spot.y+.55,spot.z,'xp',1.4);if(b.gold>a.gold)effects.label('+'+(b.gold-a.gold)+' 크레딧',spot.x,spot.y+.3,spot.z,'gold',1.4);b.loot.forEach((n,i)=>{if(n>a.loot[i])effects.label(`+${n-a.loot[i]} ${LOOT[i].name}`,spot.x,spot.y+.8,spot.z,'loot',1.8);});audio.play('xp');}
+  if(b.level>a.level){effects.announce('레벨 '+b.level,'체력이 가득 차고 공격이 세졌어요');audio.play('levelup');const d=player.dir();for(let i=-1;i<=1;i++)effects.burst(player.pos.x+Math.cos(player.yaw)*i+d.x*2.2,player.pos.y+.6,player.pos.z-Math.sin(player.yaw)*i+d.z*2.2,{count:16,color:[0x9be27a,0xffe07a,0xffffff],up:5,speed:1.6,size:.1,life:1});}
+}
+async function enter(character){
+  entry.hide();$('loading').hidden=false;$('load-progress').value=0;state='joining';link?.close();
+  return new Promise(resolve=>{
+    link=new Link({
+      connect:()=>socket=soloSocket({world,paused:()=>state!=='play'||!locked||document.hidden}),
+      hello:()=>({version:VERSION,seed:SEED,nick:character.name,token:read(KEY),appearance:entry.character?.appearance??character.appearance}),
+      onJoin(r,again){
+        save(KEY,r.token);save(NICK,character.name);entry.accept(r.snapshot.self.progress.appearance);if(!again)window.ijAnalytics?.trackGameStart('nemodungeon');
+        // 다시 들어왔을 때는 보던 방향과 쉬고 있던 화면을 그대로 둔다.
+        const yaw=player.yaw,pitch=player.pitch;seq=0;pending=[];keys={...EMPTY};hurt=r.snapshot.self.hurts;evades=r.snapshot.self.evades??0;prev=null;lastSwings=r.snapshot.self.swings;lastHit=r.snapshot.self.lastHit?.n??0;lastClear=r.snapshot.self.lastClear?.n??0;shownOpen=0;roared=false;if(!again)played=false;lastSnapshot=null;hud.reset();effects.clear();player.restore(r.snapshot.self.body);apply(r.snapshot);if(again){player.yaw=yaw;player.pitch=pitch;}
+        state='loading';if(!again)$('loading-title').textContent='불러오는 중';$('load-progress').value=0;$('loading').hidden=false;$('pause').hidden=true;world.setCenter(player.pos.x,player.pos.z);acc=0;resolve();
+      },
+      onSnapshot(s){if(self)apply(s);},
+      onLost(){
+        relock=false;keys={...EMPTY};lookKeys.clear();pending=[];state='lost';closeWindows();if(entry.editing)entry.cancel();$('pause').hidden=true;$('loading-title').textContent='다시 연결하는 중';$('load-progress').removeAttribute('value');$('loading').hidden=false;
+      },
+      onEnd(text,code){
+        const inGame=!!self;leave();
+        if(code==='name'&&!inGame){entry.busy=false;entry.rename(text);}else{entry.error(text);$('new-save').hidden=inGame||!text.includes('저장');}
+        resolve();
+      }
+    });
+    link.open();
+  });
+}
+function closeWindows(){nextScene=null;story.close();$('inventory').close();$('settings').close();travel.close();shop.close();}
+// 게임 화면을 치운다. 이어서 첫 화면에 무엇을 보일지는 부른 쪽이 정한다.
+function leave(){
+  state='entry';self=null;storyFrom=null;storyAt=0;relock=false;greeting=null;keys={...EMPTY};lookKeys.clear();document.exitPointerLock();closeWindows();places.show(null);settings.setIndoor(null);$('hud').hidden=true;$('loading').hidden=true;$('pause').hidden=true;entry.editing=false;rides.clear();audio.engine?.('',0,false);avatars.clear();visuals.clear();effects.clear();list=[];
+}
+$('new-save').onclick=()=>{try{localStorage.removeItem(KEY);}catch{}$('new-save').hidden=true;entry.error('시작하면 새 기록을 만들어요.');};
+function action(type,value,done){if(!socket?.connected)return;socket.timeout(4000).emit('action',{type,value},(err,r)=>{const text=err?'요청이 전달되지 않았어요.':r?.ok?'':r?.error||'요청 오류';if(text)audio.play('refuse');else if(type==='potion'||type==='restock')audio.play('potion');if($('inventory').open)hud.note(text);else message(text);if(!text)done?.();if(type==='respawn'&&r?.ok)syncPause();});}
+$('resume').onclick=capture;$('respawn').onclick=()=>action('respawn');$('give-up').onclick=()=>self?.hp<=0?action('respawn','camp'):action(self?.place.k==='dungeon'?'exit':'home');$('leave').onclick=()=>{link?.close();leave();entry.show('welcome');};
+const equip=weapon=>{if(self&&!owns(self.progress.owned,weapon)){message(`${GEAR_NAMES[weapon]}는 도시의 무기고에서 살 수 있어요.`.replace('창는','창은'));return;}action('equip',weapon,()=>message(`${GEAR_NAMES[weapon]}: ${WEAPON_NOTES[weapon]}`));};
+for(const [id,name]of[...WEAPONS.map(w=>[w,w]),['potion','potion'],['equipment','gear'],['call-bike','bike'],['call-car','car'],['open-map','map']])$(id).prepend(icon(name));
+// 창 안의 단추를 누르면 스위치 소리가 난다. 사기, 올리기처럼 자기 소리가 있는 일은 그 소리가 뒤따른다.
+document.addEventListener('click',e=>{if(e.target.closest?.('button')&&!e.target.closest('.toolbar'))audio.play('switch');});
+// 손가락으로 할 때는 들고 있는 무기 하나만 보이고, 누르면 다음 무기로 바꾼다.
+for(const w of WEAPONS)$(w).onclick=()=>{if(!touching||self?.progress.weapon!==w)return equip(w);const mine=WEAPONS.filter(k=>owns(self.progress.owned,k));if(mine.length<2)message('도시의 무기고에서 다른 무기를 살 수 있어요.');else equip(mine[(mine.indexOf(w)+1)%mine.length]);};$('potion').onclick=()=>action('potion');$('restock').onclick=()=>action('restock');
+function inventory(){if(!self||self.hp<=0)return;relock=locked;freeze();locked=false;document.exitPointerLock();hud.note('');hud.gearKey='';$('inventory').showModal();$('pause').hidden=true;hud.inventory(self);}
+$('equipment').onclick=inventory;$('close-inventory').onclick=()=>$('inventory').close();$('inventory').addEventListener('close',()=>{syncPause();resumeLock();});
+function openSettings(){freeze();locked=false;document.exitPointerLock();$('settings').showModal();syncPause();}
+$('pause-settings').onclick=openSettings;
+const nearShop=()=>self&&self.hp>0&&self.place.k==='field'?shopNear(player.pos,self.place.region):null;
+const nearGate=()=>self&&self.hp>0&&self.place.k==='field'?gateAt(player.pos,self.place.region):0; // 던전 번호. 없으면 0
+const towerShut=id=>id===TOWER&&self.progress.cleared<REGIONS.length;
+function openTravel(show){if(!self||self.hp<=0||state!=='play')return;relock=locked;freeze();locked=false;document.exitPointerLock();show();$('pause').hidden=true;}
+// 탈것을 부르거나, 이미 타고 있으면 내린다.
+function callRide(kind){if(!self||self.hp<=0||state!=='play')return;const off=player.ride===kind,p=self.progress;if(!off&&!p.freeRides&&!p.rides[kind]){audio.play('refuse');message(`${josa(RIDES[kind].name,'은','는')} 도시의 무기고에서 살 수 있어요.`);return;}action('ride',off?'':kind,()=>{audio.play(off?'unride':'ride');if(!off)message(touching?'화면을 밀어 방향을 바꿔요.':kind==='bike'?'마우스로 방향을 바꾸고 Space로 뛰어요.':'Space로 올라가고 C로 내려가요.');});}
+$('call-bike').onclick=()=>callRide('bike');$('call-car').onclick=()=>callRide('car');
+// F로 할 수 있는 기차 일. 던전 문과 가게가 먼저다.
+function trip(){
+  if(!self||self.hp<=0||self.place.k!=='field'||player.ride&&player.ride!=='train')return null;
+  if(player.ride==='train'){const t=trainAt(player.clock,player.train);return t.station&&t.doors>.5?{type:'alight',text:'기차에서 내리기',sound:'unride'}:null;}
+  const gate=turnstileNear(player.pos);if(gate)return {type:'turnstile',text:!gate.enter?'개찰구로 나가기':self.ticket?'개찰구 지나기':`${FARE}크레딧 내고 들어가기`,sound:gate.enter?'buy':'switch'};
+  const l=liftNear(player.pos);if(l)return {type:'lift',text:l.text,sound:'lift'};
+  const i=trainNear(player.pos,player.clock);return i>=0?{type:'board',text:`${LINES[trainAt(player.clock,i).line].name} 타기`+(self.ticket?'':` (${FARE}크레딧)`),sound:'board'}:null;
+}
+$('open-map').onclick=()=>openTravel(()=>travel.showMap(self));
+$('close-settings').onclick=()=>$('settings').close();
+$('volume').value=audio.volume;$('volume-val').textContent=audio.volume;$('volume').addEventListener('input',e=>{audio.setVolume(e.target.value);$('volume-val').textContent=audio.volume;});$('volume').addEventListener('change',()=>audio.play('xp'));
+$('settings').addEventListener('close',()=>{settings.resetGuard();syncPause();});
+// 손가락 조작. 손가락만 있는 기기면 처음부터, 둘 다 되는 기기면 화면을 처음 만질 때 켠다.
+const press=code=>document.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
+const touch=new Touch({root:$('hud'),onKey(name,on){if(on&&(!locked||!(self?.hp>0)))return;keys[name]=on;},onLook(dx,dy){if(locked){player.look(dx,dy);player.yaw=wrapYaw(player.yaw);}},onMenu(){locked=false;freeze();syncPause();}});
+let touching=false;
+function useTouch(){
+  if(touching)return;touching=true;document.body.classList.add('touch-on');
+  $('controls').innerHTML=[['왼쪽 아래를 밀기','움직이기. 끝까지 밀면 달리기'],['빈 곳을 밀기','둘러보기'],['공격','누르고 있으면 계속 공격'],['모아치기','꾹 눌렀다 놓기'],['대시','공격 피하기'],['무기 그림','누를 때마다 다음 무기'],['가운데 글','던전, 가게, 기차에서 누르기']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+}
+// 넓게 보이게 전체 화면으로 바꾸고 가로로 돌린다. 아이폰처럼 안 되는 기기에서는 그대로 한다.
+function fullscreen(){const el=document.documentElement;if(document.fullscreenElement||!el.requestFullscreen||new URLSearchParams(location.search).has('touch'))return;try{el.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});}catch{}}
+if(touchOnly())useTouch();
+// 인터넷 주소(https)로 열면 게임을 기기에 받아 둔다(sw.js). 컴퓨터에서 고치며 볼 때는 옛 파일이 남지 않게 쓰지 않는다.
+if(navigator.serviceWorker&&(location.protocol==='https:'||new URLSearchParams(location.search).has('offline'))){
+  const note=$('offline-note'),app=matchMedia('(display-mode:standalone),(display-mode:fullscreen)').matches||navigator.standalone;
+  navigator.serviceWorker.addEventListener('message',({data:d})=>{note.hidden=false;note.textContent=d.done<d.all?`게임을 받는 중 ${Math.floor(d.done/d.all*100)}%`:app?'다 받았어요. 인터넷 없이도 켜져요.':'다 받았어요. 공유 단추에서 “홈 화면에 추가”를 누르면 앱처럼 켜져요.';});
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')useTouch();},{capture:true});
+$('prompt').addEventListener('click',()=>press('KeyF'));
+$('touch-look').value=touch.speed;$('touch-look').addEventListener('input',e=>touch.setSpeed(Number(e.target.value)));
+const keyMap={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',Space:'jump',ShiftLeft:'sprint',ShiftRight:'sprint',KeyR:'charge',KeyC:'dash'};
+document.addEventListener('keydown',e=>{
+  if(state!=='play'||entry.editing||$('settings').open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;
+  if(e.code==='Escape'&&dragMode){locked=false;freeze();syncPause();return;}
+  if(e.code==='KeyT'&&!e.repeat){settings.toggleDayNight();return;}
+  if(story.open)return;
+  if(e.code==='KeyM'&&!e.repeat){e.preventDefault();if($('map').open)$('map').close();else if(!$('inventory').open&&!$('gate').open&&!shop.open)openTravel(()=>travel.showMap(self));return;}
+  if(e.code==='KeyF'&&!e.repeat&&nearGate()&&!travel.open&&!$('inventory').open){e.preventDefault();if(towerShut(nearGate())){audio.play('refuse');message('던전 여섯 곳을 모두 깨면 열려요.');}else openTravel(()=>travel.showGate(self));return;}
+  if(e.code==='KeyF'&&!e.repeat&&!travel.open&&!$('inventory').open){if(shop.open){shop.close();return;}const s=nearShop();if(s){e.preventDefault();openTravel(()=>shop.show(s,self));return;}const t=trip();if(t&&locked){e.preventDefault();action(t.type,undefined,()=>audio.play(t.sound));return;}}
+  if(travel.open||shop.open)return;
+  if(e.code==='KeyE'&&!e.repeat){e.preventDefault();if($('inventory').open)$('inventory').close();else inventory();return;}
+  if(!locked||self?.hp<=0)return;
+  if(e.code.startsWith('Arrow')){e.preventDefault();lookKeys.add(e.code);}
+  if(keyMap[e.code]){e.preventDefault();keys[keyMap[e.code]]=true;}
+  if(!e.repeat){const slot=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code);if(slot>=0)equip(WEAPONS[slot]);if(e.code==='KeyQ')action('potion');if(e.code==='KeyV')callRide('bike');if(e.code==='KeyG')callRide('car');}
+});
+document.addEventListener('keyup',e=>{if(keyMap[e.code])keys[keyMap[e.code]]=false;lookKeys.delete(e.code);});
+canvas.addEventListener('mousedown',e=>{if(touching&&!e.movementX&&e.sourceCapabilities?.firesTouchEvents)return;if(!locked){capture();return;}if(e.button===0)keys.attack=true;if(e.button===2){if(dragMode)dragging=true;else keys.charge=true;}});
+window.addEventListener('mouseup',e=>{if(e.button===0)keys.attack=false;if(e.button===2){keys.charge=false;dragging=false;}});canvas.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('mousemove',e=>{if(locked&&(!dragMode||dragging)){player.look(e.movementX,e.movementY);player.yaw=wrapYaw(player.yaw);}});
+window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+let aim=null;
+function drawHud(){if(!self)return;hud.draw(self);$('zone').textContent=placeName(self);travel.update(self);const goal=objective(self,list);aim=goal.target??null;$('objective-text').textContent=goal.text+(aim?` (${Math.round(bearing(player.pos,0,aim).distance)}m)`:'');$('arrow').hidden=!aim;const boss=list.find(m=>m.boss&&m.engaged&&m.hp>0);$('boss').hidden=!boss;lineGuide.update(player,player.clock,!!boss||self.place.k!=='field');if(boss){$('boss-name').textContent=boss.name;$('boss-hp').max=boss.maxHp;$('boss-hp').value=boss.hp;}const gate=nearGate(),store=gate?null:nearShop(),go=gate||store?null:trip(),can=gate||store||go;$('prompt').hidden=!(can&&locked);if(can)$('prompt').innerHTML=`${touching?'':'<kbd>F</kbd> '}${gate?dungeonOf(gate).name+(towerShut(gate)?' (잠김)':' 들어가기'):store?store.name+' 구경하기':go.text}`;drawRide();if(shop.open)shop.draw(self);if(self.error!==lastStatus){lastStatus=self.error;message(self.error,true);}}
+const RIDE_HELP={bike:'Shift 빠르게, Space 뛰기, V 내리기',car:'Space 위로, C 아래로, Shift 빠르게, G 내리기',train:'안을 걸어 다닐 수 있어요'};
+function drawRide(){
+  const k=player.ride,p=self.progress;for(const id of ['bike','car'])$('call-'+id).classList.toggle('unowned',!p.freeRides&&!p.rides[id]);$('hud').classList.toggle('riding',!!k);$('ride').hidden=!k||passing(k);$('call-bike').setAttribute('aria-pressed',String(k==='bike'));$('call-car').setAttribute('aria-pressed',String(k==='car'));if(!k||passing(k)){rideView.stop=0;return;}
+  $('ride-speed').textContent=Math.round(Math.abs(player.speed)*9);$('ride-name').textContent=RIDES[k]?.name??LINES[trainAt(player.clock,player.train).line].name;$('ride-help').textContent=touching?(k==='train'?RIDE_HELP.train:'끝까지 밀면 빠르게'):RIDE_HELP[k];
+  if(k==='train'){const at=trainAt(player.clock,player.train).station;if(at&&at!==rideView.stop){audio.play('arrive');const q=STATIONS.find(q=>q.id===at),other=STATIONS.find(o=>o.id===q.transfer);message(`${q.name}역이에요. F를 눌러 내릴 수 있어요.`+(other?` ${LINES[other.line].name}으로 갈아탈 수 있어요.`:''));}rideView.stop=at;}
+}
+// 오토바이와 하늘 차는 뒤에서 따라가며 보고(3인칭), 기차 안에서는 눈으로 본다(1인칭).
+function rideCamera(dt,mix,now){
+  const k=player.ride,out=k==='bike'||k==='car',s=rideView.s,clock=player.clock-1+mix;
+  trains.update(clock,camera.position,k==='train'?player.train:-1,passDoors(player));if(passing(k)&&player.v!==rideView.pass&&(player.v===3||player.v===1))audio.play('switch');rideView.pass=player.v;
+  // 기차가 휘면 보는 방향도 같이 돌아간다.
+  if(k==='train'){const t=trainAt(player.clock,player.train),turn=insidePoint(t.s,t.line,player.u,player.v,0).yaw;if(rideView.turn!==null)player.yaw=wrapYaw(player.yaw+Math.atan2(Math.sin(turn-rideView.turn),Math.cos(turn-rideView.turn)));rideView.turn=turn;}else rideView.turn=null;
+  if(out){const jump=eye.y-(rideView.y??eye.y);rideView.y=Math.abs(jump)>3?eye.y:eye.y-jump*Math.exp(-dt*(k==='car'?40:16));}else rideView.y=null;
+  s.kind=out?k:'';s.time=now/1000;s.appearance=self.progress.appearance;if(out){s.x=eye.x;s.y=rideView.y;s.z=eye.z;s.heading+=Math.atan2(Math.sin(player.heading-s.heading),Math.cos(player.heading-s.heading))*(1-Math.exp(-dt*25));s.speed=player.speed;s.turn=player.turn;s.climb=player.vel.y;s.boost=player.boost;s.grounded=player.onGround;}else s.heading=player.heading;
+  rides.update(dt,s);audio.engine?.(state==='play'&&locked&&!passing(k)?k:'',Math.min(1,Math.abs(player.speed)/28),player.boost);
+  if(!out){rideView.back=0;return;}
+  // 카메라와 탈것 사이에 벽이 있으면 앞으로 당긴다.
+  const d=player.dir(),far=k==='car'?8.2:5.6,x=eye.x,y=rideView.y+(k==='car'?2.3:2),z=eye.z;let room=far;
+  for(let q=.4;q<=far+.3;q+=.2)if(isSolid(world.getBlock(Math.floor(x-d.x*q),Math.floor(y-d.y*q),Math.floor(z-d.z*q)))){room=Math.max(.6,q-.45);break;}
+  rideView.back=room<rideView.back?room:rideView.back+(room-rideView.back)*(1-Math.exp(-dt*6));camera.position.set(x-d.x*rideView.back,y-d.y*rideView.back,z-d.z*rideView.back);
+}
+function drawMonsters(dt){
+  visuals.update(list,dt,player);
+  let target=null,best=Infinity;const dir=player.dir(),o=player.eyePos();
+  for(const m of list){if(m.hp<=0||m.boss)continue;const p=visuals.monsters.get(m.id)?.position||m;
+    const dx=p.x-o.x,dy=p.y+m.height*.65-o.y,dz=p.z-o.z,d=Math.hypot(dx,dy,dz);
+    if(d<10&&d<best&&(dx*dir.x+dy*dir.y+dz*dir.z)/d>.97){target=m;best=d;}
+  }
+  hud.target(target,self?.progress.level??1);
+}
+// 처음 그리는 물건이 있으면 그 순간 셰이더를 만드느라 화면이 멈칫한다. 불러오는 화면 뒤에서 숨은 것까지 모두 한 번 그려 둔다.
+function warm(){
+  if(self?.place.k==='field'&&!places.warm)return false;const key=gfx.quality+(self?.place.k==='dungeon')+ink.on;if(key===warmed)return true;warmed=key;
+  const extra=[...library.templates.keys()].map(id=>{const a=library.actor(id);a.updateMaterial(world.matOpaque.color,true);scene.add(a.root);return a;}),back=[],water=new THREE.Mesh([...world.chunks.values()].find(c=>c.mesh)?.mesh.geometry,world.matTransparent);scene.add(water);
+  scene.traverse(o=>{back.push([o,o.visible,o.frustumCulled,o.isInstancedMesh?o.count:null]);o.visible=true;o.frustumCulled=false;if(o.isInstancedMesh&&!o.count){o.count=1;o.setMatrixAt(0,new THREE.Matrix4().makeScale(0,0,0));if(!o.instanceColor&&(o===effects.mesh||o===effects.spikeMesh))o.setColorAt(0,new THREE.Color(1,1,1));}});
+  ink.render(scene,camera);for(const [o,v,f,n]of back){o.visible=v;o.frustumCulled=f;if(n!==null)o.count=n;}for(const a of extra)a.dispose();scene.remove(water);return true;
+}
+function frame(now){requestAnimationFrame(frame);const raw=(now-last)/1000,dt=Math.min(raw,.1);last=now;atlas.tick(now/1000);world.setCenter(player.pos.x,player.pos.z);world.tick(state==='loading'?8:2,state==='loading'?4:2,state==='loading'?8:4);
+  if(locked){player.yaw=wrapYaw(player.yaw+((lookKeys.has('ArrowLeft')?1:0)-(lookKeys.has('ArrowRight')?1:0))*dt*1.5);player.pitch=Math.max(-1.55,Math.min(1.55,player.pitch+((lookKeys.has('ArrowUp')?1:0)-(lookKeys.has('ArrowDown')?1:0))*dt));}
+  if(state==='loading'){
+    let ready=0;for(let z=-2;z<=2;z++)for(let x=-2;x<=2;x++){const ch=world.chunks.get((world.pcx+x)+','+(world.pcz+z));if(ch?.generated&&!ch.dirty)ready++;}
+    $('load-progress').value=ready/25*100;
+    if(world.centerReady(2)&&warm()){state='play';settings.resetGuard();$('loading').hidden=true;$('hud').hidden=false;greeting?.();greeting=null;syncPause();resumeLock();}
+  }
+  if(state==='play'&&self){acc+=dt;let n=0;while(acc>=STEP&&n++<6){const input=locked&&self.hp>0&&world.centerReady(1)?{...keys}:{...EMPTY};const m={seq:++seq,yaw:player.yaw,pitch:player.pitch,keys:input};socket.emit('input',m);pending.push(m);if(self.hp>0){prev={...player.pos};const sliding=player.slipping;player.update(STEP,input,world);if(player.slipping&&!sliding&&!player.ride){audio.play('dash');effects.burst(player.pos.x,player.pos.y+.2,player.pos.z,{count:6,color:[0x6fdcff,0x3c6c98],speed:1.4,size:.06,life:.35,up:1});}confine(player,self.place);}acc-=STEP;}if(pending.length>120){pending=[];player.restore(self.body);message('연결이 느려 위치를 맞추고 있어요.');}
+    frameTimes.push(raw*1000);if(frameTimes.length>6000)frameTimes.shift();
+  }else acc=0;
+  // 물리는 1초에 60번, 화면은 그보다 자주 그려진다. 두 계산 자리 사이를 이어 그려야 카메라가 멈칫거리지 않는다.
+  const mix=prev&&state==='play'?Math.min(1,acc/STEP):1,from=prev??player.pos;eye.x=from.x+(player.pos.x-from.x)*mix;eye.y=from.y+(player.pos.y-from.y)*mix;eye.z=from.z+(player.pos.z-from.z)*mix;
+  const wide=72+(reducedMotion()?0:player.slipping?7:player.ride&&player.ride!=='train'?Math.min(14,Math.abs(player.speed)*.5):0);if(Math.abs(camera.fov-wide)>.05){camera.fov+=(wide-camera.fov)*(1-Math.exp(-dt*12));camera.updateProjectionMatrix();}
+  camera.position.set(eye.x,eye.y+1.62,eye.z);if(self)rideCamera(dt,mix,now);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');effects.applyShake(camera,dt);settings.update(raw,dt,state==='play'&&!entry.editing);avatars.update(dt,gfx.lightAt,(x,y,z)=>world.groundBelow(x,y,z));drawMonsters(dt);effects.update(dt,innerWidth,innerHeight);places.update(dt,self?.place,camera.position);if(aim)$('arrow').style.transform=`rotate(${(-bearing(player.pos,player.yaw,aim).angle).toFixed(3)}rad)`;const held=Math.min(hitStop,dt);hitStop-=held;swingTime=Math.max(0,swingTime-(dt-held*.75));const charge=self?.ready?1:self?.charge??0;visuals.updateWeapon(self,state==='play'&&self?.hp>0&&!player.ride,swingTime/swingLength,charge,dt);hud.moves(charge,1-player.dashWait/DASH_WAIT);if(touching)touch.update(player.ride||'',charge,1-player.dashWait/DASH_WAIT);
+  ink.render(scene,camera);entry.render(dt);samples.push(raw);if(samples.length>60)samples.shift();if(self&&state==='play'&&now-lastMini>66){lastMini=now;travel.mini($('minimap'),self,player.pos,player.yaw,list);}if(now-lastHud>200){lastHud=now;drawHud();tellStory(now);places.setTower(!!self&&self.progress.cleared>=REGIONS.length);music.update(document.hidden?null:trackFor(state,self,music.name));$('fps').textContent=Math.round(samples.length/samples.reduce((a,b)=>a+b,0))+' fps';}
+}
+requestAnimationFrame(frame);
+entry.boot();
+// Read-only diagnostics for local verification; no state-changing test hooks.
+Object.defineProperty(window,'dungeonDiagnostics',{value:()=>({state,entry:entry.phase,appearance:entry.character?.appearance,models:{loaded:library.templates.size,monsters:visuals.monsters.size,players:avatars.map.size,weapon:visuals.weaponId},graphics:{...settings.diagnostics(),scale:ink.pace.scale},position:{...player.pos},camera:{...eye},yaw:player.yaw,ride:player.ride,heading:player.heading,speed:player.speed,clock:player.clock,place:self?.place,hp:self?.hp,monsters:list.length,players:avatars.map.size+Number(!!self),pending:pending.length,frames:frameTimes.slice(),calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},music:{name:music.name,voices:[...music.voices].map(([name,v])=>({name,level:v.gain.gain.value}))},receivedBytes,networkSeconds:(performance.now()-networkStart)/1000})});
