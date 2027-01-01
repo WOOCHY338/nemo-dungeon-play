@@ -1,6 +1,7 @@
 // traffic.js — 큰길과 하늘 고속도로를 달리는 차·오토바이·트럭, 갓길과 도시를 걷는 사람들. 전철의 사람들은 metro.js가 정하고 여기서 걷고 그린다.
 // 전투 규칙에는 영향을 주지 않는다. 탈것을 타고 차에 부딪히면 사고가 난다(hit). 걸을 때는 부딪히지 않는다. 차는 플레이어와 사람 앞에서 멈추고, 사람은 플레이어를 보면 멈춰서 말을 건다.
 // 탈것의 앞은 -Z이고 yaw는 rides.js와 같다. 길 위의 자리는 s(길을 따라 잰 거리)와 v(길이 뻗은 쪽에서 오른쪽이 +)로 적는다. 모두 오른쪽으로 다닌다.
+import { send } from './sky-cars.js';
 import { HANDHELD } from './device.js';
 import * as T from '../lib/three.module.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
@@ -234,7 +235,7 @@ export class Traffic{
       if(b.quality!==high){b.quality=high;for(const [m,p]of b.parts)m.material=high?p.high:p.basic;}
       if(w.mode!=='ride'&&w.mode!=='in')put(M.blob,_w.makeTranslation(w.x,(w.metro?w.floor??w.y:top)+.05,w.z));
     }
-    for(const m of all){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.visible=m.count>0;}
+    for(const m of all){m.visible=m.count>0;send(m);}
   }
   diagnostics(){return {cars:this.cars.map(({kind,x,y,z,yaw,speed,stuck,way,s})=>({kind,x,y,z,yaw,speed,stuck,way:WAYS.indexOf(way),s})),walkers:this.walkers.map(({x,y,z,yaw,speed,camp,way,lost,mode,sit,train})=>({x,y,z,yaw,speed,mode,sit,train,town:!!camp,way:way?WAYS.indexOf(way):-1,lost}))};}
 }

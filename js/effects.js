@@ -1,4 +1,5 @@
 // effects.js — 때리고 맞고 자라는 순간의 표시: 피해 숫자, 획득 글, 조각, 가장자리 붉은 빛, 알림 배너.
+import { send } from './sky-cars.js';
 import * as T from '../lib/three.module.js';
 const MAX_BITS=460,MAX_LABELS=24,MAX_SPIKES=160;
 // 이펙트 한 알의 종류. 모양은 모두 아래 셰이더가 그린다. g는 떨어지는 힘(음수면 떠오른다), drag는 느려지는 정도, grow는 사는 동안 커지는 배수, sun이 1이면 낮밤 빛을 받는다.
@@ -130,6 +131,6 @@ export class Effects{
       const k=p.age/p.life,rise=k<.15?1-(1-k/.15)**3:k>.6?1-(k-.6)/.4:1,mesh=this.spikeMeshes[p.form];this.dummy.position.set(p.x,p.y-.05,p.z);this.dummy.rotation.set(p.lean,p.turn,p.lean);this.dummy.scale.set(p.width,p.height*Math.max(.01,rise),p.width);this.dummy.updateMatrix();mesh.setMatrixAt(count[p.form],this.dummy.matrix);mesh.setColorAt(count[p.form]++,this.color.setHex(p.color));}
     for(const form in count)this.commit(this.spikeMeshes[form],count[form]);
   }
-  commit(mesh,n){mesh.count=n;if(!n)return;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  commit(mesh,n){mesh.count=n;send(mesh);
   }
 }

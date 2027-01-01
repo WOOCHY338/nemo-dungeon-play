@@ -1,5 +1,6 @@
 // buildings.js — 건물 그림. 부딪히는 자리는 블록(city.js가 까는 BUILDING, 보이지 않는다)이 맡고 여기서는 매끈한 겉모습만 만든다.
 // 섬을 TILE칸씩 나눠 한 칸의 건물을 도형 하나로 합친다. 땅은 가까운 곳만 있지만 건물은 REACH칸까지 보여서 멀리서도 도시가 보인다.
+import { Early } from './early.js';
 import * as T from '../lib/three.module.js';
 import { buildingsIn } from './city.js';
 import { cut,NEONS,PLAIN,LED,SHOP } from './building-shapes.js';
@@ -178,18 +179,25 @@ export function* tileShapes(gen,i,j){
   for(const near of quarters)if(near.p.length){const g=near.build();yield;out.detail.push({g,shade:near.cast(g)});yield;}
   return out;
 }
+// 그래픽 카드에 올린 배열은 다시 쓰지 않으므로 메모리에서 지운다. 건물은 도시 하나에 수십 MB라 휴대폰에서 크게 아낀다.
+function gone(){this.array=new this.array.constructor(0);}
+function spare(g){if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();for(const a of[...Object.values(g.attributes),g.index])if(a)(a.data??a).onUploadCallback=gone;}
 export class Buildings{
   constructor({scene,world,gfx}){
     Object.assign(this,{scene,world,gfx});this.uniforms={uCity:{value:0},uEnd:{value:REACH}};this.basic=dressed(new T.MeshBasicMaterial({vertexColors:true}),this.uniforms,true);this.high=dressed(gfx.litMaterial({vertexColors:true},SHADE),this.uniforms,false);
     this.road=roadMaterials(gfx);this.root=new T.Group();this.root.name='buildings';this.root.userData.deep=true;this.root.matrixWorldAutoUpdate=false;scene.add(this.root);this.tiles=new Map();
-    this.shadeMaterial=new T.MeshBasicMaterial();const maps=gfx.suns.map(s=>s.shadow),r=gfx.renderer;this.shadeLayers=Object.assign(new T.Layers(),{test:()=>{const t=r?.getRenderTarget();return !!t&&maps.some(s=>s.map===t);}}); // 그림자 맵을 그릴 때만 보인다
+    this.early=new Early();this.shadeMaterial=new T.MeshBasicMaterial();const maps=gfx.suns.map(s=>s.shadow),r=gfx.renderer;this.shadeLayers=Object.assign(new T.Layers(),{test:()=>{const t=r?.getRenderTarget();return !!t&&maps.some(s=>s.map===t);}}); // 그림자 맵을 그릴 때만 보인다
   }
   set visible(on){this.root.visible=on;}
+  // 그래픽 카드가 그림을 잃었다가(휴대폰에서 다른 앱을 쓸 때) 돌아오면 지운 배열 대신 건물을 새로 만든다
+  again(){this.leave(null);this.home='';}
   // 도형들을 장면에 올린다.
   place(s){
-    if(!s)return null;const put=(g,m,light=true)=>{const o=new T.Mesh(g,m);o.receiveShadow=light;o.matrixAutoUpdate=false;this.root.add(o);return o;},shade=g=>{const o=put(g,this.shadeMaterial,false);o.castShadow=true;o.layers=this.shadeLayers;o.visible=false;return o;};
+    if(!s)return null;const put=(g,m,light=true)=>{spare(g);const o=new T.Mesh(g,m);o.receiveShadow=light;o.matrixAutoUpdate=false;this.root.add(o);return o;},shade=g=>{const o=put(g,this.shadeMaterial,false);o.castShadow=true;o.layers=this.shadeLayers;o.visible=false;return o;};
     const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic):null;return {mesh,board,detail,pave,shade:[shade(s.shade),...s.detail.map(d=>shade(d.shade))]};
   }
+  // 멀리 떠나온 구역은 지워서 메모리를 돌려준다. 돌아오면 다시 만든다. 경계를 오가며 지었다 헐었다 하지 않게 한 칸 반 더 멀어져야 지운다.
+  leave(eye){for(const [key,t]of this.tiles){const [i,j]=key.split(',').map(Number);if(eye&&Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z)<REACH+TILE*1.5)continue;if(t)for(const o of[t.mesh,t.board,t.pave,...t.detail,...t.shade])if(o){this.root.remove(o);o.geometry.dispose();}this.tiles.delete(key);}}
   // 멈칫하지 않게 한 프레임에 조금씩(1.5ms, 가까운 칸은 2.6ms, 처음 몇 칸은 8ms) 나눠 만든다.
   // 순간이동한 뒤 불러오는 화면에서 기다릴 일: 둘레 건물이 다 만들어졌는가. 기다리는 동안에는 rush로 더 빨리 만든다.
   built(p){if(!this.visible)return true;this.rush=true;const i=Math.floor(p.x/TILE),j=Math.floor(p.z/TILE);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(!this.tiles.has((i+a)+','+(j+b)))return false;return true;}
@@ -199,9 +207,10 @@ export class Buildings{
     const away=this.world.builder?.ready&&!this.job?this.world.builder:null;if(away){for(const t of away.tiles.splice(0,1)){away.wanted.delete(t.key);const made=this.place(away.open(t.shapes));this.tiles.set(t.key,made);if(made)this.world._note?.(made.mesh);}if(best&&away.wanted.size<2&&!away.wanted.has(best[2])){away.wanted.add(best[2]);away.ask({kind:'tile',key:best[2],i:best[0],j:best[1]});}this.rush=false;}
     else if(!this.job&&best)this.job={key:best[2],steps:tileShapes(this.world.gen,best[0],best[1])};
     if(this.job){const end=performance.now()+(this.rush?16:this.tiles.size<9?8:Math.max(.7,(near<170?2.6:1.5)-(this.world.spent??0)*.35));this.rush=false;let step;do step=this.job.steps.next();while(!step.done&&performance.now()<end);if(step.done){const t=this.place(step.value);this.tiles.set(this.job.key,t);if(t)this.world._note?.(t.mesh);this.job=null;}}
+    if(this.home!==ci+','+cj){this.home=ci+','+cj;this.leave(eye);}
     // 화면에 걸치지 않는 구역은 뺀다.
     _view.setFromProjectionMatrix(_pv.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));const seen=m=>_view.intersectsBox(m.geometry.boundingBox);
     const trim=m=>{const b=m.geometry.boundingBox,d=Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)),e=m.geometry.userData.ends;m.geometry.setDrawRange(0,e[d<GONE[0]?3:d<GONE[1]?2:d<GONE[2]?1:0]);};
-    for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.userData.near=d<REACH+TILE*.7;t.mesh.visible=t.mesh.userData.near&&seen(t.mesh);if(t.mesh.userData.near)trim(t.mesh);t.shade[0].visible=high&&d<TILE*1.6;for(let k=1;k<t.shade.length;k++)t.shade[k].visible=high&&d<TILE;t.mesh.material=material;t.mesh.renderOrder=1+Math.round(d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}for(const m of t.detail){const b=m.geometry.boundingBox,near=d<NEAR;m.userData.near=near;m.visible=near&&seen(m);if(near)trim(m);m.material=material;m.renderOrder=1+Math.round(Math.hypot((b.min.x+b.max.x)/2-eye.x,(b.min.z+b.max.z)/2-eye.z));}}
+    this.early.begin();for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=t.ij??=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.userData.near=d<REACH+TILE*.7;t.mesh.visible=t.mesh.userData.near&&seen(t.mesh);if(t.mesh.userData.near)trim(t.mesh);t.shade[0].visible=high&&d<TILE*1.6;for(let k=1;k<t.shade.length;k++)t.shade[k].visible=high&&d<TILE;t.mesh.material=material;t.mesh.renderOrder=1+Math.round(d);if(t.mesh.userData.near)this.early.look(t.mesh,d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}for(const m of t.detail){const b=m.geometry.boundingBox,near=d<NEAR;m.userData.near=near;m.visible=near&&seen(m);if(near)trim(m);m.material=material;if(near)this.early.look(m,d);m.renderOrder=1+Math.round(Math.hypot((b.min.x+b.max.x)/2-eye.x,(b.min.z+b.max.z)/2-eye.z));}}this.early.end();
   }
 }

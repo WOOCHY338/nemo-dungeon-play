@@ -33,10 +33,11 @@ export class Net{
  constructor(ways,far){this.ways=ways;this.bins=new Map();ways.forEach((w,n)=>{for(let i=1;i<w.points.length;i++){const a=w.points[i-1],b=w.points[i],seg={n,x:a.x,z:a.z,ex:b.x-a.x,ez:b.z-a.z,len:w.at[i]-w.at[i-1],s:w.at[i-1]};
   for(let x=Math.floor((Math.min(a.x,b.x)-far)/BIN);x<=Math.floor((Math.max(a.x,b.x)+far)/BIN);x++)for(let z=Math.floor((Math.min(a.z,b.z)-far)/BIN);z<=Math.floor((Math.max(a.z,b.z)+far)/BIN);z++){const k=x*4096+z,l=this.bins.get(k);if(l)l.push(seg);else this.bins.set(k,[seg]);}}});}
  near(x,z){return this.bins.get(Math.floor(x/BIN)*4096+Math.floor(z/BIN))??[];}
- distance(x,z){let best=Infinity;for(const g of this.near(x,z)){const u=Math.max(0,Math.min(1,((x-g.x)*g.ex+(z-g.z)*g.ez)/(g.len*g.len)));best=Math.min(best,Math.hypot(x-g.x-g.ex*u,z-g.z-g.ez*u));}return best;}
+ distance(x,z){let best=Infinity;for(const g of this.near(x,z)){const u=Math.max(0,Math.min(1,((x-g.x)*g.ex+(z-g.z)*g.ez)/(g.len*g.len))),dx=x-g.x-g.ex*u,dz=z-g.z-g.ez*u;if(dx*dx+dz*dz<best*best*1.0001)best=Math.min(best,Math.hypot(dx,dz));}return best;}
  // 길마다 가장 가까운 자리 {way, d: 가운데까지, s: 길을 따라 잰 거리, v: 오른쪽이 +, y: 바닥 높이}. reach보다 먼 길은 뺀다.
  hits(x,z,reach=Infinity){
-  const out=[];for(const g of this.near(x,z)){const u=Math.max(0,Math.min(1,((x-g.x)*g.ex+(z-g.z)*g.ez)/(g.len*g.len))),dx=x-g.x-g.ex*u,dz=z-g.z-g.ez*u,d=Math.hypot(dx,dz);if(d>reach)continue;
+  const out=[],over=reach*reach*1.0001; // 먼 길은 곱셈만으로 먼저 거른다
+  for(const g of this.near(x,z)){const u=Math.max(0,Math.min(1,((x-g.x)*g.ex+(z-g.z)*g.ez)/(g.len*g.len))),dx=x-g.x-g.ex*u,dz=z-g.z-g.ez*u;if(dx*dx+dz*dz>over)continue;const d=Math.hypot(dx,dz);if(d>reach)continue;
    let h=out.find(o=>o.n===g.n);if(!h)out.push(h={n:g.n,way:this.ways[g.n],d:Infinity});if(d<h.d){h.d=d;h.s=g.s+u*g.len;h.v=(g.ex*dz-g.ez*dx)/g.len;}}
   for(const h of out)h.y=h.way.height(h.s);return out.sort((a,b)=>a.d-b.d);
  }

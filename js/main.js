@@ -1,3 +1,4 @@
+import './quiet.js';
 import * as THREE from '../lib/three.module.js';
 import { World, CHUNK } from './world.js';
 import { buildAtlas } from './textures.js';
@@ -74,6 +75,7 @@ visuals.onLand=(m,tele)=>landing({effects,audio,player},m,tele);
 let dustAt=0;visuals.onDash=(m,p)=>{if(effects.time-dustAt<.05)return;dustAt=effects.time;effects.burst(p.x,p.y+.2,p.z,{count:m.boss?3:1,color:[0xb9b09d,0xd6cfc0],speed:1,size:m.boss?.6:.3,life:.6,up:.6,alpha:.6});};
 const ink=new Ink(renderer);$('ink').checked=ink.on;$('ink').addEventListener('change',e=>ink.toggle(e.target.checked));
 const places=new Places({scene,world,gfx,camera,library}),rides=new Rides({scene,world,gfx,library}),trains=new TrainView({scene,world,gfx,camera});
+canvas.addEventListener('webglcontextrestored',()=>places.buildings.again());
 const meadow=new Meadow({scene,world,gfx}),rain=new Rain(scene),farSea=new FarSea(scene);
 const traffic=new Traffic({scene,world,gfx,library,onTalk:(text,x,y,z)=>effects.label(text,x,y,z,'talk',3),onSound:(...a)=>audio.play(...a)});
 if(gfx.mirror){gfx.mirror.city=places.buildings;gfx.mirror.actors=()=>{const v=rides.now;return [...traffic.solids,...(v&&v.root.visible?[v.body,v.spin]:[])];};}
@@ -389,7 +391,13 @@ function warm(){
   if(self?.place.k==='field'&&!places.warm)return false;const key=gfx.quality+(self?.place.k==='dungeon')+ink.on;if(key===warmed)return true;warmed=key;
   const extra=[...library.templates.keys()].map(id=>{const a=library.actor(id);a.updateMaterial(world.matOpaque.color,true);scene.add(a.root);return a;}),back=[],water=new THREE.Mesh([...world.chunks.values()].find(c=>c.mesh)?.mesh.geometry,world.matTransparent);scene.add(water);for(const a of[guardian(library,'beom'),dressed(library,'mine-slime','mine')]){a.updateMaterial(world.matOpaque.color,true);scene.add(a.root);extra.push(a);}
   scene.traverse(o=>{back.push([o,o.visible,o.frustumCulled,o.isInstancedMesh?o.count:null]);o.visible=true;o.frustumCulled=false;if(o.isInstancedMesh&&!o.count){o.count=1;o.setMatrixAt(0,new THREE.Matrix4().makeScale(0,0,0));if(!o.instanceColor&&Object.values(effects.spikeMeshes).includes(o))o.setColorAt(0,new THREE.Color(1,1,1));}});
-  ink.render(scene,camera);for(const [o,v,f,n]of back){o.visible=v;o.frustumCulled=f;if(n!==null)o.count=n;}for(const a of extra)a.dispose();scene.remove(water);return true;
+  // 던전에만 있는 재질과 그림자 동그라미의 견본. 그리지는 않고 셰이더만 미리 만든다.
+  const see={transparent:true,depthWrite:false},basic=(o,many)=>{const m=new THREE.MeshBasicMaterial(o);samples.add(many?new THREE.InstancedMesh(BOX,m,1):new THREE.Mesh(BOX,m));},BOX=new THREE.BoxGeometry(),samples=new THREE.Group();
+  basic({toneMapped:false},true);basic({},true);basic({});basic(see);basic({...see,side:THREE.DoubleSide});basic({...see,side:THREE.DoubleSide,toneMapped:false,fog:false});
+  ink.render(scene,camera);scene.add(samples);const to=renderer.getRenderTarget();renderer.setRenderTarget(ink.on||gfx.quality==='high'?ink.target:null);renderer.compile(scene,camera);renderer.setRenderTarget(to);scene.remove(samples);
+  // 한 번 만든 셰이더는 지우지 않는다. 몬스터나 던전이 사라졌다 다시 나올 때마다 새로 만들면 그때 화면이 멈칫한다.
+  for(const p of renderer.info.programs)if(!p.kept){p.kept=true;p.usedTimes++;}
+  for(const [o,v,f,n]of back){o.visible=v;o.frustumCulled=f;if(n!==null)o.count=n;}for(const a of extra)a.dispose();scene.remove(water);return true;
 }
 // 카메라가 물에 잠기면 빛과 안개를 물빛으로 바꾼다
 function dive(){if(self?.place.k!=='field')return;const c=camera.position,in1=isLiquid(world.getBlock(Math.floor(c.x),Math.floor(c.y+(sunk?.12:-.05)),Math.floor(c.z)));if(in1===sunk)return;sunk=in1;settings.setIndoor(sunk?0x1b87a6:null);$('deep').hidden=!sunk;}

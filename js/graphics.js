@@ -3,6 +3,7 @@
 // 고화질: 하늘 셰이더(해 고도에 따른 그라데이션·노을·해·달·별·구름) + 바라보는 방향의 하늘색으로 녹아드는 안개
 //         + 햇빛(밤에는 달빛) 조명·그림자·하늘색 그늘(lighting.js) + 톤 매핑. 물·텍스처는 이후 단계에서 더한다.
 import * as THREE from '../lib/three.module.js';
+import { Early } from './early.js';
 import { CHUNK, worldMaterialOptions } from './world.js';
 import { useTiles } from './textures.js';
 import {
@@ -193,8 +194,8 @@ void main() {
 const FOG_GLSL = /* glsl */`
 #ifdef USE_FOG
   float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
-  vec3 nwFogDir = nwHorizonDir( normalize( vNwWorld - cameraPosition ) );
-  gl_FragColor.rgb = mix( gl_FragColor.rgb, nwSkyOut( nwDeep( nwSkyBase( nwFogDir ), normalize( vNwWorld - cameraPosition ).y ) ), fogFactor );
+  if ( fogFactor > 0.0 ) { vec3 nwFogDir = nwHorizonDir( normalize( vNwWorld - cameraPosition ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, nwSkyOut( nwDeep( nwSkyBase( nwFogDir ), normalize( vNwWorld - cameraPosition ).y ) ), fogFactor ); }
 #endif
 `;
 
@@ -476,12 +477,14 @@ export class Graphics {
     camera.updateMatrix(); // 카메라는 장면 바로 아래에 있어 matrix가 곧 세계 행렬이다
     _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, _inverse.copy(camera.matrix).invert()));
     const casting = this.quality === 'high' && !this.indoor && this.suns.some((s) => s.shadow.needsUpdate);
+    const early = this._early ??= new Early(); early.begin();
     for (const ch of world.chunks.values()) {
       const m = ch.mesh, t = ch.tmesh;
       // 가까운 청크부터 그리면 뒤에 가려질 곳의 비싼 색 계산을 건너뛴다. 청크는 모두 원점에 있어 three.js가 스스로 차례를 모른다.
-      if (m) { m.visible = casting && m.castShadow || _frustum.intersectsBox(m.geometry.boundingBox); m.renderOrder = 1 + Math.round(Math.hypot((ch.cx + .5) * CHUNK - camera.position.x, (ch.cz + .5) * CHUNK - camera.position.z)); }
+      if (m) { m.visible = casting && m.castShadow || _frustum.intersectsBox(m.geometry.boundingBox); m.renderOrder = 1 + Math.round(Math.hypot((ch.cx + .5) * CHUNK - camera.position.x, (ch.cz + .5) * CHUNK - camera.position.z)); early.look(m, m.renderOrder); }
       if (t) t.visible = _frustum.intersectsBox(t.geometry.boundingBox);
     }
+    early.end();
   }
 
   // 플레이어 자리의 빛: 손이 동굴에서는 어둡고 그늘에서는 직사광을 받지 않게 한다. 캐릭터는 자리의 하늘빛을 조회한다.

@@ -7,7 +7,7 @@ import { tileShapes } from './buildings.js';
 import { packer } from './pack.js';
 import { LANES,BEOM_SKY,lane } from './sky-lanes.js';
 import { paintScreens,screenSize } from './screens.js';
-let world=null,tile=null;const jobs=[],tiles=[],bell=new MessageChannel(),KEEP=14;
+let world=null,tile=null;const jobs=[],tiles=[],bell=new MessageChannel(),[KEEP,MOST]=/[?&]hand\b/.test(location.search)?[9,360]:[14,500];
 onmessage=({data:m})=>{
   if(m.kind==='start'){world=new World(T,{scene:new T.Scene(),atlas:{tileIndex:m.tileIndex},seed:m.seed});world.gen=new GameWorldGen(m.seed);world._commit=(old,a,material,three,cast)=>{if(!a.ni)return null;const p=packer(),g=p.pack(world._geometry(a,three,cast));g.attrs=p.attrs;return {g,move:p.move};};postMessage({kind:'ready',draw:typeof OffscreenCanvas!=='undefined'&&!!new OffscreenCanvas(1,1).getContext('2d')});return;}
   if(m.kind==='screen'){screen(m);return;}
@@ -21,7 +21,7 @@ function chunk({kind,cx,cz}){
   if(kind==='gen'){const c=world._ensureGenerated(cx,cz),data=c.data.slice();postMessage({kind,cx,cz,data,top:c.roof()},[data.buffer]);return;}
   for(let z=-1;z<=1;z++)for(let x=-1;x<=1;x++)world._ensureGenerated(cx+x,cz+z);
   const c=world._ensureGenerated(cx,cz);c.mesh=c.tmesh=null;world.buildMesh(c);const {mesh:s,tmesh:t,pool}=c;c.mesh=c.tmesh=null;postMessage({kind,cx,cz,solid:s?.g??null,clear:t?.g??null,pool},[...s?.move??[],...t?.move??[]]);
-  if(world.chunks.size>500)for(const [k,o]of world.chunks)if(Math.max(Math.abs(o.cx-cx),Math.abs(o.cz-cz))>KEEP)world.chunks.delete(k);world._last=null;
+  if(world.chunks.size>MOST)for(const [k,o]of world.chunks)if(Math.max(Math.abs(o.cx-cx),Math.abs(o.cz-cz))>KEEP)world.chunks.delete(k);world._last=null;
 }
 // 땅이 먼저다. 건물은 몇 밀리초씩 나눠 만들며 그 사이에 들어온 땅 일을 끼워 넣는다.
 bell.port1.onmessage=()=>{

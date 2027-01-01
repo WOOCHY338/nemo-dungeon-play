@@ -46,7 +46,7 @@ void main(){
   gl_FragColor=vec4(col,1.0);
 }`;
 // 밝은 불빛이 옆으로 길게 번지는 빛줄기
-const STREAK_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;void main(){vec3 c=vec3(0.0);float all=0.0;for(int i=-5;i<=5;i++){float k=1.0-abs(float(i))/6.0;c+=texture2D(uMap,vUv+vec2(float(i)*uStep.x*2.6,0.0)).rgb*k;all+=k;}gl_FragColor=vec4(c/all*1.25,1.0);}`;
+const STREAK_FRAG=`varying highp vec2 vUv;uniform sampler2D uMap;uniform highp vec2 uStep;void main(){vec3 c=vec3(0.0);float all=0.0;for(int i=-5;i<=5;i++){float k=1.0-abs(float(i))/6.0;c+=texture2D(uMap,vUv+vec2(float(i)*uStep.x*2.6,0.0)).rgb*k;all+=k;}gl_FragColor=vec4(c/all*1.25,1.0);}`;
 // 작은 그림 한 장: 빨강 그늘, 초록 안개의 짙기, 파랑 안개에 비친 햇빛 줄기, 알파 거리
 const LOW_FRAG=`varying vec2 vUv;uniform vec3 uF,uR,uU,uEye,uSunDirW;uniform vec2 uTan;uniform float uGround,uIndoor;uniform sampler2D uNwSurface;uniform float uNwShadowFade;
 ${DEPTH}${SHADOW_GLSL}
@@ -72,14 +72,14 @@ void main(){
   gl_FragColor=vec4(ao,1.0-seen,shine*toward,sqrt(min(z,200.0)/200.0));
 }`;
 // 밝고 색이 진한 곳(네온, 전광판, 등)만 남긴다
-const BRIGHT_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;vec3 pick(vec2 o){vec3 c=texture2D(uMap,vUv+o*uStep).rgb;float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b));return c*smoothstep(.66,.98,hi)*min(1.0,.22+(hi-lo)*1.25);}
+const BRIGHT_FRAG=`varying highp vec2 vUv;uniform sampler2D uMap;uniform highp vec2 uStep;vec3 pick(vec2 o){vec3 c=texture2D(uMap,vUv+o*uStep).rgb;float hi=max(c.r,max(c.g,c.b)),lo=min(c.r,min(c.g,c.b));return c*smoothstep(.66,.98,hi)*min(1.0,.22+(hi-lo)*1.25);}
 void main(){gl_FragColor=vec4((pick(vec2(-1.0,-1.0))+pick(vec2(1.0,-1.0))+pick(vec2(-1.0,1.0))+pick(vec2(1.0,1.0)))*.25,1.0);}`;
 // 그늘의 점무늬를 없앤다. 거리가 비슷한 이웃 열여섯 칸을 고르게 섞는다.
-const SOFT_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;void main(){vec4 m=texture2D(uMap,vUv),s=vec4(0.0);float all=0.0;for(int j=0;j<4;j++)for(int i=0;i<4;i++){vec4 q=texture2D(uMap,vUv+(vec2(float(i),float(j))-1.5)*uStep);float k=1.0/(.004+abs(q.a-m.a));s+=q*k;all+=k;}gl_FragColor=vec4((s/all).rgb,m.a);}`;
-const BLUR_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;void main(){vec3 c=texture2D(uMap,vUv).rgb*4.0;for(int i=0;i<4;i++){float s=i<2?1.0:-1.0,t=(i==0||i==3)?1.0:-1.0;c+=texture2D(uMap,vUv+vec2(s,t)*uStep*1.5).rgb*2.0;c+=texture2D(uMap,vUv+(i<2?vec2(0.0,t):vec2(-t,0.0))*uStep*3.0).rgb;}gl_FragColor=vec4(c/16.0,1.0);}`;
+const SOFT_FRAG=`varying highp vec2 vUv;uniform sampler2D uMap;uniform highp vec2 uStep;void main(){vec4 m=texture2D(uMap,vUv),s=vec4(0.0);float all=0.0;for(int j=0;j<4;j++)for(int i=0;i<4;i++){vec4 q=texture2D(uMap,vUv+(vec2(float(i),float(j))-1.5)*uStep);float k=1.0/(.004+abs(q.a-m.a));s+=q*k;all+=k;}gl_FragColor=vec4((s/all).rgb,m.a);}`;
+const BLUR_FRAG=`varying highp vec2 vUv;uniform sampler2D uMap;uniform highp vec2 uStep;void main(){vec3 c=texture2D(uMap,vUv).rgb*4.0;for(int i=0;i<4;i++){float s=i<2?1.0:-1.0,t=(i==0||i==3)?1.0:-1.0;c+=texture2D(uMap,vUv+vec2(s,t)*uStep*1.5).rgb*2.0;c+=texture2D(uMap,vUv+(i<2?vec2(0.0,t):vec2(-t,0.0))*uStep*3.0).rgb;}gl_FragColor=vec4(c/16.0,1.0);}`;
 
 // 마지막 한 겹: 계단처럼 깨진 윤곽선을 결 따라 펴고(FXAA), 작게 그린 장면이면 매끈하게 늘린다.
-const SMOOTH_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;uniform float uSharp;const vec3 L=vec3(.299,.587,.114);
+const SMOOTH_FRAG=`varying highp vec2 vUv;uniform sampler2D uMap;uniform highp vec2 uStep;uniform float uSharp;const vec3 L=vec3(.299,.587,.114);
 void main(){vec3 m=texture2D(uMap,vUv).rgb;float nw=dot(texture2D(uMap,vUv+vec2(-.5,-.5)*uStep).rgb,L),ne=dot(texture2D(uMap,vUv+vec2(.5,-.5)*uStep).rgb,L),sw=dot(texture2D(uMap,vUv+vec2(-.5,.5)*uStep).rgb,L),se=dot(texture2D(uMap,vUv+vec2(.5,.5)*uStep).rgb,L),c=dot(m,L),lo=min(c,min(min(nw,ne),min(sw,se))),hi=max(c,max(max(nw,ne),max(sw,se)));
 float crisp=uSharp*(c-(nw+ne+sw+se)*.25);if(hi-lo<max(.03,hi*.1)){gl_FragColor=vec4(m+crisp,1.0);return;}
 vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se));d=clamp(d/(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.008)),-6.0,6.0)*uStep;
@@ -139,8 +139,8 @@ export class Ink{
     this.uniforms={uColor:v(rt.texture),uDepth:v(rt.depthTexture),uTexel:v(new T.Vector2()),uNear:v(.1),uFar:v(100),uAngle:v(.002),uFogNear:v(20),uFogFar:v(90),uLine:v(1),
       uLow:v(this.low.texture),uBloomA:v(this.blooms[0].texture),uBloomB:v(this.blooms[1].texture),uStreak:v(this.streaks[1].texture),uLowSize:v(new T.Vector2()),uFogColor:v(new T.Color()),uShaft:v(new T.Color()),
       uF:V3(),uR:V3(),uU:V3(),uEye:V3(),uTan:v(new T.Vector2()),uGround:v(66),uIndoor:v(0)};
-    const pass=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({uniforms,vertexShader:VERT,fragmentShader,defines,depthTest:false,depthWrite:false,toneMapped:false});
-    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:pass(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),soft:pass(SOFT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),streak:pass(STREAK_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:pass(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),smooth:pass(SMOOTH_FRAG,{uMap:v(null),uStep:v(new T.Vector2()),uSharp:v(0)})};this.flat=target(size.x,size.y);
+    const pass=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({uniforms,vertexShader:VERT,fragmentShader,defines,depthTest:false,depthWrite:false,toneMapped:false}),half=(...a)=>Object.assign(pass(...a),{precision:'mediump'}); // 색만 섞는 단계는 절반 크기의 수로 셈해도 결과가 같다. 휴대폰 그래픽 칩에서 두 배 가볍다
+    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:half(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),soft:half(SOFT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),streak:half(STREAK_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:half(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),smooth:half(SMOOTH_FRAG,{uMap:v(null),uStep:v(new T.Vector2()),uSharp:v(0)})};this.flat=target(size.x,size.y);
     this.makeLow=u=>pass(LOW_FRAG,{...this.uniforms,...u});
     this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.passes.line);
     this.quad.frustumCulled=false;this.scene=new T.Scene();this.scene.add(this.quad);this.camera=new T.Camera();this.size=size;
