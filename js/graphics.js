@@ -19,19 +19,19 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 // 이 게임의 것은 모두 납작한 빛과 물이라 한 번이면 된다. 재질을 만드는 곳이 많아서 여기서 한꺼번에 정한다.
 Object.defineProperty(THREE.Material.prototype, 'forceSinglePass', { configurable: true, get: () => true, set() {} });
 
-// 기본 화질 색(도시 불빛이 번진 남색 밤하늘)
+// 기본 화질 색(차분한 남보라 하늘). 하늘과 안개는 가라앉히고, 튀는 색은 간판과 빛에만 쓴다.
 const BASIC = {
-  skyDay: hex(0x8a3a92), skyNight: hex(0x123a5c),
+  skyDay: hex(0x4c3a74), skyNight: hex(0x162c48),
   tintDay: new THREE.Color(1, .94, 1), tintNight: new THREE.Color(0.62, 0.66, 0.92),
 };
 
 // 고화질 하늘 팔레트. night → day 로 섞은 뒤 해가 수평선 근처일수록 set 쪽으로 섞는다.
 const HQ = {
-  zenith: { night: hex(0x080a2c), day: hex(0x2b2f9a), set: hex(0x4a1a86) },
-  horizon: { night: hex(0x12607a), day: hex(0xe85a9e), set: hex(0xff8a3c) },
-  cloudLight: { night: hex(0x2b7f94), day: hex(0xffb0c8), set: hex(0xffd84a) },
-  cloudShade: { night: hex(0x14285a), day: hex(0x8a4ab4), set: hex(0xd83a7c) },
-  glow: hex(0xff2e92),
+  zenith: { night: hex(0x080a2c), day: hex(0x232a66), set: hex(0x33265f) },
+  horizon: { night: hex(0x1a4459), day: hex(0x8a5490), set: hex(0xd9785c) },
+  cloudLight: { night: hex(0x2b7f94), day: hex(0xb092bc), set: hex(0xf0b080) },
+  cloudShade: { night: hex(0x14285a), day: hex(0x564882), set: hex(0x9a5074) },
+  glow: hex(0xb04a70),
   haloDay: hex(0xffe08a), haloSet: hex(0xfff06a),
   sunDay: hex(0xfff4b0), sunSet: hex(0xfff04a),
   moon: hex(0xc4ecff),

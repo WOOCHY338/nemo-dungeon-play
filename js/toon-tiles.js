@@ -39,7 +39,9 @@ export class Brush{
   // 회로: 직각으로 꺾이는 빛줄기와 끝점
   traces(n,color,seed,width=4){const r=mulberry32(seed),g=k=>(r()*k|0)*16+8;for(let i=0;i<n;i++){const x=g(16),y=g(16),a=(2+(r()*5|0))*16*(r()<.5?-1:1),b=(1+(r()*4|0))*16*(r()<.5?-1:1);this.line([[x,y],[x+a,y],[x+a+Math.sign(a)*12,y+Math.sign(b)*12],[x+a+Math.sign(a)*12,y+b]],color,width,1);this.dot(x,y,width*1.5,color,1);}return this;}
 }
-const crowd=(b,[base,light,dark],seed)=>b.base(base).blobs(9,dark,22,52,seed).blobs(8,light,14,40,seed+1).blobs(10,light,3,8,seed+2);
+const near=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k).toString(16).padStart(2,'0')).join('');
+// 고른 바탕에 옅고 큼직한 얼룩만 몇 개. 바닥이 조용해야 그 위의 것이 잘 보인다.
+const crowd=(b,[base,light,dark],seed)=>b.base(base).blobs(5,near(base,dark,.45),30,58,seed).blobs(4,near(base,light,.45),20,44,seed+1);
 // 도시 창문. 불 켜진 방마다 색이 다르고 커튼이나 사람 그림자가 있다.
 function windows(b,wall,dark,seed){
   const r=mulberry32(seed);b.base(wall);b.rect(0,0,SIZE,SIZE,wall);for(let y=0;y<SIZE;y+=64)b.rect(0,y+54,SIZE,10,dark);
@@ -58,31 +60,31 @@ const metal=['#3d3a6b','#454278','#393563'];
 
 export const TILES={
   // ── 땅 ──
-  grass_top(b){crowd(b,['#4a4f86','#565c98','#3f4376'],23);b.cracks(5,29,'#2b2a58').strokes(9,'#7078b6',33,2.5,20);b.blobs(3,'#3aa7a8',5,11,41);},
-  grass_side(b){b.base('#423a72');for(let y=0;y<4;y++)b.rect(0,y*B+44,SIZE,20,'#352d60');b.blobs(9,'#51488a',10,26,45).cracks(5,47,'#231b48').strokes(5,'#7a6fb4',49,2.5);},
+  grass_top(b){crowd(b,['#4a4f86','#565c98','#3f4376'],23);b.blobs(3,'#3aa7a8',5,11,41);},
+  grass_side(b){b.base('#423a72');for(let y=0;y<4;y++)b.rect(0,y*B+44,SIZE,20,'#352d60');b.blobs(9,'#51488a',10,26,45);},
   grass_side_snow(b){b.base('#7f8fd0').blobs(10,'#cfe4ff',20,44,51).blobs(6,'#a5b8ea',12,28,52);},
-  dirt(b){crowd(b,['#5b3a6c','#6d467c','#482c5a'],61);b.cracks(4,63,'#2e1a40');},
-  stone(b){crowd(b,['#6f679f','#8178b2','#5b5389'],71);b.cracks(7,73,'#332a5c').strokes(8,'#a59cd2',75);},
-  cobblestone(b){const r=mulberry32(97);b.base('#2f2a58');for(let j=0;j<4;j++)for(let i=0;i<4;i++){const x=i*64+(j%2?32:0),y=j*64,t=['#686aa8','#7275b4','#5d5e99'][r()*3|0];b.rect(x+3,y+3,58,58,t,0,13).rect(x+8,y+46,48,11,'#4d4c86',0,5).line([[x+13,y+28],[x+13,y+13],[x+32,y+13]],'#9ea2dc',3);}},
+  dirt(b){crowd(b,['#564470','#604d7b','#4b3a64'],61);},
+  stone(b){crowd(b,['#6f679f','#8178b2','#5b5389'],71);},
+  cobblestone(b){const r=mulberry32(97);b.base('#45416f');for(let j=0;j<4;j++)for(let i=0;i<4;i++){const x=i*64+(j%2?32:0),y=j*64,t=['#686aa8','#7275b4','#5d5e99'][r()*3|0];b.rect(x+3,y+3,58,58,t,0,13).rect(x+8,y+46,48,11,'#5a5a92',0,5);}},
   sand(b){crowd(b,['#dd8a6a','#eda07a','#c97464'],131);const r=mulberry32(135);for(let i=0;i<8;i++){const x=r()*SIZE,y=r()*SIZE;b.each(c=>{c.moveTo(x,y);c.quadraticCurveTo(x+22,y-9,x+46,y);},'#b7605c',0,2.5);}},
-  gravel(b){crowd(b,['#514b80','#625c94','#403a6a'],269);const r=mulberry32(271);for(let i=0;i<26;i++){const x=r()*SIZE,y=r()*SIZE,s=5+r()*8;b.blob(x,y+2,s,s*.7,INK,mulberry32(i)).blob(x,y,s*.86,s*.58,r()<.5?'#8a84ba':'#726ba4',mulberry32(i));}},
-  snow(b){crowd(b,['#cfe0ff','#eef6ff','#aebfee'],251);b.strokes(6,'#ffffff',255,3);},
+  gravel(b){crowd(b,['#514b80','#625c94','#403a6a'],269);const r=mulberry32(271);for(let i=0;i<9;i++){const x=r()*SIZE,y=r()*SIZE,s=5+r()*8;b.blob(x,y+2,s,s*.7,INK,mulberry32(i)).blob(x,y,s*.86,s*.58,r()<.5?'#8a84ba':'#726ba4',mulberry32(i));}},
+  snow(b){crowd(b,['#cfe0ff','#eef6ff','#aebfee'],251);},
   bedrock(b){b.panels(128,128,['#2a2552','#302a5c'],'#201b42','#4b4486',281);},
   // ── 벽 ──
-  sandstone_top(b){b.base('#a79bd0').blobs(8,'#b8addf',18,44,137).cracks(3,138,'#5d5290');},
-  sandstone_side(b){b.base('#a79bd0');for(let y=0;y<SIZE;y+=64)b.rect(0,y+48,SIZE,16,'#8378b2').line([[0,y+64],[SIZE,y+64]],INK,3);b.strokes(7,'#cfc6ee',139);},
+  sandstone_top(b){b.base('#a79bd0').blobs(8,'#b8addf',18,44,137);},
+  sandstone_side(b){b.base('#a79bd0');for(let y=0;y<SIZE;y+=64)b.rect(0,y+48,SIZE,16,'#8378b2').line([[0,y+64],[SIZE,y+64]],INK,3);},
   cut_sandstone(b){b.panels(128,128,['#6660a6','#6f69b0'],'#4e4888','#a29ce0',421,{r:6});for(const x of[0,128])for(const y of[0,128]){b.frame(x+22,y+22,84,74,INK,3,8);b.rect(x+80,y+34,14,14,(x+y)%256?PINK:YELLOW,.8,3);}},
   brick(b){b.panels(64,32,['#a63a68','#b5447234','#963060','#b04070'].map(c=>c.slice(0,7)),'#7c2352','#e07a9c',233,{shift:32,seam:4,r:3,shade:.22});},
-  stonebricks(b){b.panels(128,128,['#6d66a4','#7771b0','#655e9a'],'#544c86','#a8a1da',411,{r:3});b.cracks(3,413,'#3a326a').blobs(4,'#5f5892',10,24,415);for(const x of[0,128])for(const y of[0,128])for(const [i,j]of[[14,14],[114,14]])b.dot(x+i,y+j,4,INK);},
+  stonebricks(b){b.panels(128,128,['#6d66a4','#7771b0','#655e9a'],'#544c86','#a8a1da',411,{r:3});b.blobs(4,'#5f5892',10,24,415);for(const x of[0,128])for(const y of[0,128])for(const [i,j]of[[14,14],[114,14]])b.dot(x+i,y+j,4,INK);},
   sea_bricks(b){b.panels(128,64,['#2c7f8f','#318c9a','#277282'],'#1c5a6e','#7fe0dc',733,{shift:64,r:4});b.traces(3,CYAN,739,3);},
-  basalt(b){b.base('#2b2450').blobs(8,'#332b5e',22,50,701).blobs(5,'#241d44',16,38,703);b.line([[0,2],[SIZE,2]],'#1a1436',3).line([[2,0],[2,SIZE]],'#1a1436',3).strokes(7,'#463c7c',705,2.5,18);b.traces(1,PINK,709,3);},
+  basalt(b){b.base('#2b2450').blobs(8,'#332b5e',22,50,701).blobs(5,'#241d44',16,38,703);b.line([[0,2],[SIZE,2]],'#1a1436',3).line([[2,0],[2,SIZE]],'#1a1436',3);},
   // ── 기둥과 나무 ──
   log_side(b){pole(b,'#4b4a86','#8f91d2','#322d60',CYAN);},
   spruce_log_side(b){pole(b,'#51407e','#a68ad0','#33275a',PINK);},
   log_top(b){ends(b,'#322d60','#6f70b4',CYAN);},
   spruce_log_top(b){ends(b,'#33275a','#7d66ac',PINK);},
-  leaves(b){foliage(b,['#0d4a5e','#12808a','#25b8a6','#a8ffd8'],.55,181);},
-  leaves_spruce(b){foliage(b,['#6d1a5c','#b92f7c','#f2609c','#ffc7da'],.55,631);},
+  leaves(b){foliage(b,['#176070','#1b727c','#228488','#37a09a'],.55,181);},
+  leaves_spruce(b){foliage(b,['#86336a','#9a3c74','#b04a80','#cc6c96'],.55,631);},
   planks(b){b.panels(128,32,metal,'#2b2650','#7f7bc0',211,{shift:64,shade:.2});},
   // ── 유리와 광물 ──
   glass(b){b.c.clearRect(0,0,SIZE,SIZE);b.rect(0,0,SIZE,SIZE,'rgba(90,226,240,.16)');for(const x of[0,128])b.poly([[x+14,128],[x+70,0],[x+96,0],[x+40,128]],'rgba(255,255,255,.17)').poly([[x+14,256],[x+70,128],[x+96,128],[x+40,256]],'rgba(255,255,255,.17)');for(const k of[0,64,128,192])b.line([[k,0],[k,SIZE]],'rgba(35,230,240,.55)',4).line([[0,k],[SIZE,k]],'rgba(35,230,240,.55)',4);},
@@ -98,7 +100,7 @@ export const TILES={
   furnace(b){b.panels(64,64,metal,'#2b2650','#7f7bc0',431,{r:6});for(let y=0;y<4;y++)for(let x=0;x<4;x++)for(let k=0;k<3;k++)b.rect(x*64+12,y*64+16+k*13,40,7,INK,0,3).rect(x*64+14,y*64+17+k*13,6,5,[CYAN,PINK,YELLOW][k],1,2);},
   // ── 도시 ──
   city_window(b){windows(b,'#3a2f6e','#2b2256',811);},
-  city_roof(b){b.panels(64,64,['#2c3a78','#314084','#28346c'],'#222b5c','#5a74c4',821,{r:3});b.strokes(6,'#6f8ce0',823,3,40);},
+  city_roof(b){b.panels(64,64,['#2c3a78','#314084','#28346c'],'#222b5c','#5a74c4',821,{r:3});},
   city_brass(b){b.base('#241c48');for(let y=0;y<4;y++)b.rect(0,y*64+3,SIZE,7,'#3f3478').rect(0,y*64+22,SIZE,20,INK).rect(0,y*64+25,SIZE,14,YELLOW,1).rect(0,y*64+28,SIZE,4,WHITE,1);},
   city_gear(b){b.base('#3d3a6b');for(let y=0;y<4;y++)for(let x=0;x<4;x++){const X=x*64+32,Y=y*64+32;b.frame(X-29,Y-29,58,58,INK,4,8).dot(X,Y,24,INK);for(let k=0;k<4;k++){const a=k*Math.PI/2,p=(d,t)=>[X+Math.cos(a+t)*d,Y+Math.sin(a+t)*d];b.poly([p(5,0),p(21,-.25),p(21,.55)],'#8f91d2');}b.dot(X,Y,6,PINK,1);}},
   // 전광판 둘. 셰이더가 세로로 흘려 보낸다(textures.js).

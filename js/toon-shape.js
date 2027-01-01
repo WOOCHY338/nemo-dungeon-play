@@ -59,3 +59,35 @@ export function toonTexture(map,{vivid=1.25}={}){
   cv.width=W;cv.height=H;c.putImageData(new ImageData(d,W,H),0,0);
   const out=new T.CanvasTexture(cv);out.flipY=map.flipY;out.colorSpace=map.colorSpace;out.wrapS=map.wrapS;out.wrapT=map.wrapT;out.magFilter=T.LinearFilter;out.minFilter=T.LinearFilter;out.generateMipmaps=false;map.dispose();return out;
 }
+
+// 갱도 몬스터 그림(한 줄 16점, 가로 96점)을 매끈한 색면으로 새로 그린다. 얼룩무늬는 바탕색과 늘어진 이끼(불 몬스터는 달아오른 밑단)로, 눈은 둥글고 큰 빛나는 눈으로 바꾼다.
+const VINE=[0,2,3,13],STONE=[4,5],FACES={2:'nose',3:'glow',4:'glow',7:'dot',20:'bat',25:'glow'};
+export function beastTexture(map,fire){
+  const source=map.image,rows=source.height/16,K=6,cell=16*K,cv=document.createElement('canvas');cv.width=96*K;cv.height=source.height*K;const c=cv.getContext('2d');
+  const px=document.createElement('canvas');px.width=96;px.height=source.height;const q=px.getContext('2d',{willReadFrequently:true});q.drawImage(source,0,0);const raw=q.getImageData(0,0,96,source.height).data;
+  const old=toonTexture(map,{vivid:1.3});c.imageSmoothingQuality='high';c.drawImage(old.image,0,0,cv.width,cv.height);
+  // 한 줄에서 가장 많은 색. 붉고 밝은 점은 불씨라서 뺀다
+  const main=row=>{const n=new Map();for(let y=row*16;y<row*16+16;y++)for(let x=32;x<96;x++){const i=(y*96+x)*4,[r,g,b]=[raw[i],raw[i+1],raw[i+2]];if(fire&&r>180&&g>60)continue;const k=(r>>5)+','+(g>>5)+','+(b>>5),e=n.get(k)??[0,0,0,0];e[0]++;e[1]+=r;e[2]+=g;e[3]+=b;n.set(k,e);}const e=[...n.values()].sort((a,b)=>b[0]-a[0])[0];return e?new T.Color(e[1]/e[0]/255,e[2]/e[0]/255,e[3]/e[0]/255):new T.Color(.2,.1,.1);};
+  const css=(o,k=1,sat=1.25)=>{const l=.3*o.r+.59*o.g+.11*o.b,f=v=>Math.round(Math.max(0,Math.min(1,(l+(v-l)*sat)*k))*255);return `rgb(${f(o.r)},${f(o.g)},${f(o.b)})`;};
+  const ell=(x,y,w,h,col,a=0)=>{c.fillStyle=col;c.beginPath();c.ellipse(x*K,y*K,w*K,h*K,a,0,7);c.fill();};
+  const wave=(top,y,depth,col)=>{c.fillStyle=col;c.beginPath();c.moveTo(0,top*K);for(let t=0;t<12;t++){c.lineTo(t*8*K,y*K);c.quadraticCurveTo((t*8+4)*K,(y+depth*2)*K,(t+1)*8*K,y*K);}c.lineTo(96*K,top*K);c.closePath();c.fill();};
+  for(let row=0;row<rows;row++){
+    const kind=fire?row-1:row,y=row*16;c.save();c.beginPath();c.rect(0,y*K,cv.width,cell);c.clip();
+    if(kind<0){const g=c.createLinearGradient(0,y*K,0,y*K+cell);g.addColorStop(0,'#ffe27a');g.addColorStop(.55,'#ff9a2a');g.addColorStop(1,'#f2551c');c.fillStyle=g;c.fillRect(0,y*K,cv.width,cell);}
+    else if(VINE.includes(kind)||STONE.includes(kind)||kind===1){
+      const stone=STONE.includes(kind);c.fillStyle=fire?'#3d2a30':stone?'#7d8890':kind===1?'#5d3a78':'#6b4a30';c.fillRect(0,y*K,cv.width,cell);
+      if(fire&&kind!==1){wave(y+17,y+14.2,-1,'#d8581e');}else if(kind!==1)wave(y-1,y+(stone?1.2:2.4),stone?.8:1.5,stone?'#8a9578':'#6f8440');
+    }else if(fire&&[9,12,15,25,26].includes(kind)){c.fillStyle=kind===25?'#f08a34':'#e07a2c';c.fillRect(0,y*K,cv.width,cell);}
+    else if(!fire&&[6,8,10,14,15,16,17,18,19,22].includes(kind)||fire&&![11].includes(kind)){c.fillStyle=css(main(row),fire?1.25:1.1);c.fillRect(0,y*K,cv.width,cell);}
+    else if(kind===7||kind===20){c.fillStyle=css(main(row),1.15);c.fillRect(0,y*K,cv.width,cell);}
+    else if(kind===25){c.fillStyle='#86a844';c.fillRect(0,y*K,cell*5,cell);}
+    const face=FACES[kind];if(face)for(const x of[4.4,11.6]){const m=x<8?1:-1;
+      if(face==='nose')ell(x+m*1.2,y+6,.8,1.1,fire?'#ff9a2a':'#33241c');
+      else if(face==='dot'){ell(x,y+8,1.5,2.1,fire?'#ffb03a':'#16323c');ell(x-.45,y+7.1,.5,.65,'#fff');}
+      else{ell(x,y+8,2.5,face==='bat'?2.8:2.3,'#1c141e',m*.25);ell(x+m*.15,y+8.15,1.85,face==='bat'?2.15:1.7,fire?'#ff9a2a':'#ffb52e',m*.2);ell(x+m*.3,y+8.3,.75,1.15,'#3a1508');ell(x-.5,y+7.4,.5,.5,'#fff');}}
+    if(face==='dot'||kind===25){c.strokeStyle=fire?'#ffb03a':'#16323c';c.lineWidth=.6*K;c.lineCap='round';c.beginPath();c.arc(8*K,(y+10.4)*K,1.6*K,.35,Math.PI-.35);c.stroke();}
+    if(face==='bat'){c.fillStyle='#fff';for(const x of[6.6,9.4]){c.beginPath();c.moveTo((x-.6)*K,(y+12)*K);c.lineTo((x+.6)*K,(y+12)*K);c.lineTo(x*K,(y+13.8)*K);c.fill();}}
+    c.restore();
+  }
+  const out=new T.CanvasTexture(cv);out.flipY=old.flipY;out.colorSpace=old.colorSpace;out.magFilter=out.minFilter=T.LinearFilter;out.generateMipmaps=false;old.dispose();return out;
+}

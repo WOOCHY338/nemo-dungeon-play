@@ -1,5 +1,5 @@
 // player.js — 1인칭 플레이어: 마우스 시점 · WASD 이동 · 중력/점프 · 물속 수영 · AABB 충돌 · 서버 공유 물리
-import { isSolid, isLiquid, waterHeight } from '../js/blocks.js';
+import { isSolid, isLiquid, waterHeight, BUILDING } from '../js/blocks.js';
 import { RIDES, drive, walkTrain, passThrough, passing } from './vehicles.js';
 
 const HW = 0.3;        // 몸 반폭
@@ -92,7 +92,8 @@ export class Player {
     const len = Math.hypot(mf, ms);
     if (len > 0) { mf /= len; ms /= len; }
 
-    const waterTop = this._waterTop(world);
+    // 한 칸 턱은 걸어서 오르내린다. 땅과 길이 매끈하게 그려지므로 보이지 않는 계단에 걸리면 안 된다.
+    const waterTop = this._waterTop(world), walking = this.onGround && !input.jump;
     const inWater = waterTop > -Infinity;
 
     // 요(yaw) 기준 전후/좌우 → 월드 XZ
@@ -113,9 +114,9 @@ export class Player {
 
     // 수평 이동 + 충돌 해소 (수면에서 물가 블록에 닿았는지 판정하기 위해 먼저 처리)
     this.pos.x += this.vel.x * dt;
-    const hitX = this._resolveX(world);
+    const hitX = !(walking && !inWater && this._climb(world)) && this._resolveX(world);
     this.pos.z += this.vel.z * dt;
-    const hitZ = this._resolveZ(world);
+    const hitZ = !(walking && !inWater && this._climb(world)) && this._resolveZ(world);
     const hitWall = hitX || hitZ;
 
     if (inWater) {
@@ -147,6 +148,17 @@ export class Player {
 
     this.pos.y += this.vel.y * dt;
     this._resolveY(world);
+    if (walking && !inWater && !this.onGround && this.vel.y <= 0) {
+      const a = this.hw - E, p = this.pos, y = Math.round(p.y) - 2;
+      if (p.y > y + 1.5 && this._slab(world, Math.floor(p.x - a), Math.floor(p.x + a), y, y, Math.floor(p.z - a), Math.floor(p.z + a))) { p.y = y + 1; this.vel.y = 0; this.onGround = true; }
+    }
+  }
+  // 막힌 것이 한 칸 높이이고 그 위에 몸이 들어가면 올라선다. 난간, 계산대 같은 건물 블록은 뛰어야 넘는다.
+  _climb(world) {
+    if (!this.inside(world)) return false; const a = this.hw - E, p = this.pos, y = p.y, low = Math.floor(y + E);
+    for (let x = Math.floor(p.x - a); x <= Math.floor(p.x + a); x++) for (let z = Math.floor(p.z - a); z <= Math.floor(p.z + a); z++) if (world.getBlock(x, low, z) === BUILDING) return false;
+    p.y = low + 1;
+    if (!this.inside(world)) { this.vel.y = 0; return true; } this.pos.y = y; return false;
   }
 
   _waterTop(world) {

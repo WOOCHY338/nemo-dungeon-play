@@ -5,7 +5,7 @@ import { AIR, COBBLE, STONE_BRICKS, CUT_SANDSTONE, SNOW, CITY_BRASS, BUILDING } 
 import { MAKERS,tier,RIBBON,FLATS,FINS,GLASSY,NEONS } from './building-shapes.js';
 export const TOWN_TOP=20;
 // 구역마다 벽과 네온 색이 다르다: [벽, 네온, 둘째 네온]
-const LOOKS={1:[0x4a3d78,0,1],2:[0x5b6796,0,2],3:[0x7a5a68,1,2],4:[0x7f93bd,3,0],5:[0x4a2f50,1,2],6:[0x3a6a80,0,1],7:[0xc9c4e0,2,1]};
+const LOOKS={1:[0x464268,0,1],2:[0x566084,0,2],3:[0x705c66,1,2],4:[0x74849f,3,0],5:[0x47364e,1,2],6:[0x405f6e,0,1],7:[0x9a98b2,2,1]};
 const look=id=>{const [main,a,b]=LOOKS[id];return {main,neon:NEONS[a],neon2:NEONS[b]};};
 // 네 칸짜리 건물 [u, v, 높이, 큰길 쪽을 보는 방향, 창 무늬]. 자리는 첫 칸이다.
 const HOUSES=[[5,-8,16,RIBBON],[5,5,8,FLATS],[-8,-8,10,FINS],[-8,5,7,RIBBON]];

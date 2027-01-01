@@ -18,7 +18,7 @@ const CELL = 26, REACH = 7, NEAR = REACH + 4, FAR = 78, SKY = 172; // SKY: 가�
 const rand = (x, z, k) => { let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(k, 1440662683); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // 벽 색. 어두운 하늘 아래에서도 또렷한 색만 쓴다.
-const WALLS = [0x4a4f86, 0x5d4a8c, 0x2f6a80, 0x8a86b4, 0x9a5548, 0xc9c4e0, 0x8c2f58, 0x30345c, 0x3f7f78, 0xb87a3c];
+const WALLS = [0x454b70, 0x4f4870, 0x3c5a6c, 0x6f6e90, 0x6c5058, 0x9492ac, 0x5c3e54, 0x2e3354, 0x466463, 0x7c6654];
 // 뽑는 몫: 낮은 건물이 여덟에 하나, 나머지는 높은 탑이다.
 const KINDS = [['mall', .12], ['tower', .25], ['twins', .35], ['slab', .47], ['halo', .55], ['port', .63], ['round', .72], ['wedge', .8], ['stack', .89], ['mega', .95], ['bulb', 1]];
 // 건물 하나를 완성한다. 앞면은 face(바깥 방향)를 본다. (cx,cz)는 가운데의 세계 자리다.

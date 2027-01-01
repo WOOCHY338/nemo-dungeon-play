@@ -31,7 +31,7 @@ export function drawFace(c,id){
   c.save();c.fillStyle=hex(skin);c.fillRect(0,0,S,S);
   // 앞머리가 드리우는 그늘과 턱밑 그늘
   path(()=>{c.moveTo(0,0);c.lineTo(S,0);c.lineTo(S,104);for(let i=6;i>=0;i--)c.quadraticCurveTo((i+.5)*S/7+12,i%2?84:112,i*S/7,i%2?104:92);c.closePath();},shade);
-  for(const m of[-1,1]){c.save();c.translate(S/2,0);c.scale(m,1);const x=52,y=145,w=girl?31:27,h=girl?31:24;
+  for(const m of[-1,1]){c.save();c.translate(S/2,0);c.scale(m,1);const x=52,y=145,w=girl?34:30,h=girl?35:28;
     path(()=>c.ellipse(64,y+36,17,7,-.1,0,7),mix(skin,.32,0xff3a6a));
     // 흰자, 눈동자, 빛
     path(()=>{c.moveTo(x-w,y+2);c.quadraticCurveTo(x-w*.4,y-h*1.25,x+w*.5,y-h*.92);c.quadraticCurveTo(x+w*1.12,y-h*.4,x+w*1.02,y+h*.12);c.quadraticCurveTo(x+w*.6,y+h*.86,x-w*.15,y+h*.76);c.quadraticCurveTo(x-w*.85,y+h*.6,x-w,y+2);},'#fffaf6');c.save();c.clip();
@@ -46,10 +46,9 @@ export function drawFace(c,id){
   path(()=>{c.moveTo(S/2+3,176);c.lineTo(S/2-4,190);c.lineTo(S/2+4,191);},null,mix(skin,.55,0x8a2040),3);path(()=>{c.moveTo(S/2+4,166);c.lineTo(S/2+9,188);c.lineTo(S/2+3,188);},shade);
   const mouth=id%4;if(mouth===0)path(()=>{c.moveTo(108,213);c.quadraticCurveTo(128,221,150,210);},null,line,3.6);if(mouth===1){path(()=>{c.moveTo(108,208);c.quadraticCurveTo(130,213,152,205);c.quadraticCurveTo(144,228,128,226);c.quadraticCurveTo(113,224,108,208);},'#8a1f3c',line,3);path(()=>{c.moveTo(112,210);c.quadraticCurveTo(130,215,149,208);c.lineTo(146,214);c.quadraticCurveTo(130,219,115,215);},'#fff');}if(mouth===2)path(()=>{c.moveTo(112,215);c.lineTo(146,213);},null,line,3.4);if(mouth===3){path(()=>{c.moveTo(108,216);c.quadraticCurveTo(134,218,152,206);},null,line,3.6);path(()=>{c.moveTo(152,206);c.lineTo(156,201);},null,line,3);}
   if(girl)path(()=>c.ellipse(129,223,9,3,0,0,7),mix(skin,.4,0xff2a5a));
-  // 기계 이음새
-  const seam=(p,w=2.6)=>path(()=>p.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y)),null,mix(skin,.62,0x3a1a40),w),lamp=(x,y,w,h,col)=>path(()=>c.roundRect(x,y,w,h,3),col);
-  if(mark==='cheek'){seam([[38,176],[62,196],[62,222]]);seam([[218,176],[194,196],[194,222]]);lamp(56,196,12,5,'#23e6f0');}if(mark==='jaw'){seam([[70,236],[92,218],[92,200]]);seam([[186,236],[164,218],[164,200]]);lamp(160,204,8,14,'#f9ee2c');}
-  if(mark==='temple'){seam([[14,120],[40,112],[52,90]]);for(let i=0;i<3;i++)lamp(18+i*9,126,5,9,'#ff2f87');}if(mark==='line'){seam([[76,186],[76,232]]);seam([[180,186],[180,232]]);seam([[76,196],[60,196]]);}if(mark==='scar'){path(()=>{c.moveTo(168,184);c.lineTo(206,166);c.lineTo(172,190);},mix(skin,.45,0xd0304a));lamp(100,64,56,6,'#23e6f0');}
+  // 기계 몸의 표시는 작은 빛 하나뿐이다. 얼굴에는 눈이 가장 먼저 보여야 한다.
+  const lamp=(x,y,w,h,col)=>path(()=>c.roundRect(x,y,w,h,3),col);
+  if(mark==='cheek')for(const x of[52,192])lamp(x,198,14,5,'#23e6f0');if(mark==='jaw')lamp(122,238,14,5,'#f9ee2c');if(mark==='temple')for(let i=0;i<3;i++)lamp(18+i*9,150,5,10,'#ff2f87');
   c.restore();
 }
 // 정수리에서 턱까지 고리로 이은 머리. 턱은 좁고 앞은 살짝 납작하다. cell은 그림에서 이 얼굴이 있는 자리 {u,v,w,h}이고 v는 위에서부터 잰다.

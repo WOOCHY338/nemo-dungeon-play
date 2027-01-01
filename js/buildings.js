@@ -90,11 +90,11 @@ const WALL=(basic)=>`{
     // 벽 좌표가 칸 경계에 딱 걸리면 점마다 다른 칸으로 읽혀 창문에 잡티가 생긴다. 아주 조금 비켜 읽는다.
     vec2 q=vWall+vec2(.0031,.0017),id=floor(q),f=fract(q),w=fwidth(vWall)*.75+.002;float blur=clamp((max(w.x,w.y)-.2)*2.6,0.0,1.0);
     vec2 lo,hi;float some,cover;
-    if(kind<1.5){lo=vec2(.05,.07);hi=vec2(.95,.93);some=.3;cover=.77;}else if(kind<2.5){lo=vec2(-.1,.3);hi=vec2(1.1,.82);some=.42;cover=.52;}
-    else if(kind<3.5){lo=vec2(.2,.24);hi=vec2(.8,.8);some=.5;cover=.34;}else if(kind<4.5){lo=vec2(.24,.05);hi=vec2(.76,.95);some=.34;cover=.47;}else{lo=vec2(.06,.1);hi=vec2(.94,.68);some=.9;cover=.5;}
+    if(kind<1.5){lo=vec2(.05,.07);hi=vec2(.95,.93);some=.18;cover=.77;}else if(kind<2.5){lo=vec2(-.1,.3);hi=vec2(1.1,.82);some=.26;cover=.52;}
+    else if(kind<3.5){lo=vec2(.2,.24);hi=vec2(.8,.8);some=.34;cover=.34;}else if(kind<4.5){lo=vec2(.24,.05);hi=vec2(.76,.95);some=.22;cover=.47;}else{lo=vec2(.06,.1);hi=vec2(.94,.68);some=.9;cover=.5;}
     float pane=nwBand(f.x,lo.x,hi.x,w.x)*nwBand(f.y,lo.y,hi.y,w.y);if(kind<4.5)pane=mix(pane,cover,blur);
     vec2 cell=kind<1.5?floor(id/vec2(2.0,1.0)):kind<2.5?floor(id/vec2(3.0,1.0)):id;float h=nwH(cell+seed*1.7),far=nwH(floor(q/vec2(3.0,4.0))+seed*2.3),on=mix(step(h,some),step(far,some)*.8,blur);
-    float tone=fract(h*37.0+far);vec3 light=tone<.5?vec3(1.0,.52,.16):tone<.68?vec3(1.0,.8,.5):tone<.86?nwNeon(floor(vFace.z+.5)):vec3(.3,.62,1.0);
+    float tone=fract(h*37.0+far);vec3 light=tone<.6?vec3(.9,.5,.2):tone<.93?vec3(.9,.72,.48):nwNeon(floor(vFace.z+.5))*.8; // 창은 따뜻한 불빛으로 모으고 네온 창은 드물게 둔다
     // 켜진 방: 천장 쪽이 밝고, 몇 칸은 블라인드가 내려와 있다
     vec2 g=(f-lo)/(hi-lo);float blind=step(.62,fract(h*71.0));light*=mix(.5,1.05,smoothstep(.0,.9,g.y));light*=mix(1.0,mix(.45,1.0,step(.5,fract(g.y*6.0))),blind*(1.0-blur)*step(.35,g.y));light*=1.0-.55*nwBand(g.x,.3+.3*h,.5+.3*h,.02)*step(g.y,.42)*(1.0-blur);
     // 꺼진 유리: 하늘빛이 비스듬히 비친다
@@ -106,7 +106,6 @@ const WALL=(basic)=>`{
       glass=vec3(.13,.13,.2)*(.7+.3*step(.5,fract(f.y*22.0)));on=1.0-shut;float awn=nwBand(f.y,.7,.79,w.y)*nwBand(f.x,.03,.97,w.x);wallc=mix(wallc,(step(.5,fract(f.x*8.0))>.5?a:vec3(.85,.83,.95))*bake,awn);
       float board=nwBand(f.y,.81,.95,w.y)*nwBand(f.x,.08,.92,w.x);wallc=mix(wallc,vec3(.012,.014,.04)*bake,board);nwGlow+=a*board*(nwBand(f.y,.81,.825,w.y)+nwBand(f.y,.935,.95,w.y))*.9;
     }else{float slab=nwBand(f.y,.0,.045,w.y)*(1.0-blur);wallc*=1.0-.35*slab;wallc*=.93+.14*nwH(floor(q/vec2(4.0,5.0))+seed);}
-    ${basic?'':'{float drip=nwN2(vec2(q.x*4.3+seed*3.0,q.y*.42))*.65+nwN2(q*vec2(9.0,1.3)+seed)*.35;wallc*=1.0-smoothstep(.55,.85,drip)*.3*(1.0-blur);wallc*=1.0-.28*(1.0-smoothstep(0.0,7.0,vTall))*nwN2(q*1.7+seed);}'}
     diffuseColor.rgb=mix(wallc,glass*bake,pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;nwGlow+=light*pane*on*.92;nwLit=pane*on;
   }
 }`;

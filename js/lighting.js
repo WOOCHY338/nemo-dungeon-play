@@ -218,20 +218,13 @@ uniform float uNwMirrorOn;
 float nwWide = 0.5, nwMid = 0.5; vec2 nwFine = vec2( 0.5 );
 // 바닥의 큰 얼룩
 void nwGround( inout vec3 n, inout float rough, inout vec3 color ) {
-	// 넓은 땅이 밋밋하지 않게 붓으로 덧칠한 듯한 큰 얼룩 두 단계만 얹는다
+	// 넓은 땅이 밋밋하지 않게 아주 옅은 큰 얼룩만 얹는다
 	float wide = texture2D( uNwSurface, nwFlat( n, vNwWorld ) * 0.017 ).a, up = step( 0.5, n.y );
 	nwWide = wide;
-	color *= 1.0 + ( smoothstep( 0.6, 0.62, wide ) * 0.16 - smoothstep( 0.4, 0.38, wide ) * 0.16 ) * mix( 0.45, 1.0, up );
+	color *= 1.0 + ( smoothstep( 0.45, 0.6, wide ) - 0.5 ) * 0.1 * up;
 	rough = vNwKind.z;
-	// 가까운 곳에만 노이즈로 때와 닳은 자국을 얹는다. 벽에는 흘러내린 자국이 세로로 난다.
-	float near = 1.0 - smoothstep( 26.0, 54.0, distance( cameraPosition, vNwWorld ) );
-	if ( near > 0.0 && vNwKind.x < 0.5 ) {
-		vec2 q = nwFlat( n, vNwWorld );
-		nwMid = texture2D( uNwSurface, up > 0.5 ? q * 0.083 : vec2( q.x * 0.31, q.y * 0.045 ) ).a;
-		if ( near > 0.35 ) nwFine = texture2D( uNwSurface, q * 0.45 ).xy;
-		float grime = nwMid * 0.7 + wide * 0.3, grain = nwFine.x * smoothstep( 0.35, 0.6, near );
-		color *= 1.0 - near * ( smoothstep( 0.52, 0.74, grime ) * 0.24 + smoothstep( 0.62, 0.9, grain ) * 0.1 );
-	}
+	// 물웅덩이 자리만 정한다. 때나 알갱이는 얹지 않는다: 카툰에서는 고른 면이 깨끗해 보인다.
+	if ( up > 0.5 && vNwKind.x < 0.5 ) nwMid = texture2D( uNwSurface, vNwWorld.xz * 0.083 ).a;
 }
 // 물결에 모인 빛무늬. 무늬 둘이 엇갈려 흐르며 겹치는 곳만 밝다.
 float nwCaustic( vec3 p ) {
@@ -271,7 +264,7 @@ export const LIGHT_GLSL = /* glsl */`
 	reflectedLight.indirectDiffuse += nwAmbient( nwN ) * diffuseColor.rgb;
 	#ifdef NW_HERO
 		float nwEdge = smoothstep( - 0.1, - 0.02, nwNL ) * ( 1.0 - smoothstep( 0.03, 0.08, nwNL ) ) * nwShade;
-		reflectedLight.directDiffuse += vec3( 0.5, 0.06, 0.16 ) * nwEdge * diffuseColor.rgb;
+		reflectedLight.directDiffuse += vec3( 0.2, 0.03, 0.08 ) * nwEdge * diffuseColor.rgb;
 	#endif
 	#ifdef NW_FACE
 		if ( nwLeaf > 0.0 ) reflectedLight.directDiffuse += uNwLightColor * diffuseColor.rgb * nwLeaf * ( 1.0 - nwOn ) * 0.22;
@@ -280,9 +273,9 @@ export const LIGHT_GLSL = /* glsl */`
 		if ( nwRough < 0.45 ) reflectedLight.directDiffuse += uNwLightColor * nwShade * step( 0.965 + nwRough * 0.05, max( dot( nwN, normalize( nwV + uNwLightDir ) ), 0.0 ) ) * 0.22;
 	#endif
 	#ifdef NW_HERO
-		// 테두리 빛: 한쪽은 하늘색, 한쪽은 자홍색으로 또렷하게 끊긴다
-		float nwRim = smoothstep( 0.66, 0.72, 1.0 - nwNV );
-		reflectedLight.indirectDiffuse += mix( vec3( 1.0, 0.12, 0.5 ), vec3( 0.1, 0.85, 0.95 ), step( 0.0, dot( nwN, vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) ) ) ) * nwRim * 0.5;
+		// 테두리 빛은 한쪽에만 얇고 은은하게 든다
+		float nwRim = smoothstep( 0.7, 0.78, 1.0 - nwNV ) * step( 0.15, dot( nwN, vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) ) );
+		reflectedLight.indirectDiffuse += vec3( 0.34, 0.46, 0.6 ) * nwRim * 0.4;
 	#endif
 `;
 
@@ -306,7 +299,7 @@ export const WATER_GLSL = /* glsl */`
 // 거울 높이와 다른 바닥에는 하늘만 옅게 비친다.
 export const WET_GLSL = /* glsl */`
 	if ( uNwWet > 0.0 && nwFlatN.y > 0.5 && vNwKind.z < 0.53 && vNwKind.x < 0.3 && vFogDepth < 70.0 ) {
-		float low = 1.0 - max( nwV.y, 0.0 ), pool = smoothstep( 0.49, 0.58, nwWide * 0.68 + nwMid * 0.32 ), film = mix( 0.3, 1.0, pool );
+		float low = 1.0 - max( nwV.y, 0.0 ), pool = smoothstep( 0.53, 0.58, nwWide * 0.68 + nwMid * 0.32 ), film = mix( 0.1, 0.8, pool );
 		float far = 1.0 - smoothstep( 40.0, 70.0, vFogDepth ), open = smoothstep( 0.25, 0.7, max( vColor.r, max( vColor.g, vColor.b ) ) );
 		vec2 w = ( nwFine - 0.5 ) * mix( 0.09, 0.012, pool );
 		float fr = ( 0.1 + 0.72 * low * low * ( 0.45 + 0.55 * low ) ) * film * far * uNwWet;

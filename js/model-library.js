@@ -4,9 +4,9 @@ import { clone } from '../lib/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { appearance } from '../shared/appearance.js';
 import { WeaponModels } from './weapon-models.js';
-import { MetalMaterials,steelTexture,implants } from './cyber.js';
+import { MetalMaterials,steelTexture } from './cyber.js';
 import { Outfit,OUTFIT_SHADE } from './player-style.js';
-import { puff,toonTexture } from './toon-shape.js';
+import { puff,toonTexture,beastTexture } from './toon-shape.js';
 import { CELL,drawFace,headShape } from './toon-heads.js';
 
 const BASE = new URL('../assets/models/', import.meta.url);
@@ -61,8 +61,8 @@ export class ModelLibrary {
     const total=3+this.manifest.textures.length+this.manifest.models.length,done=()=>report(++completed/total);report(completed/total);
     let heroDone;const hero=this.textures.has('player-pixels.png')?null:new Promise(r=>heroDone=r),textures=new T.TextureLoader(),loader=new GLTFLoader(),errors=[];
     const queue=[async()=>{this.items=await json('items.json');},async()=>{this.heroCatalog=await json('hero-catalog.json');},
-      ...this.manifest.textures.map(t=>async()=>{if(this.textures.has(t.file))return;let map=await textures.loadAsync(new URL(t.file,BASE).href);map.colorSpace=T.SRGBColorSpace;map=t.file==='player-pixels.png'?heroTexture(map):toonTexture(steelTexture(map,.16),{vivid:1.5});this.textures.set(t.file,map);if(t.file==='player-pixels.png')heroDone();}),
-      ...this.manifest.models.map(entry=>async()=>{if(this.templates.has(entry.id))return;const gltf=await loader.loadAsync(new URL(entry.file,BASE).href);if(entry.id==='player')await hero;tidy(gltf,entry.id!=='player');if(entry.id==='player')remodel(gltf);else gltf.scene.traverse(m=>{if(m.isMesh)m.geometry=puff(m.geometry);});this.templates.set(entry.id,{...gltf,entry});})];
+      ...this.manifest.textures.map(t=>async()=>{if(this.textures.has(t.file))return;let map=await textures.loadAsync(new URL(t.file,BASE).href);map.colorSpace=T.SRGBColorSpace;map=t.file==='player-pixels.png'?heroTexture(map):/^(roster|fire)-/.test(t.file)?beastTexture(map,t.file[0]==='f'):toonTexture(steelTexture(map,.16),{vivid:1.5});this.textures.set(t.file,map);if(t.file==='player-pixels.png')heroDone();}),
+      ...this.manifest.models.map(entry=>async()=>{if(this.templates.has(entry.id))return;const gltf=await loader.loadAsync(new URL(entry.file,BASE).href);if(entry.id==='player')await hero;tidy(gltf,entry.id!=='player');if(entry.id==='player')remodel(gltf);else gltf.scene.traverse(m=>{if(m.isMesh)m.geometry=puff(m.geometry,{power:3,grow:1.12});});this.templates.set(entry.id,{...gltf,entry});})];
     await Promise.all(Array.from({length:4},async()=>{while(queue.length){try{await queue.shift()();done();}catch(e){errors.push(e);}}}));
     if(errors.length)throw errors[0];
   }
@@ -101,7 +101,7 @@ export class ModelLibrary {
         mixer.stopAllAction();mixer.uncacheRoot(root);for(const s of own.values())s.dispose();if(clothPair){clothPair.basic.dispose();clothPair.high.dispose();this.materials.delete(clothPair);}
       }
     };
-    actor.sample('idle',0);if(id==='player'){actor.outfit=new Outfit(actor,this.outfitPairs,this.outfitPairs.glow);this.applyAppearance(actor);}else actor.kit=implants(actor,id);dress(plain);return actor;
+    actor.sample('idle',0);if(id==='player'){actor.outfit=new Outfit(actor,this.outfitPairs,this.outfitPairs.glow);this.applyAppearance(actor);}dress(plain);return actor;
   }
   applyAppearance(actor,value,gear={}){
     const choice=appearance(value);actor.appearance=choice;
