@@ -8,6 +8,7 @@
 
 import { Noise, rand2D, mulberry32 } from './noise.js';
 import { PLAZA, isPlazaProtected, plazaBlock, plazaSpawn, inPond, pondBlock, protectedDistance } from './plaza.js';
+import { KOREA_X, koreaColumn } from './korea-terrain.js';
 import {
   AIR, GRASS, DIRT, STONE, SAND, GRAVEL, SNOW, LOG, LEAVES, WATER, BEDROCK,
   SPRUCE_LOG, SPRUCE_LEAVES,
@@ -168,6 +169,7 @@ export class WorldGen {
   }
 
   columnInfo(x, z) {
+    if (x < KOREA_X) return koreaColumn(this, x, z);
     const land = this._landHeight(x, z);
     let h = land.h;
     let waterTop = SEA;

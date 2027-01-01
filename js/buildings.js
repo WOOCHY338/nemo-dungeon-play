@@ -10,6 +10,9 @@ import { LAMPS,alongWay,roadHits,VERGE } from '../shared/roads.js';
 import { HIGHWAYS,RING_HALF,RAMP_HALF,highwayGap,highwayHits } from '../shared/highway.js';
 import { LIGHT,lightGap } from '../shared/light-city.js';
 import { PROPS,WIRES,ARCHES,drawWire,drawArch } from './light-props.js';
+import { BEOM,beomGap } from '../shared/beom-city.js';
+import { beom } from './beom-build.js';
+import { drawLanterns,drawWall,drawFence,drawCanal } from './korea-props.js';
 import { drawBridge } from './light-bridge.js';
 import { HANDHELD } from './device.js';
 import { roomInside } from './venue-rooms.js';
@@ -20,7 +23,7 @@ const NEAR=165; // 거리의 물건과 방 안을 그리는 거리(칸 한가운
 // 고속도로 난간의 단면 [바깥쪽으로, 위로] 둘씩과 색. neon은 길마다 다른 빛이다. 울퉁불퉁한 블록 옆면을 매끈하게 덮는다.
 const RAIL=[[[-1.02,-.7],[-.92,.72],0x3a3f6c],[[-.92,.72],[-.9,.86],'neon'],[[-.9,.86],[-.78,1.12],0x59608c],[[-.78,1.12],[.5,1.12],0x59608c],[[.5,1.12],[.82,.8],0x59608c],[[.82,.8],[.9,.3],0x2c3058],[[.9,.3],[.9,.06],'neon'],[[.9,.06],[.9,-1.25],0x454c7c],[[.9,-1.25],[.9,-1.4],0xffdc1c],[[.9,-1.4],[.45,-2.2],0x2c3058],[[.45,-2.2],[-1.3,-2.2],0x1a1c30]];
 const RAILS=new Map();
-const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1],TALL=[1,3.2,3.4,3.1,7.5,5,1],c0=new T.Color(),c1=new T.Color(),_view=new T.Frustum(),_pv=new T.Matrix4();
+const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1,.62,1.5,1.9],TALL=[1,3.2,3.4,3.1,7.5,5,1,1,1,1],c0=new T.Color(),c1=new T.Color(),_view=new T.Frustum(),_pv=new T.Matrix4();
 // 도형을 모으는 곳. at으로 놓을 자리와 방향을 정하고 u,y,v 좌표로 그린다.
 export class Shell{
   constructor(){this.p=[];this.n=[];this.c=[];this.uv=[];this.f=[];this.i=[];this.lit=[];this.bits=[[],[],[]];this.shade=[];}
@@ -54,7 +57,7 @@ export class Shell{
     if(round){const k=Math.max(3,Math.round(U))/U;for(const e of m)e.U*=k;U*=k;}m.push({...m[0],U});
     for(let j=0;j<=t.n;j++){const k=j/t.n;cut(t,k,q);const cs=Math.cos(q.t),sn=Math.sin(q.t),y=t.y0+(t.y1-t.y0)*k,k1=Math.min(1,k+.05),k0=Math.max(0,k-.05),wa=cut(t,k1,{}),wb=cut(t,k0,{}),lean=-((wa.w-wb.w)/((k1-k0)*(t.y1-t.y0))),row=[];
       for(const e of m){const a=e.sx*(q.w-q.c)+e.a*q.c,b=e.sz*(q.d-q.c)+e.b*q.c,l=Math.hypot(1,lean),yy=y+(j===t.n&&t.tilt?t.tilt*b/q.d:0);
-        row.push(this.put(q.u+a*cs-b*sn,yy,q.v+a*sn+b*cs,(e.a*cs-e.b*sn)/l,lean/l,(e.a*sn+e.b*cs)/l,e.U,t.kind===SHOP?k:yy/TALL[t.kind],color,t.kind,t.glow));}rows.push(row);}
+        row.push(this.put(q.u+a*cs-b*sn,yy,q.v+a*sn+b*cs,(e.a*cs-e.b*sn)/l,lean/l,(e.a*sn+e.b*cs)/l,e.U,t.kind===SHOP||t.kind>6?k:yy/TALL[t.kind],color,t.kind,t.glow));}rows.push(row);}
     for(let j=0;j<t.n;j++)for(let i=0;i+1<m.length;i++){const a=rows[j][i],b=rows[j][i+1],d=rows[j+1][i],c=rows[j+1][i+1];this.i.push(a,d,c,a,c,b);}
     const lid=(row,up,col)=>{const at=row.slice(0,-1).map(i=>[this.p[i*3],this.p[i*3+1],this.p[i*3+2]]),first=this.p.length/3,l=Math.hypot(1,t.tilt/q.d||0),x=this.x,y=this.y,z=this.z,fx=this.fx,fz=this.fz;
       for(const [X,Y,Z]of at){const dx=X-x,dz=Z-z;this.put(dx*fz-dz*fx,Y-y,dx*fx+dz*fz,0,up/l,up>0?-(t.tilt/q.d||0)/l:0,0,0,col,PLAIN,t.glow);}for(let i=1;i+1<at.length;i++)up>0?this.i.push(first,first+i+1,first+i):this.i.push(first,first+i,first+i+1);};
@@ -94,7 +97,18 @@ vec3 nwNeon(float i){return i<.5?vec3(.02,.76,1.0):i<1.5?vec3(1.0,.03,.29):i<2.5
 const WALL=(basic)=>`{
   float kind=floor(vFace.x+.5),seed=floor(vFace.y+.5);vec3 bake=diffuse*${basic?'vBake':'1.0'};
   if(kind<.5){if(vFace.w>.5){nwGlow=vColor*${basic?'1.0':'0.95'};diffuseColor.rgb=vec3(0.0);nwLit=1.0;}}
-  else if(kind>5.5){
+  else if(kind>6.5){
+    vec2 q=vWall,f=fract(q),w=fwidth(q)*.8+.002;float blur=clamp((max(w.x,w.y)-.3)*2.2,0.0,1.0);
+    if(kind<7.5){ // 기와: 둥근 수키와 줄과 겹친 자국. 처마 쪽은 네온에 젖어 빛난다
+      float r=sin(f.x*3.14159),tile=mix(smoothstep(.1,.95,r),.6,blur),lap=nwBand(f.y,.0,.12,w.y)*(1.0-blur);diffuseColor.rgb*=(.55+.85*tile)*(1.0-.4*lap);nwGlow+=nwNeon(floor(vFace.z+.5))*(.05+.1*pow(tile,3.0))*(1.0-blur*.5);
+    }else if(kind<8.5){ // 단청: 초록 바탕에 붉고 푸른 꽃과 흰 줄
+      vec2 c=vec2((f.x-.5)*1.7,(f.y-.5)*1.0);float d=length(c),a=atan(c.y,c.x),petal=.3+.05*cos(a*6.0),m=max(w.x,w.y);vec3 j=vec3(.015,.28,.2);j=mix(j,vec3(.02,.1,.5),step(abs(f.x-.5),.5)*step(.38,abs(f.x-.5)));j=mix(j,vec3(.75,.06,.07),1.0-smoothstep(petal,petal+m,d));j=mix(j,vec3(1.0,.62,.1),1.0-smoothstep(.15,.15+m,d));j=mix(j,vec3(.95,.93,.85),nwBand(f.x,.1,.125,w.x)+nwBand(f.x,.875,.9,w.x));j=mix(j,vec3(.5,.03,.05),1.0-nwBand(f.y,.13,.87,w.y));j=mix(j,vec3(.16,.19,.17),blur*.8);diffuseColor.rgb=j*${basic?'vBake':'1.0'};nwGlow+=j*.3;
+    }else{ // 창호지 창: 나무 기둥 사이의 살창으로 등불이 비친다
+      vec2 id=floor(q);float h=nwH(id+seed*1.3),pane=nwBand(f.x,.09,.91,w.x)*nwBand(f.y,.16,.9,w.y),bars=1.0-nwBand(fract(f.x*5.0),.1,.9,w.x*5.0)*nwBand(fract(f.y*4.0),.1,.9,w.y*4.0);bars=mix(bars,.3,clamp(max(w.x*5.0,w.y*4.0)*1.6-.3,0.0,1.0));float door=nwBand(f.x,.485,.515,w.x),on=step(.16,h);
+      vec3 light=mix(vec3(1.0,.52,.17),vec3(1.0,.72,.38),fract(h*17.0));light=mix(light,nwNeon(floor(vFace.z+.5)),step(.82,fract(h*31.0))*.7);light*=.62+.4*smoothstep(1.0,.1,distance(f,vec2(.5+.2*(h-.5),.6)));float man=step(.7,fract(h*53.0))*(1.0-smoothstep(.07,.09,length((f-vec2(.5,.52))*vec2(1.0,1.4))))+step(.7,fract(h*53.0))*nwBand(f.x,.36,.64,.03)*step(f.y,.42);light*=1.0-.5*clamp(man,0.0,1.0)*(1.0-blur);
+      float lit=pane*on*(1.0-max(bars,door));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.08,.12)*${basic?'vBake':'1.0'},pane*(1.0-on)*(1.0-bars));diffuseColor.rgb*=1.0-lit;nwGlow+=light*lit*.95;nwLit=lit;
+    }
+  }else if(kind>5.5){
     vec2 q=vWall;float t=uCity*.12+seed*.1,s=fract(q.x*.9+q.y*1.4-t),w=fwidth(q.x*.9+q.y*1.4)*1.2+.004;vec3 a=vColor,b=nwNeon(floor(vFace.w+.5));
     vec3 c=mix(a,b,nwBand(s,.45,.95,w));c=mix(c,vec3(1.0),nwBand(s,.45,.49,w)*.8);float r=distance(q,vec2(.5+.22*sin(t*1.7),.5+.2*cos(t*1.3)));c=mix(c,vec3(1.0,.95,.9),(1.0-smoothstep(.13,.13+w*2.0,r)));c=mix(c,a*.25,nwBand(r,.16,.19,w));
     nwGlow=c*.9;diffuseColor.rgb=vec3(0.0);nwLit=1.0;
@@ -160,11 +174,12 @@ export class Buildings{
     for(const b of list){yield;shell.building(b);if(b.venue){const near=part(b.cx,b.cz);near.at(b.cx,b.floor+1,b.cz,b.face,b.spec);roomInside(near,b.venue);yield;}const t=b.tiers[0];if(t.kind!==SHOP||b.venue)continue;const n=Math.floor(b.spec.r*16),flat=t.c<Math.min(t.w0,t.d0)*.6;if(!flat)continue;
       for(const [k,[a,e]]of[[0,1],[1,0],[-1,0],[0,-1]].entries()){const W=(a?t.d0:t.w0)-t.c,out=(a?t.w0:t.d0)+.42,count=Math.max(1,Math.floor(W*2/5));for(let m=0;m<count;m++){if((n+k*5+m*3)%4===3)continue;const s=(m-(count-1)/2)*(W*2/count),u=a*out+(a?0:s),v=e*out+(a?s:0),[fx,fz]=b.face;signs.push({x:b.cx+u*fz+v*fx,y:b.floor+1+4.42,z:b.cz-u*fx+v*fz,f:[a*fz+e*fx,-a*fx+e*fz],w:1.7,h:.62,i:(n+k*5+m*7)%16});}}}
     for(const t of TOWNS){const c=t.at(0,0);if(!own(c.x,c.z))continue;for(const b of townHouses(t)){yield;shell.building(b);}for(const s of shopsOf(t)){yield;s(shell);}}
-    for(const l of LAMPS){if(!own(l.x,l.z))continue;const q=this.world.gen.columnInfo(l.x,l.z);if(q.waterTop>q.h&&lightGap(l.x,l.z)>0||highwayGap(l.x+.5,l.z+.5)<=1.5)continue;const n=(l.x*7+l.z*3)&3;shell.at(l.x+.5,l.y+1,l.z+.5,l.out,{r:.5,neon:NEONS[n%2],main:0x4a5284}).lamp(NEONS[n%2]);}
+    for(const l of LAMPS){if(!own(l.x,l.z))continue;const q=this.world.gen.columnInfo(l.x,l.z);if(q.waterTop>q.h&&lightGap(l.x,l.z)>0&&beomGap(l.x,l.z)>0||highwayGap(l.x+.5,l.z+.5)<=1.5)continue;const n=(l.x*7+l.z*3)&3;shell.at(l.x+.5,l.y+1,l.z+.5,l.out,{r:.5,neon:NEONS[n%2],main:0x4a5284}).lamp(NEONS[n%2]);}
     for(const [n,w]of HIGHWAYS.entries())for(const side of[-1,1]){yield;shell.rail(w,n,side,own);}
     yield*drawBridge(shell,own);
     // 라이트 시티의 거리: 멀리서는 보이지 않는 작은 것들이라 따로 모아 가까울 때만 그린다.
     if(lightGap(x0+TILE/2,z0+TILE/2)<TILE){for(const p of PROPS)if(own(p.x,p.z)){const near=part(p.x,p.z);near.at(p.x,LIGHT.floor+1,p.z,p.face,p.q);p.draw(near,p.q);if(near.p.length%5<1)yield;}yield;for(const w of WIRES)if(own(w.x,w.z)){drawWire(part(w.x,w.z),w);yield;}for(const p of ARCHES)if(own(p.x,p.z))drawArch(shell,p);}
+    if(beomGap(x0+TILE/2,z0+TILE/2)<TILE){const c=beom();drawWall(shell,own);yield;drawFence(shell,own);yield;for(const p of c.props)if(own(p.x,p.z)){const near=part(p.x,p.z);near.at(p.x,BEOM.floor+1,p.z,p.face,p.q);p.draw(near,p.q);if(near.p.length%5<1)yield;}yield;for(const q of quarters)drawCanal(q,(x,z)=>own(x,z)&&part(x,z)===q);yield;for(const w of c.wires)if(own(w.x,w.z)){drawLanterns(part(w.x,w.z),w);yield;}}
     const road=yield*paveTile(this.world.gen,own);
     if(!shell.p.length&&!quarters.some(q=>q.p.length)&&!road)return null;yield;const mesh=new T.Mesh(shell.build(),this.basic);mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;this.root.add(mesh);const shade=[this.caster(shell,mesh)];const board=signs.length?boardMesh(signs):null;if(board){board.matrixAutoUpdate=false;this.root.add(board);}yield;const detail=[];for(const near of quarters)if(near.p.length){const m=new T.Mesh(near.build(),this.basic);m.receiveShadow=true;m.matrixAutoUpdate=false;this.root.add(m);detail.push(m);yield;shade.push(this.caster(near,m));yield;}let pave=null;if(road){pave=new T.Mesh(road,this.road.basic);pave.receiveShadow=true;pave.matrixAutoUpdate=false;this.root.add(pave);}return {mesh,board,detail,pave,shade};
   }

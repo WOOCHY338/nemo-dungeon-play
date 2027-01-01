@@ -11,7 +11,7 @@ const DARK=0x1a1c30,STEEL=0x59608c,PALE=0xe4e2f4,WOOD=0x8a5a3c,LEAF=0x2f8f6a,[CY
 let seed=20261231;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;},pick=l=>l[rnd()*l.length|0];
 const legs=(b,w,d,h,c=STEEL)=>{for(const s of[-1,1])for(const e of[-1,1])b.box(s*w,h/2,e*d,.12,h,.12,c);};
 // 물건의 생김새. r은 차지하는 반지름, h는 막히는 높이(0이면 지나갈 수 있다)
-const KINDS={
+export const KINDS={
   // 라면, 꼬치 노점: 줄무늬 차양과 김 나는 솥, 등
   stall:{r:1.35,h:3,draw(b,q){b.box(0,.5,.2,2.5,1,1.1,q.c).box(0,1.04,.2,2.7,.1,1.3,PALE).box(0,.5,.78,2.4,.12,.06,q.n,{glow:.95});legs(b,1.2,.6,2.7);for(let i=-3;i<=3;i++)b.box(i*.42,2.85,.15,.42,.1,1.9,i%2?PALE:q.n2,{rx:.16});b.tube(-.6,1.3,.1,.32,.42,DARK,{sides:10}).tube(-.6,1.52,.1,.27,.05,0xffa040,{sides:10,glow:.7});for(let i=0;i<4;i++)b.box(.2+i*.24,1.22,.2,.14,.28,.14,[0xff7a3a,0xffd25a,0x7ae0a0,0xff5a7a][i]);
     for(const s of[-1,1])b.ball(s*1.05,2.42,.95,.17,0xffb04a,.95);b.box(0,3.35,.5,2,.7,.14,DARK).box(0,3.35,.58,1.8,.5,.04,q.n,{glow:.95}).tube(0,.36,1.35,.2,.72,STEEL).tube(.9,.36,1.35,.2,.72,STEEL).tube(-.9,.36,1.35,.2,.72,STEEL);}},

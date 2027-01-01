@@ -1,6 +1,6 @@
 // keepers.js — 도시 가게의 주인, 벽에 걸린 무기, 계산대의 약병, 간판. 부딪히거나 규칙에 영향을 주지 않는다.
 import * as T from '../lib/three.module.js';
-import { TOWNS } from '../shared/towns.js';
+import { townOf } from '../shared/towns.js';
 import { WEAPONS } from '../shared/arms.js';
 import { shape,METAL } from './cyber.js';
 import { Showcase } from './rides.js';
@@ -13,7 +13,7 @@ export class Keepers{
   clear(){this.show3?.dispose();this.show3=null;for(const a of this.actors)a.model.dispose();for(const s of this.signs){s.material.map.dispose();s.material.dispose();}this.root.clear();this.goods.clear();this.root.add(this.goods);this.actors=[];this.arms=[];this.props=[];this.signs=[];}
   show(region){
     this.clear();if(!this.library?.templates.has('player'))return;
-    for(const s of TOWNS[region-1].shops){
+    for(const s of townOf(region).shops){
       const [fx,fz]=s.facing,turn=Math.atan2(fx,fz),place=(o,a,h,b)=>{o.position.set(s.keeperAt.x+fz*a+fx*b,s.keeperAt.y+h,s.keeperAt.z-fx*a+fz*b);o.rotation.y=turn;(o.isSprite?this.root:this.goods).add(o);return o;};
       const model=this.library.actor('player'),{min,max}=model.entry.bounds;for(const m of model.meshes)if(m.name==='Base_Weapon'||m.name.startsWith('Equip_'))m.visible=false;
       model.root.scale.setScalar(1.8/(max[1]-min[1]));this.library.applyAppearance(model,s.look,{});

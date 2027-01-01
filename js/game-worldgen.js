@@ -3,7 +3,9 @@
 // 서버 충돌(server terrain.mjs)과 클라이언트 화면이 같은 이 파일을 쓴다.
 import { WorldGen, CHUNK, HEIGHT } from './worldgen.js';
 import { AIR, GRASS, DIRT, STONE, COBBLE, LOG, LEAVES, PLANKS, SNOW, GRAVEL, WATER, GLASS, STONE_BRICKS, CUT_SANDSTONE, BRICK, ICE, SNOW_GRASS, SPRUCE_LOG, SPRUCE_LEAVES, SAND, SANDSTONE, BASALT, MAGMA, SEA_BRICKS, CORAL, CITY_ROOF, CITY_BRASS, CITY_GREEN, CITY_PURPLE, BUILDING } from './blocks.js';
-import { REGIONS } from '../shared/regions.js';
+import { REGIONS,AREAS,KOREA,regionOf } from '../shared/regions.js';
+import { BEOM,beomGap,canalDistance,inPalace,PALACE,PAGODA } from '../shared/beom-city.js';
+import { beom,wallAt,fenceAt } from './beom-build.js';
 import { DUNGEON_Z, dungeonNear, lampsNear, lampLight } from '../shared/dungeons.js';
 import { protectedDistance } from './plaza.js';
 import { buildingsIn } from './city.js';
@@ -11,7 +13,7 @@ import { townBlock,townFloor,TOWN_TOP } from './town-blocks.js';
 import { roadsIn,roadDistance,roadHits,lampAt,alongWay,ROAD_HALF,VERGE } from '../shared/roads.js';
 import { highwaysIn,highwayHits,highwayGap,RING_HALF,RAMP_HALF,BRIDGE } from '../shared/highway.js';
 import { bed } from '../shared/pavement.js';
-import { TOWNS } from '../shared/towns.js';
+import { townOf } from '../shared/towns.js';
 import { LIGHT,lightGap,LIGHT_PARK } from '../shared/light-city.js';
 import { BRIDGE_CELLS,SPAN } from './light-bridge.js';
 import { PROP_CELLS } from './light-props.js';
@@ -19,12 +21,12 @@ import { stationBlock,stationCell,stationsNear,inHall,HALL_TOP,CANOPY,APRON,pylo
 import { stationOf,LINES,poseAt,FOOT } from '../shared/rail.js';
 import { TOWER_GATE } from '../shared/tower.js';
 const idx=(x,y,z)=>x+z*CHUNK+y*CHUNK*CHUNK;
-const GATE_BLOCKS=[[COBBLE,LOG],[STONE_BRICKS,LEAVES],[CUT_SANDSTONE,BRICK],[ICE,SNOW],[BASALT,MAGMA],[SEA_BRICKS,CORAL]];
+const GATE_BLOCKS=[[COBBLE,LOG],[STONE_BRICKS,LEAVES],[CUT_SANDSTONE,BRICK],[ICE,SNOW],[BASALT,MAGMA],[SEA_BRICKS,CORAL],[SEA_BRICKS,PLANKS],[LOG,CITY_GREEN],[STONE_BRICKS,SNOW],[CUT_SANDSTONE,CITY_PURPLE]];
 // 구조물 자리: 반지름 안은 평평하게, 그 밖은 한 칸 멀어질 때마다 한 칸까지만 높이가 달라지게 깎거나 채워 걸어서 오갈 수 있게 한다.
 const BLEND=9,SLOPE=9,_c={};
 // 길바닥 블록은 검은 바닥과 돌 갓길뿐이다. 차선과 매끈한 노면은 road-mesh.js가 그 위에 덮는다.
 const roadTop=d=>d<ROAD_HALF+1.3?BASALT:STONE_BRICKS;
-export const SITES=REGIONS.flatMap((r,i)=>[...(r.camp.radius?[{kind:'camp',region:r.id,x:Math.floor(r.camp.x),z:Math.floor(r.camp.z),floor:r.camp.y-1,radius:r.camp.radius,town:TOWNS[i]}]:[]),
+export const SITES=AREAS.flatMap((r,i)=>[...(r.camp.radius?[{kind:'camp',region:r.id,x:Math.floor(r.camp.x),z:Math.floor(r.camp.z),floor:r.camp.y-1,radius:r.camp.radius,town:townOf(r.id)}]:[]),
  {kind:'gate',region:r.id,x:Math.floor(r.gate.x),z:Math.floor(r.gate.z),floor:r.gate.y-1,radius:5,facing:r.gate.facing,blocks:GATE_BLOCKS[i]}]);
 const noise=(x,z)=>{let h=Math.imul(x,374761393)^Math.imul(z,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
 // 구역의 땅을 바꾸는 규칙. n은 그 칸의 무늬 값(0~1)이고 구역 가장자리 8칸은 섞여서 끝난다.
@@ -40,7 +42,9 @@ const PAINT={
  },
  6:(n,x,z,b)=>n>.93?CORAL:n>.8?SANDSTONE:SAND,
 };
-const PAINTED=REGIONS.filter(r=>PAINT[r.id]);
+// 코리아 아일랜드: 나루의 모래밭, 대숲의 낙엽, 백호산의 눈, 궁궐 터의 박석
+Object.assign(PAINT,{9:(n,x,z,b)=>n>.72?SAND:n>.66?GRAVEL:null,10:(n,x,z,b)=>n>.7?DIRT:n>.62?COBBLE:null,11:(n,x,z,b)=>n>.45?SNOW:n>.3?STONE:null,12:(n,x,z,b)=>n>.5?STONE_BRICKS:n>.38?CUT_SANDSTONE:n>.3?COBBLE:null});
+const PAINTED=AREAS.filter(r=>PAINT[r.id]);
 // 구조물 블록. h는 바닥 위 높이(1부터), 돌려주는 값이 null이면 비운다. 도시 건물은 town-blocks.js에 있다.
 // 문: 뒤가 막힌 두꺼운 벽 가운데가 뚫려 있고 안쪽에 빛나는 면(클라이언트)이 있다. a는 옆 방향, b는 앞쪽이 +.
 function gateBlock(a,b,h,[main,trim]){
@@ -52,7 +56,7 @@ function gateBlock(a,b,h,[main,trim]){
 export class GameWorldGen extends WorldGen{
  *generateSteps(chunk){
   if(chunk.cz*CHUNK>=DUNGEON_Z){yield* this.dungeonSteps(chunk);return;}
-  yield* super.generateSteps(chunk);yield* this.siteSteps(chunk);yield* this.lightSteps(chunk);yield* this.roadSteps(chunk);yield* this.citySteps(chunk);yield* this.towerSteps(chunk);yield* this.highwaySteps(chunk);yield* this.bridgeSteps(chunk);yield* this.railSteps(chunk);
+  yield* super.generateSteps(chunk);yield* this.siteSteps(chunk);yield* this.lightSteps(chunk);yield* this.beomSteps(chunk);yield* this.roadSteps(chunk);yield* this.citySteps(chunk);yield* this.towerSteps(chunk);yield* this.highwaySteps(chunk);yield* this.bridgeSteps(chunk);yield* this.railSteps(chunk);
  }
  *dungeonSteps(chunk){
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,d=dungeonNear(x0,z0)??dungeonNear(x0+CHUNK-1,z0);if(!d)return;
@@ -60,7 +64,7 @@ export class GameWorldGen extends WorldGen{
  }
  // 길과 역 옆에는 나무를 심지 않고, 무너진 우주항의 나무는 열에 하나만 남긴다.
  treeScale(x,z){
-  if(lightGap(x,z)<16)return 0;
+  if(lightGap(x,z)<16||beomGap(x,z)<16)return 0;
   if(roadDistance(x+.5,z+.5)<VERGE+SLOPE+3||highwayGap(x+.5,z+.5)<4||stationsNear(x,z,x,z,15).some(s=>{const [A,B]=stationCell(s,x,z);return Math.abs(A)<=FOOT.a+3&&B>=FOOT.b0-3&&B<=FOOT.b1+12;}))return 0;
   const r=REGIONS[1];return Math.hypot(x-r.center.x,z-r.center.z)<r.radius+25?.1:1;
  }
@@ -71,7 +75,7 @@ export class GameWorldGen extends WorldGen{
   for(let z=0;z<CHUNK;z++)for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,hit=roadHits(wx+.5,wz+.5,VERGE+SLOPE)[0];if(!hit||protectedDistance(wx,wz)<=0)continue;yield;
    const site=Math.min(...SITES.map(s=>Math.hypot(wx-s.x,wz-s.z)-s.radius));if(site<=.3)continue;
-   const light=lightGap(wx,wz)<=0;if(light&&hit.d>VERGE)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h&&!light,{d,s}=hit,y=light?hit.y:bed(wx+.5,wz+.5,hit.y);let top=Math.min(HEIGHT-2,h+22);for(;top>1;top--){const b=data[idx(x,top,z)];if(b!==AIR&&b!==WATER&&!isTree(b))break;}
+   const light=lightGap(wx,wz)<=0||beomGap(wx,wz)<=0;if(light&&hit.d>VERGE)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h&&!light,{d,s}=hit,y=light?hit.y:bed(wx+.5,wz+.5,hit.y);let top=Math.min(HEIGHT-2,h+22);for(;top>1;top--){const b=data[idx(x,top,z)];if(b!==AIR&&b!==WATER&&!isTree(b))break;}
    if(top<h-1&&protectedDistance(wx,wz)>16&&site>BLEND+1)top=h;
    if(d>VERGE){ // 비탈
     if(wet)continue;const r=Math.floor(d-VERGE)+1,level=Math.max(y-r,Math.min(y+r-1,top));if(level===top)continue;
@@ -116,7 +120,7 @@ export class GameWorldGen extends WorldGen{
  }
  // 라이트 시티의 땅. 둥그스름한 터를 평평하게 고르고 바다 쪽은 부두로 메운다. 바깥 14칸은 한 칸씩 이어지는 비탈이다.
  *lightSteps(chunk){
-  const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data,floor=LIGHT.floor,town=TOWNS[6],cx=Math.floor(LIGHT.camp.x),cz=Math.floor(LIGHT.camp.z);if(lightGap(x0+CHUNK/2,z0+CHUNK/2)>CHUNK+16)return;
+  const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data,floor=LIGHT.floor,town=townOf(LIGHT.id),cx=Math.floor(LIGHT.camp.x),cz=Math.floor(LIGHT.camp.z);if(lightGap(x0+CHUNK/2,z0+CHUNK/2)>CHUNK+16)return;
   for(let z=0;z<CHUNK;z++){yield;for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,out=Math.ceil(lightGap(wx,wz));if(out>14)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h,at=y=>idx(x,y,z);if(out>0&&wet)continue;
    const level=out>0?Math.max(floor-out,Math.min(floor+out,h)):floor,skin=data[at(h)];if(out>0&&level===h)continue;
@@ -130,6 +134,24 @@ export class GameWorldGen extends WorldGen{
     for(const [tx,tz]of[[-7,-7],[6,-7],[-7,6],[7,5],[0,-9],[-9,0],[9,0]]){const a=wx-Math.floor(LIGHT_PARK.x)-tx,b=wz-Math.floor(LIGHT_PARK.z)-tz,r=Math.hypot(a,b);if(!a&&!b)for(let k=1;k<=4;k++)data[at(level+k)]=LOG;if(r<2.6)for(let k=3;k<=6;k++)if(Math.hypot(r,(k-4.6)*1.1)<2.5&&!data[at(level+k)])data[at(level+k)]=LEAVES;}
    }
    if(Math.abs(dx)<=11&&Math.abs(dz)<=11){const {out:o,side:s}=town,u=dx*o[0]+dz*o[1],v=dx*s[0]+dz*s[1];data[at(level)]=townFloor(u,v,noise(wx,wz),7);for(let k=1;k<=TOWN_TOP;k++){const b=townBlock(u,v,k,7);if(b)data[at(level+k)]=b;}}
+  }}
+ }
+ // 범 시티의 땅: 박석을 깐 평평한 터, 네온 물길, 성벽, 궁궐 담장과 거리의 물건
+ *beomSteps(chunk){
+  const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data,floor=BEOM.floor,town=townOf(BEOM.id),cx=Math.floor(BEOM.camp.x),cz=Math.floor(BEOM.camp.z);if(beomGap(x0+CHUNK/2,z0+CHUNK/2)>CHUNK+16)return;const {cells}=beom();
+  for(let z=0;z<CHUNK;z++){yield;for(let x=0;x<CHUNK;x++){
+   const wx=x0+x,wz=z0+z,px=wx+.5,pz=wz+.5,out=Math.ceil(beomGap(px,pz));if(out>14)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h,at=y=>idx(x,y,z);if(out>0&&wet)continue;
+   const level=out>0?Math.max(floor-out,Math.min(floor+out,h)):floor,skin=data[at(h)];if(out>0&&level===h)continue;
+   for(let y=level+1;y<=Math.min(HEIGHT-2,Math.max(h,level)+20);y++)data[at(y)]=AIR;for(let y=Math.min(h,level);y<level;y++)data[at(y)]=wet?STONE_BRICKS:y>level-3?DIRT:STONE;
+   if(out>0){data[at(level)]=skin||GRASS;continue;}
+   if(wallAt(px,pz)){data[at(level)]=STONE_BRICKS;for(let k=1;k<=7;k++)data[at(level+k)]=BUILDING;continue;}
+   const dx=wx-cx,dz=wz-cz,canal=canalDistance(px,pz),palace=inPalace(px,pz),prop=cells.get(wx+','+wz),tower=Math.hypot(px-PAGODA.x,pz-PAGODA.z);
+   const pond=palace&&Math.abs(px-BEOM.x+24)<10&&Math.abs(pz-BEOM.z+97)<11.5;
+   if(pond||canal<4&&roadDistance(px,pz)>VERGE+.3){data[at(level)]=WATER;data[at(level-1)]=WATER;data[at(level-2)]=SAND;if(!pond)continue;}
+   else if(palace){const mid=Math.abs(px-BEOM.x),path=mid<3.2&&pz<BEOM.z-58;data[at(level)]=path?mid<1.1?CUT_SANDSTONE:STONE_BRICKS:pz>BEOM.z-79||mid<16?noise(wx>>1,wz>>1)<.5?STONE_BRICKS:CUT_SANDSTONE:mid>34||pz<BEOM.z-106?GRASS:SAND;if(fenceAt(px,pz))for(let k=1;k<=4;k++)data[at(level+k)]=BUILDING;}
+   else data[at(level)]=tower<14.5?Math.abs(tower-12.6)<.7?CITY_BRASS:CUT_SANDSTONE:canal<7.4?(wx&3)?CUT_SANDSTONE:PLANKS:out>-7?(wx+wz)%4?STONE_BRICKS:COBBLE:noise(wx>>1,wz)<.2?CUT_SANDSTONE:noise(wx,wz>>1)<.12?COBBLE:STONE_BRICKS;
+   if(prop)for(let k=1;k<=prop;k++)data[at(level+k)]=BUILDING;
+   if(Math.abs(dx)<=11&&Math.abs(dz)<=11){const {out:o,side:s}=town,u=dx*o[0]+dz*o[1],v=dx*s[0]+dz*s[1];data[at(level)]=townFloor(u,v,noise(wx,wz),BEOM.id);for(let k=1;k<=TOWN_TOP;k++){const b=townBlock(u,v,k,BEOM.id);if(b)data[at(level+k)]=b;}}
   }}
  }
  // 전철역, 선로 기둥, 열차가 지나갈 빈자리. 역 건물 둘레의 땅만 평평하게 고르고 나머지 땅은 그대로 둔다.
@@ -191,7 +213,7 @@ export class GameWorldGen extends WorldGen{
   for(let z=0;z<CHUNK;z++){yield;for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,{h}=this.columnInfo(wx,wz);if(protectedDistance(wx,wz)<=0)continue;
    if(paint){const d=Math.hypot(wx-paint.center.x,wz-paint.center.z),ground=data[idx(x,h,z)];
-    if(d<paint.radius+8&&(ground===GRASS||paint.id>4&&[DIRT,STONE,SAND,GRAVEL].includes(ground))){const n=noise(wx>>1,wz>>1)*.6+noise(wx,wz)*.4,edge=Math.max(0,(d-paint.radius)/8),b=n>edge*.9+(paint.id>4?-.1:.12)?PAINT[paint.id](n,wx,wz,ground):null;if(b!==null)data[idx(x,h,z)]=b;}}
+    if(d<paint.radius+8&&(ground===GRASS||[5,6,11].includes(paint.id)&&[DIRT,STONE,SAND,GRAVEL].includes(ground))){const n=noise(wx>>1,wz>>1)*.6+noise(wx,wz)*.4,edge=Math.max(0,(d-paint.radius)/8),b=n>edge*.9+(paint.id>4&&paint.id<7?-.1:.12)?PAINT[paint.id](n,wx,wz,ground):null;if(b!==null)data[idx(x,h,z)]=b;}}
    // 도시와 문이 붙어 있으므로 한 칸은 가장 가까운 자리 하나만 다듬는다.
    const away=s=>Math.max(0,Math.hypot(wx-s.x,wz-s.z)-s.radius-.3),s=sites.reduce((a,b)=>!a||away(b)<away(a)||away(b)===away(a)&&b.kind==='gate'?b:a,null);
    if(s){

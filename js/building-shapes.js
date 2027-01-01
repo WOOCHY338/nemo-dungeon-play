@@ -1,7 +1,7 @@
 // building-shapes.js — 건물의 생김새. 층마다 모서리를 둥글린 네모를 쌓아 올린 덩이(tier)로 적고, 부딪히는 자리(city.js)와 그림(buildings.js)이 같은 값을 쓴다.
 // 자리는 옆(u), 높이(y), 앞(v)으로 적는다. 가운데가 0이고 w, d는 반 너비, c는 모서리의 반지름이다. c가 w만큼 크면 원기둥이 된다.
 // kind는 벽의 무늬다(buildings.js의 셰이더): 0 민무늬, 1 통유리, 2 가로 띠창, 3 아파트 창, 4 세로 창, 5 가게 앞, 6 흐르는 전광판
-export const PLAIN=0,GLASSY=1,RIBBON=2,FLATS=3,FINS=4,SHOP=5,LED=6;
+export const PLAIN=0,GLASSY=1,RIBBON=2,FLATS=3,FINS=4,SHOP=5,LED=6,GIWA=7,DAN=8,HANJI=9; // 7 기와, 8 단청 띠, 9 창호지 창(korea-shapes.js)
 export const NEONS=[0x26e2ff,0xff2e92,0xffdc1c,0xa45cff];
 const DARK=0x1a1c30,STEEL=0x59608c;
 export function tier(y0,y1,w,d,c,o={}){
