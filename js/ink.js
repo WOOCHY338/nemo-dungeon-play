@@ -1,9 +1,10 @@
 // ink.js — 다 그린 장면에 거는 화면 효과. 고화질에서는 만화 외곽선, 건물 안쪽 그늘(AO), 먼 안개와 빛줄기, 블룸을 한 번에 섞는다.
 // 외곽선: 평평한 면에서는 깊이 버퍼 값(1/거리의 1차식)이 화면에서 곧게 변하므로, 이웃 값과의 두 번째 차이가 0이 아니면 모서리나 윤곽이다.
 // 가볍게 하는 법: 그늘과 안개는 1/3 크기 그림 한 장에, 블룸은 1/4보다 작은 그림에 그린다. 그래도 느리면 장면을 조금 작게 그려 늘린다(Pace).
+import { HANDHELD } from './device.js';
 import * as T from '../lib/three.module.js';
 import { SHADOW_GLSL } from './lighting.js';
-const KEY='nd_ink',LOW=1/3;
+const KEY='nd_ink',LOW=HANDHELD?1/4:1/3;
 const VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
 const DEPTH='uniform highp sampler2D uDepth;uniform float uNear,uFar;float inv(vec2 uv){return 1.0/uNear-texture2D(uDepth,uv).x*(1.0/uNear-1.0/uFar);}\n';
 const FRAG=`uniform sampler2D uColor;uniform vec2 uTexel;uniform float uAngle,uFogNear,uFogFar,uLine;varying vec2 vUv;
@@ -82,7 +83,8 @@ vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se));d=clamp(d/(min(abs(d.x),abs(d.y))+m
 vec3 a=.5*(texture2D(uMap,vUv-d/6.0).rgb+texture2D(uMap,vUv+d/6.0).rgb),b=a*.5+.25*(texture2D(uMap,vUv-d*.5).rgb+texture2D(uMap,vUv+d*.5).rgb);float l=dot(b,L);gl_FragColor=vec4((l<lo||l>hi?a:b)+crisp,1.0);}`;
 // 느려지면(한 장에 20.5ms 넘게) 장면을 한 단계씩 작게 그린다. 끝까지 줄였는데 오히려 느려졌으면 그림 탓이 아니므로 되돌린다.
 // 빨라지면 다시 키워 보고, 키우자마자 느려지면 다음에 키울 때까지 두 배로 오래 기다린다. 글자와 단추는 늘 또렷하다. 마지막 단계는 아주 느릴 때(30ms 넘게)만 쓴다.
-export const SCALES=[1,.85,.72,.6];
+// 손으로 드는 기기는 점이 아주 촘촘해서 처음부터 조금 작게 그려도 또렷하다.
+export const SCALES=HANDHELD?[.8,.7,.6,.5]:[1,.85,.72,.6];
 export class Pace{
   constructor(){this.level=0;this.rest=40;this.sum=this.n=this.good=this.stuck=this.hold=0;this.wait=8;this.trial=null;}
   get scale(){return SCALES[this.level];}
@@ -90,11 +92,11 @@ export class Pace{
   // dt: 앞 장면과의 시간(초)
   tick(dt){
     if(!(dt>0)||dt>.25){this.sum=this.n=0;return;}this.stuck-=dt;this.hold-=dt;if(this.wait>0){this.wait-=dt;return;}
-    this.sum+=dt;this.n++;if(this.sum<1.2)return;const ms=this.sum/this.n*1000,last=SCALES.length-(ms>30?1:2);this.sum=this.n=0;
+    this.sum+=dt;this.n++;if(this.sum<(this.sum/this.n>.024?.6:1.2))return;const ms=this.sum/this.n*1000,last=SCALES.length-(ms>30?1:2);this.sum=this.n=0;
     if(ms<=20.5){this.trial=null;this.good=ms<17.3?this.good+1:0;if(this.good>=4&&this.level&&this.hold<=0){this.go(this.level-1);this.hold=20;}return;}
     this.good=0;if(this.stuck>0)return;
     if(this.level<last){this.trial??={ms,level:this.level};if(this.hold>0)this.rest=Math.min(600,this.rest*2);this.hold=this.rest;this.go(this.level+1);}
-    else if(this.trial&&this.level>=last){if(ms>this.trial.ms*1.05){this.go(this.trial.level);this.stuck=30;}this.trial=null;}
+    else if(this.trial&&this.level>=last){if(ms>this.trial.ms*.95){this.go(this.trial.level);this.stuck=90;}this.trial=null;}
   }
 }
 // three.js는 숨긴 물건의 자리까지 매번 계산한다. 보이는 것만 계산하고, 숨긴 것은 다시 보일 때 계산하게 표시해 둔다.

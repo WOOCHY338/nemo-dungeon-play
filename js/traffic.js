@@ -1,6 +1,7 @@
 // traffic.js — 큰길과 하늘 고속도로를 달리는 차·오토바이·트럭, 갓길과 도시를 걷는 사람들. 전철의 사람들은 metro.js가 정하고 여기서 걷고 그린다.
 // 전투 규칙에는 영향을 주지 않는다. 탈것을 타고 차에 부딪히면 사고가 난다(hit). 걸을 때는 부딪히지 않는다. 차는 플레이어와 사람 앞에서 멈추고, 사람은 플레이어를 보면 멈춰서 말을 건다.
 // 탈것의 앞은 -Z이고 yaw는 rides.js와 같다. 길 위의 자리는 s(길을 따라 잰 거리)와 v(길이 뻗은 쪽에서 오른쪽이 +)로 적는다. 모두 오른쪽으로 다닌다.
+import { HANDHELD } from './device.js';
 import * as T from '../lib/three.module.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { paved,lift } from '../shared/pavement.js';
@@ -45,6 +46,13 @@ function freeze(mesh){
   for(let i=0;i<p.count;i++){a.fromBufferAttribute(p,i);b.fromBufferAttribute(n,i).multiplyScalar(.01).add(a);mesh.localToWorld(mesh.applyBoneTransform(i,a));mesh.localToWorld(mesh.applyBoneTransform(i,b));a.toArray(pos,i*3);q.subVectors(b,a).normalize().toArray(nor,i*3);}
   g.deleteAttribute('skinIndex');g.deleteAttribute('skinWeight');g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3));return g;
 }
+// 멀리서 볼 성긴 모양. 가까이 모인 꼭짓점을 하나로 묶고 찌그러진 삼각형을 뺀다. 꼭짓점은 원래 것을 같이 쓴다.
+function coarse(g,cell){
+  const p=g.attributes.position,n=g.attributes.normal,all=g.index?.array??Array.from({length:p.count},(_,i)=>i),home=new Map(),to=new Int32Array(p.count).fill(-1),out=[];
+  const pick=i=>{if(to[i]<0){const k=[p.getX(i)/cell,p.getY(i)/cell,p.getZ(i)/cell].map(Math.round).join()+','+[n.getX(i),n.getY(i),n.getZ(i)].map(v=>v>.5?1:v<-.5?-1:0).join();if(!home.has(k))home.set(k,i);to[i]=home.get(k);}return to[i];};
+  for(let i=0;i<all.length;i+=3){const a=pick(all[i]),b=pick(all[i+1]),c=pick(all[i+2]);if(a!==b&&b!==c&&a!==c)out.push(a,b,c);}
+  const far=new T.BufferGeometry();for(const k in g.attributes)far.setAttribute(k,g.attributes[k]);far.setIndex(out);return far;
+}
 // 바닥에 비치는 빛: 차 아래의 하늘색과 앞의 전조등
 function lightShape(){
   const g=new T.BufferGeometry(),p=[],uv=[],c=[],index=[];for(const [f,w,l,color]of[[0,1.7,2.7,METAL.green],[5.4,1.8,3.2,0xbfeaff]]){const k=p.length/3,t=new T.Color(color);for(const [a,b]of[[-1,-1],[1,-1],[1,1],[-1,1]]){p.push(a*w,.09,-(f+b*l));uv.push(a,b);c.push(t.r,t.g,t.b);}index.push(k,k+1,k+2,k,k+2,k+3);}
@@ -55,7 +63,7 @@ const lightMaterial=()=>new T.ShaderMaterial({transparent:true,depthWrite:false,
   fragmentShader:'varying vec2 vUv;varying vec3 vC;varying float vD;void main(){float d=max(0.0,1.0-length(vUv)),a=d*d*.6*(1.0-smoothstep(30.0,70.0,vD));if(a<.003)discard;gl_FragColor=vec4(vC,a);\n#include <colorspace_fragment>\n}'});
 
 const _view=new T.Frustum(),_ball=new T.Sphere();
-const _m=new T.Matrix4(),_w=new T.Matrix4(),_q=new T.Quaternion(),_e=new T.Euler(0,0,0,'YXZ'),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_r=new T.Vector3(),LOOKS=Object.keys(CARS),FAR_CAR=26,_to={x:0,y:0,z:0,yaw:0};
+const _m=new T.Matrix4(),_w=new T.Matrix4(),_q=new T.Quaternion(),_e=new T.Euler(0,0,0,'YXZ'),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_r=new T.Vector3(),LOOKS=Object.keys(CARS),FAR_CAR=HANDHELD?15:26,_to={x:0,y:0,z:0,yaw:0};
 export class Traffic{
   // onTalk(글, x, y, z): 사람이 말할 때, onSound(이름, 크기, …): 차, 발소리, 말소리, 열차 소리(audio.js의 SOUNDS)
   constructor({scene,world,gfx,library,onTalk,onSound}){
@@ -70,10 +78,10 @@ export class Traffic{
     this.paint=new Paint(gfx,scan,'body');this.crewWear=new Paint(gfx,scan,'crew',OUTFIT_SHADE);this.crewSkin={basic:new T.MeshBasicMaterial({map}),high:gfx.litMaterial({map},skin)};
     this.walkSkin=this.library.material(file);this.walkWear=new Paint(gfx,scan,'wear',OUTFIT_SHADE,true);this.scan=scan;this.pairs=[this.paint,this.crewWear,this.crewSkin,this.walkSkin,this.walkWear];
     const many=(geometry,pair,count,tinted=false)=>{const m=new T.InstancedMesh(geometry,pair.basic??pair,count);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.receiveShadow=true;m.count=0;m.userData.pair=pair.basic?pair:null;if(tinted)for(let i=0;i<count;i++)m.setColorAt(i,TINTS[0]);this.root.add(m);return m;};
-    this.meshes={bike:many(bikeShape(0xf4f4fa),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
+    const bike=bikeShape(0xf4f4fa);this.meshes={bike:many(bike,this.paint,MAX_CARS,true),bikeFar:many(coarse(bike,.11),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
     this.models={truck:truckShape()};for(const k in CARS){this.models[k]=CARS[k]();this.models[k+'Far']=CARS[k](true);}for(const [k,m]of Object.entries(this.models)){this.meshes[k]=many(m.paint,this.paint,MAX_CARS,true);this.meshes[k+'Trim']=many(m.trim,this.paint,MAX_CARS);}this.meshes.alloy=many(alloyShape(),this.paint,MAX_CARS*6);this.meshes.alloyFar=many(alloyShape(true),this.paint,MAX_CARS*6);
     this.meshes.light.renderOrder=6;this.crew={};
-    for(const kind in CREW)this.crew[kind]=CREW[kind].map(look=>{const r=new Rider(this.library,scan,{skin:this.walkSkin,wear:this.walkWear});r.dress(look);r.sit(kind);r.root.updateMatrixWorld(true);const parts=r.parts.map(([m,pair])=>many(freeze(m),pair===r.skin?this.crewSkin:this.crewWear,MAX_CARS));r.drop();return parts;});
+    for(const kind in CREW)this.crew[kind]=CREW[kind].map(look=>{const r=new Rider(this.library,scan,{skin:this.walkSkin,wear:this.walkWear});r.dress(look);r.sit(kind);r.root.updateMatrixWorld(true);const list=far=>r.parts.map(([m,pair])=>{const g=freeze(m);return many(far?coarse(g,.07):g,pair===r.skin?this.crewSkin:this.crewWear,MAX_CARS);}),parts=list(false);parts.far=list(true);r.drop();return parts;});
   }
   clear(){this.cars=[];for(const w of this.walkers)this.rest(w);this.walkers=[];this.at=null;this.visible=false;}
   rest(w){w.body.root.visible=false;this.idle.push(w.body);}
@@ -205,15 +213,15 @@ export class Traffic{
   // ---------- 그리기 ----------
   draw(high,eye){
     const M=this.meshes,light=this.world.matOpaque.color;for(const p of this.pairs)if(p!==this.walkSkin)p.basic.color.copy(light);this.library.tint(this.walkSkin,light);
-    const all=[...Object.values(M),...Object.values(this.crew).flat(2)];for(const m of all){m.count=0;if(m.userData.pair)m.material=high?m.userData.pair.high:m.userData.pair.basic;}
+    const all=[...Object.values(M),...Object.values(this.crew).flat().flatMap(c=>[...c,...c.far])];for(const m of all){m.count=0;if(m.userData.pair)m.material=high?m.userData.pair.high:m.userData.pair.basic;}
     const far=this.scene.fog?.far??1e9;_view.setFromProjectionMatrix(_w.multiplyMatrices(eye.projectionMatrix,_m.copy(eye.matrixWorld).invert()));const hidden=(x,y,z,r)=>{const m=eye.matrixWorld.elements;_ball.center.set(x,y,z);_ball.radius=r;return (eye.position.x-x)*m[8]+(eye.position.y-y)*m[9]+(eye.position.z-z)*m[10]>far+r||!_view.intersectsSphere(_ball);};
     const put=(m,matrix,tint)=>{m.setMatrixAt(m.count,matrix);if(tint)m.setColorAt(m.count,tint);m.count++;};
     for(const c of this.cars){
       if(hidden(c.x,c.y+1.5,c.z,5))continue; // 화면 밖이거나 안개 속
       if(this.world.groundBelow(c.x,c.y+1,c.z,3)===null)continue; // 아직 불러오지 않은 땅 위에는 그리지 않는다
-      const bike=c.kind==='bike',hover=bike?.04:.02+Math.sin(this.time*17+c.id*9)*.004,away=(c.x-eye.position.x)**2+(c.y-eye.position.y)**2+(c.z-eye.position.z)**2>FAR_CAR**2,look=c.kind==='car'?LOOKS[c.id*997%LOOKS.length|0]+(away?'Far':''):c.kind;_m.compose(_v.set(c.x,c.y+hover,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,c.roll,'YXZ')),_one);put(M[look],_m,c.tint);if(!bike){const o=this.models[look];put(M[look+'Trim'],_m);for(const [x,y,f]of o.wheels)put(away?M.alloyFar:M.alloy,_w.compose(_v.set(x,y,-f),_q.setFromEuler(_e.set(-c.spin*WHEEL/o.radius,0,0,'XYZ')),_r.setScalar(o.radius)).premultiply(_m));}
+      const bike=c.kind==='bike',hover=bike?.04:.02+Math.sin(this.time*17+c.id*9)*.004,away=(c.x-eye.position.x)**2+(c.y-eye.position.y)**2+(c.z-eye.position.z)**2>FAR_CAR**2,look=c.kind==='car'?LOOKS[c.id*997%LOOKS.length|0]+(away?'Far':''):bike&&away?'bikeFar':c.kind;_m.compose(_v.set(c.x,c.y+hover,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,c.roll,'YXZ')),_one);put(M[look],_m,c.tint);if(!bike){const o=this.models[look];put(M[look+'Trim'],_m);for(const [x,y,f]of o.wheels)put(away?M.alloyFar:M.alloy,_w.compose(_v.set(x,y,-f),_q.setFromEuler(_e.set(-c.spin*WHEEL/o.radius,0,0,'XYZ')),_r.setScalar(o.radius)).premultiply(_m));}
       if(bike)for(const f of[AXLE,-AXLE])put(M.wheel,_w.makeRotationX(-c.spin).setPosition(0,WHEEL,-f).premultiply(_m));
-      const crew=this.crew[c.kind];if(crew)for(const m of crew[c.crew%crew.length])put(m,_m);
+      const crew=this.crew[c.kind];if(crew){const set=crew[c.crew%crew.length];for(const m of away?set.far:set)put(m,_m);}
       _w.compose(_v.set(c.x,c.y,c.z),_q.setFromEuler(_e.set(c.pitch,c.yaw,0,'YXZ')),_one);put(M.light,_w);
     }
     for(const w of this.walkers){

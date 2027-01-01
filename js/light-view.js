@@ -14,7 +14,8 @@ import { screenMesh } from './screens.js';
 import { Keepers } from './keepers.js';
 import { CityLife } from './city-view.js';
 import { reducedMotion } from './effects.js';
-const FLYERS=320;
+import { HANDHELD } from './device.js';
+const FLYERS=HANDHELD?200:320;
 // 하늘을 나는 차의 모양 다섯. 앞은 +x다. 셋은 cyber.js의 차이고, 옆면이 전광판인 짐차와 납작한 경주차를 더한다.
 const van=()=>shape('sky-van',p=>{const hull=(x,y,z,w,h,d,c)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z});hull(-.6,.5,0,5,2,2.1,0x4a5088);hull(2.5,.1,0,1.7,1.3,2,0x8a92c8);hull(2.75,.45,0,1.35,.6,1.8,0x101a34);for(const s of[-1,1]){p.box(-.6,.6,s*1.07,4.2,1.3,.06,0xff2e92).box(-.6,.6,s*1.11,3.2,.34,.04,0xffdc1c).box(.9,.2,s*1.11,.7,.3,.04,0x26e2ff);for(const x of[-2.2,2])p.tube(x,-.5,s*1.05,.55,.34,METAL.dark,{sides:12}).tube(x,-.7,s*1.05,.46,.08,0x26e2ff,{sides:12});}p.box(3.36,-.1,0,.08,.16,1.5,0xf4fbff).box(-3.12,.1,0,.08,.2,1.7,0xff2430);});
 const racer=()=>shape('sky-racer',p=>{const hull=(x,y,z,w,h,d,c,rz=0)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z,rz});hull(0,0,0,4.6,.5,1.7,0xa45cff);hull(1.9,-.08,0,1.6,.28,1.1,0xa45cff,-.08);hull(-.3,.3,0,1.9,.5,1.1,0x101a34);p.box(-2.1,.78,0,.5,.08,2.1,0x2a2d48).box(-2.1,.5,.8,.3,.5,.08,0x2a2d48).box(-2.1,.5,-.8,.3,.5,.08,0x2a2d48).box(0,-.27,0,3.4,.07,1.2,0x26e2ff).box(2.68,-.06,0,.06,.1,.9,0xf4fbff).box(-2.32,.06,0,.08,.14,1.3,0xff2430);for(const s of[-1,1])p.geo(softBox(1.7,.34,.5,3,3),0x3a2d6c,{x:-1,y:-.02,z:s*1});});

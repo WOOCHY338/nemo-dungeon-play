@@ -413,7 +413,7 @@ export class Graphics {
     for (let i = 0; i < 2; i++) {
       const s = this._slots[i];
       const moved = !!p && this._drift(s, p) > SHADOW.recenter;
-      if (s.urgent || s.dirty || (moved || s.stale) && (this._frame - s.frame > 8 || this._drift(s, p) > SHADOW.recenter * 2)) due.push(i); // 달리는 동안 땅이 계속 새로 생겨도 프레임마다 다시 그리지 않는다
+      if (s.urgent || s.dirty || (moved || s.stale) && (this._frame - s.frame > 20 || this._drift(s, p) > SHADOW.recenter * 2)) due.push(i); // 달리는 동안 땅이 계속 새로 생겨도 프레임마다 다시 그리지 않는다
     }
     if (!due.length) return;
     const fresh = due.filter((i) => this._slots[i].dirty);

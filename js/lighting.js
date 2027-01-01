@@ -4,6 +4,7 @@
 import * as THREE from '../lib/three.module.js';
 import { FACE_SHADE, HEIGHT } from './world.js';
 import { isOpaque } from './blocks.js';
+import { HANDHELD } from './device.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -27,7 +28,7 @@ export const LIGHT = {
 // 그림자가 한 번씩 건너뛰어 보여서(2026-09-25 사용자 지적), 이웃한 두 방향의 그림자 맵을 해 위치에 따라 섞는다(shadowSteps).
 // recenter(칸): 플레이어가 그림자 맵 중심에서 빛 방향에 수직으로 이만큼 멀어지면 그 맵을 다시 그린다.
 // soft: 그림자 테두리를 번지게 하는 폭(텍셀). blend: 두 방향을 섞는 구간의 비율. 나머지 시간에는 맵을 한 장만 읽는다.
-export const SHADOW = { soft: 6.5, blend: 0.45, size: 2048, radius: 64, depth: 320, bias: -0.0002, normalBias: 0.05, fade: 0.12, angleStep: 0.5, recenter: 4 };
+export const SHADOW = { soft: HANDHELD ? 3.6 : 6.5, blend: 0.45, size: HANDHELD ? 1024 : 2048, radius: 64, depth: 320, bias: HANDHELD ? -0.0004 : -0.0002, normalBias: HANDHELD ? 0.08 : 0.05, fade: 0.12, angleStep: 1, recenter: 9 };
 
 // 톤 매핑(고화질 전용, 빛을 받는 지형·캐릭터·손에만). 하늘·안개는 2단계 색 그대로 둔다.
 // filmic: ACES 필름 곡선을 색마다 건 것. aces·agx: three.js 내장 곡선(밝은 색이 하얗게 섞인다).

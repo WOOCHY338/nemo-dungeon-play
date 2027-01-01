@@ -1,11 +1,12 @@
 // meadow.js — 바람에 눕는 풀밭과 들꽃, 나무에 돋은 잎, 풀밭의 바위. 실제로 그려진 땅(청크 메시)의 잔디 면 위에 포기를 심어서 비탈에서도 뜨거나 묻히지 않는다.
 // 포기 하나는 잎 여러 장이고, 흔들림·밟힘·멀어지며 작아지는 것은 모두 셰이더가 한다. 청크 하나에 그리기 한 번이다.
 import * as T from '../lib/three.module.js';
+import { HANDHELD } from './device.js';
 import { CHUNK, normalShade } from './world.js';
 import { AIR, GRASS, LEAVES, SPRUCE_LEAVES } from './blocks.js';
 import { roadDistance, VERGE } from '../shared/roads.js';
 import { highwayHits } from '../shared/highway.js';
-const LOOK={high:{reach:48,per:7,blades:7,leaf:2.2},basic:{reach:28,per:2.4,blades:4,leaf:1}};
+const LOOK={high:HANDHELD?{reach:38,per:5.5,blades:5,leaf:1.7}:{reach:48,per:7,blades:7,leaf:2.2},basic:{reach:28,per:2.4,blades:4,leaf:1}};
 const hash=(x,z,k)=>{let h=Math.imul(x*73856093^z*19349663^k*83492791,0x5bd1e995);h^=h>>>13;h=Math.imul(h,0x5bd1e995);return((h^h>>>15)>>>0)/4294967296;};
 
 // 잎 뭉치: 마름모 잎 네 장이 사방으로 벌어진다. position=(폭, 길이 0~1, 0)

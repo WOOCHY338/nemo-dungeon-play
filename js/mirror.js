@@ -1,10 +1,11 @@
 // mirror.js — 물과 젖은 길에 비친 도시. 카메라를 물 아래로 뒤집어 땅, 건물, 차를 작은 그림에 한 번 더 그린다(평면 반사).
 // 가볍게 하는 법: 가로세로 1/3 크기, 두 프레임에 한 번, 물이 보일 때만, 가까운 청크만, 빛 계산 없는 재질.
 import * as T from '../lib/three.module.js';
+import { HANDHELD } from './device.js';
 import { CHUNK } from './world.js';
 import { surfaceKind } from './surface.js';
 import { mirrored } from './buildings.js';
-const FAR = 84, TOWER = 150, SCALE = 1 / 3;
+const FAR = 84, TOWER = 150, SCALE = HANDHELD ? 1 / 4 : 1 / 3;
 const _f = new T.Frustum(), _m = new T.Matrix4(), _flip = new T.Matrix4();
 export class Mirror {
   constructor(renderer, atlas, uniforms) {
@@ -59,7 +60,7 @@ void main(){if(vP.y<uY-.02)discard;vec4 t=nwTile(vUv);vec3 c=mix(t.rgb*vC*uLight
   others(r, c, eye, light) {
     const draw = (m, material) => { if (!m?.visible || m.isInstancedMesh && !m.count) return; const own = m.material, mask = m.layers.mask, cull = m.frustumCulled; m.material = material; m.layers.mask = 1; m.frustumCulled = !m.isInstancedMesh; r.render(m, c); m.material = own; m.layers.mask = mask; m.frustumCulled = cull; this.drawn++; };
     if (this.city?.root.visible) { this.towers ??= mirrored(this.city.uniforms, { uY: this.material.uniforms.uY, uEye: this.material.uniforms.uEye }); this.towers.color.copy(light);
-      for (const m of this.city.root.children) { if (!m.geometry?.attributes.aFace) continue; const b = m.geometry.boundingBox; if (b.max.y > u0(this) && _f.intersectsBox(b) && Math.max(b.min.x - eye.x, eye.x - b.max.x, b.min.z - eye.z, eye.z - b.max.z) < TOWER) { const on = m.visible; m.visible = m.userData.near; draw(m, this.towers); m.visible = on; } } } // 화면 밖의 건물도 물웅덩이에는 비친다
+      for (const m of this.city.root.children) { if (!m.geometry?.attributes.aFace) continue; const b = m.geometry.boundingBox; if (b.max.y > u0(this) && _f.intersectsBox(b) && Math.max(b.min.x - eye.x, eye.x - b.max.x, b.min.z - eye.z, eye.z - b.max.z) < TOWER) { const on = m.visible; m.visible = m.userData.near; const range = m.geometry.drawRange.count; m.geometry.drawRange.count = Math.min(range, m.geometry.userData.ends[HANDHELD ? 0 : 1]); draw(m, this.towers); m.geometry.drawRange.count = range; m.visible = on; } } } // 화면 밖의 건물도 물웅덩이에는 비친다
     this.body.color.copy(light).multiplyScalar(1.25); for (const m of this.actors()) draw(m, this.body);
   }
 }
