@@ -71,6 +71,15 @@ export class GameAudio{
       else{if(!v.quiet){v.quiet=now;to(v.gain.gain,0,.15);}if(now-v.quiet>1.2){v.on=false;v.pan.disconnect();}}
     }}catch{}
   }
+  // 빗소리. k: 세기 0~1. 그치면 연결을 끊어 쉰다.
+  rain(k=0){
+    const c=this.context;if(!c||c.state!=='running')return;const now=c.currentTime;if(now-(this.rainAt??-1)<.1)return;this.rainAt=now;if(!(this.volume>0))k=0;let r=this.shower;if(k<.02&&!r?.on)return;
+    try{
+      if(!r){const out=this.level(0),low=this.filter('lowpass',2600,out,.3),high=this.filter('highpass',500,low,.3),drip=this.filter('bandpass',3800,out,1.4);this.loop(this.level(.5,high));this.loop(this.level(.5,drip),1.7,t=>Math.exp(-(t*23%1)*9)*(.3+.7*Math.abs(Math.sin(t*57))));r=this.shower={out};}
+      if(k>=.02){if(!r.on){r.on=true;r.out.connect(this.motors);}r.quiet=0;r.out.gain.setTargetAtTime(k*.05,now,.4);}
+      else{if(!r.quiet){r.quiet=now;r.out.gain.setTargetAtTime(0,now,.3);}if(now-r.quiet>2){r.on=false;r.out.disconnect();}}
+    }catch{}
+  }
   // 되풀이되는 재료: 끊임없이 도는 발진기와 2초짜리 바람 소리
   drone(type,freq,to,gain=1){const o=this.context.createOscillator(),g=this.context.createGain();o.type=type;o.frequency.value=freq;g.gain.value=gain;o.connect(g).connect(to);o.start();return {freq:o.frequency,gain:g.gain,node:g};}
   filter(type,freq,to,q=.7){const f=this.context.createBiquadFilter();f.type=type;f.frequency.value=freq;f.Q.value=q;f.connect(to);return f;}

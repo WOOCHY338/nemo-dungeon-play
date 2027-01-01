@@ -19,8 +19,8 @@ const LEAF_PARS='attribute vec3 aOut;\n',LEAF=`#include <begin_vertex>
   vec3 up=aOut,a=normalize(abs(up.y)<.9?cross(up,vec3(0.0,1.0,0.0)):vec3(1.0,0.0,0.0)),b=cross(up,a),fan=a*cos(turn)+b*sin(turn),way=normalize(up*(1.0-aLeaf.y*.55)+fan*aLeaf.y+vec3(0.0,-.18,0.0)),side=normalize(cross(way,up)+vec3(1e-4));
   float gust=nwGust(aAt.xz),size=.58*aLeaf.z*keep*(.8+.5*seed);
   transformed=aAt.xyz-up*.1+(way*h+side*position.x*(1.0+far*.02))*size+vec3(.83,-.12,.55)*(gust*.1+.035*sin(uWind*3.7+seed*40.0+turn))*h*keep;
-  vBlade=vec3(h*.8+.2*seed,gust,0.0);vTone=aTone; }`,LEAF_FRAG=`{ vec3 c=mix(mix(vec3(.09,.27,.045),vec3(.31,.55,.11),vBlade.x),mix(vec3(.035,.16,.085),vec3(.17,.40,.19),vBlade.x),vTone.y);
-  diffuseColor.rgb=(c+vec3(.05,.06,.02)*vBlade.x*smoothstep(.6,1.0,vBlade.y))*vTone.x*uTint; }`;
+  vBlade=vec3(h*.8+.2*seed,gust,0.0);vTone=aTone; }`,LEAF_FRAG=`{ vec3 c=mix(mix(vec3(.09,.012,.16),mix(vec3(.58,.05,.30),vec3(.24,.07,.52),smoothstep(.2,.9,vBlade.y)),vBlade.x),mix(vec3(.012,.07,.15),vec3(.05,.42,.52),vBlade.x),vTone.y);
+  diffuseColor.rgb=(c+vec3(.16,.05,.16)*vBlade.x*smoothstep(.6,1.0,vBlade.y))*vTone.x*uTint; }`;
 // 포기 모양. aLeaf=(뿌리 x, 뿌리 z, 방향, 키), position=(폭, 높이 0~1, 꽃잎이면 1)
 function tuft(blades){
   const p=[],l=[],n=[],ix=[];
@@ -48,10 +48,11 @@ const VERT=`#include <begin_vertex>
   transformed=vec3(root.x+side.x*position.x*wide+lean.x,aAt.y-.03+min(h,1.0)*tall*(1.0-.35*gust*bend*.6)*(1.0-near*.6)+(petal>.5?(h-1.0)*keep*flower:0.0),root.y+side.y*position.x*wide+lean.y);
   vBlade=vec3(h,gust,petal*flower);vTone=vec2(aTone.x,fract(seed*53.0)); }`;
 const FRAG_PARS='varying vec3 vBlade;varying vec2 vTone;\n';
-const FRAG=`{ float h=min(vBlade.x,1.0); vec3 root=vec3(.15,.32,.05),tip=mix(vec3(.33,.55,.10),vec3(.47,.58,.14),vTone.y*.7);
-  vec3 c=mix(root,tip,h*h)+vec3(.16,.17,.07)*h*smoothstep(.72,1.0,vBlade.y);
-  if(vBlade.z>.5)c=vTone.y<.34?vec3(.95,.93,.86):vTone.y<.67?vec3(.95,.72,.12):vec3(.50,.52,.95);
-  diffuseColor.rgb=c*vTone.x*uTint; }`;
+const FRAG=`{ float h=min(vBlade.x,1.0); vec3 root=vec3(.012,.075,.10),tip=mix(vec3(.03,.30,.34),vec3(.20,.13,.46),vTone.y*.9);
+  vec3 c=mix(root,tip,h*h)+mix(vec3(.02,.26,.28),vec3(.34,.05,.30),vTone.y)*h*h*smoothstep(.68,1.0,vBlade.y); // 바람결을 따라 끝이 빛난다
+  if(vBlade.z>.5)c=(vTone.y<.34?vec3(.10,.95,1.0):vTone.y<.67?vec3(1.0,.10,.50):vec3(1.0,.78,.08))*1.5;
+  diffuseColor.rgb=c*vTone.x*uTint;
+  GLOW }`;
 
 export class Meadow{
   constructor({scene,world,gfx}){
@@ -66,7 +67,7 @@ export class Meadow{
     m.onBeforeCompile=s=>{if(name==='high')before(s);Object.assign(s.uniforms,u);
       s.vertexShader=s.vertexShader.replace('#include <common>',()=>'#include <common>\n'+VERT_PARS+(leaf?LEAF_PARS:'')).replace('#include <begin_vertex>',()=>leaf?LEAF:VERT);if(leaf)s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\nobjectNormal=aOut;');
       // 알파는 화면에 보이지 않고, 잎마다 외곽선이 생기지 않게 ink.js에 알리는 표시로만 쓴다
-      s.fragmentShader=s.fragmentShader.replace('#include <common>',()=>'#include <common>\nuniform vec3 uTint;\n'+FRAG_PARS).replace('#include <map_fragment>',()=>(leaf?LEAF_FRAG:FRAG)+'\nif(!gl_FrontFacing'+(leaf?'':'&&vBlade.z<.5')+')diffuseColor.rgb*='+(leaf?'.74':'.8')+';').replace('nwN *= gl_FrontFacing ? 1.0 : - 1.0;','') /* 잎 뒷면도 햇빛이 비쳐 든다 */.replace('#include <dithering_fragment>','#include <dithering_fragment>\ngl_FragColor.a=.4;');};
+      s.fragmentShader=s.fragmentShader.replace('#include <common>',()=>'#include <common>\nuniform vec3 uTint;\n'+FRAG_PARS).replace('#include <map_fragment>',()=>(leaf?LEAF_FRAG:FRAG.replace('GLOW',name==='high'?'totalEmissiveRadiance+=vBlade.z>.5?c*.6:mix(vec3(.0,.20,.24),vec3(.26,.02,.20),vTone.y)*pow(h,3.0)*smoothstep(.6,1.0,vBlade.y)*.55;':''))+'\nif(!gl_FrontFacing'+(leaf?'':'&&vBlade.z<.5')+')diffuseColor.rgb*='+(leaf?'.74':'.8')+';').replace('nwN *= gl_FrontFacing ? 1.0 : - 1.0;','') /* 잎 뒷면도 햇빛이 비쳐 든다 */.replace('#include <dithering_fragment>','#include <dithering_fragment>\ngl_FragColor.a=.4;');};
     m.customProgramCacheKey=()=>'nw-meadow-'+name+leaf+(name==='high'?key():'');return m;
   }
   // 땅 메시에서 네 모서리가 모두 잔디이고 위를 보는 면을 골라 포기 자리를 정한다. 섞인 순서로 담아서 앞에서부터 일부만 그려도 고르다.
@@ -108,7 +109,7 @@ export class Meadow{
   stones(list,material){
     if(!list.length||!this.rocks)return null;const p=[],n=[],c=[],ix=[],tint=new T.Color();
     for(const [x,y,z,r,lit]of list){const s=this.rocks[r*997%1*this.rocks.length|0],size=.28+.62*(r*31%1)**2,a=r*6.283,cos=Math.cos(a),sin=Math.sin(a),b=p.length/3;
-      for(let i=0;i<s.p.length;i+=3){p.push(x+(s.p[i]*cos+s.p[i+2]*sin)*size,y-.06+s.p[i+1]*size,z+(s.p[i+2]*cos-s.p[i]*sin)*size);n.push(s.n[i]*cos+s.n[i+2]*sin,s.n[i+1],s.n[i+2]*cos-s.n[i]*sin);tint.setRGB(s.c[i]/255*1.15,s.c[i+1]/255*1.08,s.c[i+2]/255*.98,T.SRGBColorSpace);c.push(tint.r*lit,tint.g*lit,tint.b*lit);}for(const i of s.i)ix.push(b+i);}
+      for(let i=0;i<s.p.length;i+=3){p.push(x+(s.p[i]*cos+s.p[i+2]*sin)*size,y-.06+s.p[i+1]*size,z+(s.p[i+2]*cos-s.p[i]*sin)*size);n.push(s.n[i]*cos+s.n[i+2]*sin,s.n[i+1],s.n[i+2]*cos-s.n[i]*sin);tint.setRGB(s.c[i]/255*.62,s.c[i+1]/255*.6,s.c[i+2]/255*.95,T.SRGBColorSpace);c.push(tint.r*lit,tint.g*lit,tint.b*lit);}for(const i of s.i)ix.push(b+i);}
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));g.setIndex(ix);g.computeBoundingSphere();
     const m=new T.Mesh(g,material);m.matrixAutoUpdate=false;m.renderOrder=399;this.root.add(m);return m;
   }
@@ -122,7 +123,7 @@ export class Meadow{
     for(let z=cz-span;z<=cz+span;z++)for(let x=cx-span;x<=cx+span;x++){
       const dx=Math.max(0,Math.abs((x+.5)*CHUNK-eye.x)-8),dz=Math.max(0,Math.abs((z+.5)*CHUNK-eye.z)-8),d=Math.hypot(dx,dz),key=x+','+z,p=this.patches.get(key);
       if(d>reach){for(const m of p?.meshes??[])m.visible=false;continue;}
-      const ch=this.world.chunks.get(key);if(p&&p.of===ch?.mesh){const k=d<8?1:Math.max(.22,1-(d-8)/reach*1.5);for(const m of p.meshes){m.visible=true;if(m.userData.total)m.geometry.instanceCount=Math.ceil(m.userData.total*k*(d<8?.75+.25*slim:.45+.55*slim));if(m.material===this.materials[name])m.geometry.setDrawRange(0,18+9*Math.min(look.blades,d<10?7:d<24?5:3));}continue;}
+      const ch=this.world.chunks.get(key);if(p&&p.of===ch?.mesh){const k=d<8?1:Math.max(.22,1-(d-8)/reach*1.5);for(const m of p.meshes){m.visible=true;m.renderOrder=400+d; /* 가까운 것부터 그려 뒤에 가려질 잎은 칠하지 않는다 */if(m.userData.total)m.geometry.instanceCount=Math.ceil(m.userData.total*k*(d<8?.75+.25*slim:.45+.55*slim));if(m.material===this.materials[name])m.geometry.setDrawRange(0,18+9*Math.min(look.blades,d<10?7:d<24?5:3));}continue;}
       if(ch?.mesh&&d<best){best=d;work={key,ch};}
     }
     if(work){this.drop(work.key);this.patches.set(work.key,{ch:work.ch,of:work.ch.mesh,name,meshes:this.plant(work.ch,name)});} // 한 프레임에 한 청크씩만 심는다

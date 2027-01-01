@@ -9,7 +9,7 @@ const DEPTH='uniform highp sampler2D uDepth;uniform float uNear,uFar;float inv(v
 const FRAG=`uniform sampler2D uColor;uniform vec2 uTexel;uniform float uAngle,uFogNear,uFogFar,uLine;varying vec2 vUv;
 ${DEPTH}
 #ifdef FULL
-uniform sampler2D uLow,uBloomA,uBloomB;uniform vec2 uLowSize;uniform vec3 uFogColor,uShaft;
+uniform sampler2D uLow,uBloomA,uBloomB,uStreak;uniform vec2 uLowSize;uniform vec3 uFogColor,uShaft;
 // 작은 그림을 늘릴 때 거리가 비슷한 칸을 더 믿는다. 그래야 물체 테두리에 안개가 번지지 않는다.
 vec4 lowAt(float z){float s=sqrt(min(z,200.0)/200.0);vec2 p=vUv*uLowSize-.5,b=floor(p),f=p-b;vec4 sum=vec4(0.0);float all=0.0;
   for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec4 q=texture2D(uLow,(b+vec2(float(i),float(j))+.5)/uLowSize);float k=((i==1?f.x:1.0-f.x)*(j==1?f.y:1.0-f.y)+.04)/(.004+abs(q.a-s));sum+=q*k;all+=k;}return sum/all;}
@@ -34,10 +34,15 @@ void main(){
   col=mix(col,col*vec3(.3,.32,.4),k); // 검은 선 대신 제 색을 짙게 한 옅은 테두리
   #ifdef FULL
   col=mix(col,uFogColor,low.g*.82)+uShaft*low.b;
-  vec3 glow=texture2D(uBloomA,vUv).rgb*.34+texture2D(uBloomB,vUv).rgb*.44;col=1.0-(1.0-min(col,1.0))*(1.0-min(glow,1.0));
+  vec3 glow=texture2D(uBloomA,vUv).rgb*.42+texture2D(uBloomB,vUv).rgb*.62+texture2D(uStreak,vUv).rgb*vec3(.34,.42,.62);col=1.0-(1.0-min(col,1.0))*(1.0-min(glow,1.0));
   #endif
+  // 색 보정: 어두운 곳은 남보라, 밝은 곳은 분홍으로 밀고 대비와 채도를 올린다. 가장자리는 어둡게 가라앉힌다.
+  float lum=dot(col,vec3(.3,.59,.11));col=mix(vec3(lum),col,1.08);col+=mix(vec3(-.01,.012,.03),vec3(.026,-.008,.01),smoothstep(.08,.7,lum))*(1.0-smoothstep(.8,1.0,lum));
+  col=clamp(col,0.0,1.0);col=mix(col,col*col*(3.0-2.0*col),.34);vec2 q=vUv-.5;col*=1.0-smoothstep(.25,.95,dot(q,q)*1.9)*.42;
   gl_FragColor=vec4(col,1.0);
 }`;
+// 밝은 불빛이 옆으로 길게 번지는 빛줄기
+const STREAK_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;void main(){vec3 c=vec3(0.0);float all=0.0;for(int i=-5;i<=5;i++){float k=1.0-abs(float(i))/6.0;c+=texture2D(uMap,vUv+vec2(float(i)*uStep.x*2.6,0.0)).rgb*k;all+=k;}gl_FragColor=vec4(c/all*1.25,1.0);}`;
 // 작은 그림 한 장: 빨강 그늘, 초록 안개의 짙기, 파랑 안개에 비친 햇빛 줄기, 알파 거리
 const LOW_FRAG=`varying vec2 vUv;uniform vec3 uF,uR,uU,uEye,uSunDirW;uniform vec2 uTan;uniform float uGround,uIndoor;uniform sampler2D uNwSurface;uniform float uNwShadowFade;
 ${DEPTH}${SHADOW_GLSL}
@@ -125,12 +130,12 @@ export class Ink{
     const size=renderer.getDrawingBufferSize(new T.Vector2()),rt=this.target=new T.WebGLRenderTarget(size.x,size.y,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,depthTexture:new T.DepthTexture(size.x,size.y,T.UnsignedIntType)});
     // 화면에 바로 그릴 때와 같은 톤 매핑과 색 변환을 텍스처에도 적용하게 한다.
     rt.isXRRenderTarget=true;rt.texture.colorSpace=T.SRGBColorSpace;rt.texture.internalFormat='RGBA8';
-    const v=(value)=>({value}),V3=()=>v(new T.Vector3());this.low=target(4,4);this.rough=target(4,4);this.blooms=[target(4,4),target(4,4),target(4,4)];this.pace=new Pace();this.last=0;this.lock=0;
+    const v=(value)=>({value}),V3=()=>v(new T.Vector3());this.low=target(4,4);this.rough=target(4,4);this.blooms=[target(4,4),target(4,4),target(4,4)];this.streaks=[target(4,4),target(4,4)];this.pace=new Pace();this.last=0;this.lock=0;
     this.uniforms={uColor:v(rt.texture),uDepth:v(rt.depthTexture),uTexel:v(new T.Vector2()),uNear:v(.1),uFar:v(100),uAngle:v(.002),uFogNear:v(20),uFogFar:v(90),uLine:v(1),
-      uLow:v(this.low.texture),uBloomA:v(this.blooms[0].texture),uBloomB:v(this.blooms[1].texture),uLowSize:v(new T.Vector2()),uFogColor:v(new T.Color()),uShaft:v(new T.Color()),
+      uLow:v(this.low.texture),uBloomA:v(this.blooms[0].texture),uBloomB:v(this.blooms[1].texture),uStreak:v(this.streaks[1].texture),uLowSize:v(new T.Vector2()),uFogColor:v(new T.Color()),uShaft:v(new T.Color()),
       uF:V3(),uR:V3(),uU:V3(),uEye:V3(),uTan:v(new T.Vector2()),uGround:v(66),uIndoor:v(0)};
     const pass=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({uniforms,vertexShader:VERT,fragmentShader,defines,depthTest:false,depthWrite:false,toneMapped:false});
-    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:pass(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),soft:pass(SOFT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:pass(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),smooth:pass(SMOOTH_FRAG,{uMap:v(null),uStep:v(new T.Vector2()),uSharp:v(0)})};this.flat=target(size.x,size.y);
+    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:pass(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),soft:pass(SOFT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),streak:pass(STREAK_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:pass(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),smooth:pass(SMOOTH_FRAG,{uMap:v(null),uStep:v(new T.Vector2()),uSharp:v(0)})};this.flat=target(size.x,size.y);
     this.makeLow=u=>pass(LOW_FRAG,{...this.uniforms,...u});
     this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.passes.line);
     this.quad.frustumCulled=false;this.scene=new T.Scene();this.scene.add(this.quad);this.camera=new T.Camera();this.size=size;
@@ -142,7 +147,7 @@ export class Ink{
     if(scene.fog){const e=camera.matrixWorld.elements;eye.x=e[12];eye.y=e[13];eye.z=e[14];eye.fx=-e[8];eye.fy=-e[9];eye.fz=-e[10];_view.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));for(const o of scene.children)if(o.visible&&o!==gfxGround(scene)&&!o.userData.deep)hide(o,scene.fog.far,!this.plain);}
     const r=this.renderer,gfx=scene.userData.gfx,full=gfx?.quality==='high'&&r.capabilities.isWebGL2;if(!full&&(!this.on||!r.capabilities.isWebGL2)){r.render(scene,camera);return;}
     const now=performance.now();if(full&&!this.lock)this.pace.tick((now-this.last)/1000);this.last=now;
-    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height||this.low.width<5){this.target.setSize(W,H);this.flat.setSize(W,H);for(const t of[this.low,this.rough])t.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
+    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height||this.low.width<5){this.target.setSize(W,H);this.flat.setSize(W,H);for(const t of[this.low,this.rough])t.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));for(const t of this.streaks)t.setSize(Math.max(2,W>>4),Math.max(2,H>>3));}
     const px=Math.max(1,Math.round(H/1000));u.uTexel.value.set(px/W,px/H);u.uNear.value=camera.near;u.uFar.value=camera.far;u.uAngle.value=2*Math.tan(camera.fov*Math.PI/360)*px/H;u.uLine.value=this.on?1:0;
     if(scene.fog){u.uFogNear.value=scene.fog.near;u.uFogFar.value=scene.fog.far;}
     if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky,this.pace.level<2||!!this.lock);if(full)gfx.uniforms.uNwWet.value=gfx.indoor?0:1;
@@ -156,9 +161,9 @@ export class Ink{
     const u=this.uniforms,g=gfx.uniforms,e=camera.matrixWorld.elements,tan=Math.tan(camera.fov*Math.PI/360),l=gfx.light;
     this.passes.low??=this.makeLow(Object.fromEntries(['uNwShadow0','uNwShadow1','uNwShadowM','uNwShadowW','uNwLightDir','uNwLightColor','uTime','uNwSurface','uNwShadowFade'].map(k=>[k,g[k]])));
     u.uR.value.set(e[0],e[1],e[2]);u.uU.value.set(e[4],e[5],e[6]);u.uF.value.set(-e[8],-e[9],-e[10]);u.uEye.value.copy(camera.position);u.uTan.value.set(tan*camera.aspect,tan);u.uIndoor.value=gfx.indoor?1:0;u.uLowSize.value.set(this.low.width,this.low.height);
-    u.uGround.value=gfx.indoor?camera.position.y-2:62;u.uFogColor.value.copy(gfx.indoor?gfx.indoor.color:gfx.state.horizon).multiplyScalar(gfx.indoor?1:.96).convertLinearToSRGB();u.uShaft.value.copy(l.color).multiplyScalar(gfx.indoor?0:Math.min(.34,l.intensity*.36));
+    u.uGround.value=gfx.indoor?camera.position.y-2:62;u.uFogColor.value.copy(gfx.indoor?gfx.indoor.color:gfx.state.horizon).multiplyScalar(gfx.indoor?1:.96).convertLinearToSRGB();u.uShaft.value.copy(l.color).multiplyScalar(gfx.indoor?0:Math.min(.16,l.intensity*.24));
     this.draw(this.passes.low,this.rough);
     const step=(m,from,to)=>{m.uniforms.uMap.value=from.texture;m.uniforms.uStep.value.set(1/from.width,1/from.height);this.draw(m,to);},[a,b,c]=this.blooms;step(this.passes.soft,this.rough,this.low);
-    step(this.passes.bright,this.target,a);step(this.passes.blur,a,b);step(this.passes.blur,b,c);step(this.passes.blur,c,b);
+    step(this.passes.bright,this.target,a);step(this.passes.streak,a,this.streaks[0]);step(this.passes.streak,this.streaks[0],this.streaks[1]);step(this.passes.blur,a,b);step(this.passes.blur,b,c);step(this.passes.blur,c,b);
   }
 }

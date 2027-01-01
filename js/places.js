@@ -115,7 +115,7 @@ export class Places{
   // 탈것이 하늘을 나는 차에 부딪혔는가
   hit(p){if(this.light?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<1.7)return true;}return false;}
   update(dt,place,eye){
-    this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.buildings.update(this.time,eye,!!this.edge);if(this.light)this.light.visible=!!this.edge&&this.light.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
+    this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.camera.updateMatrixWorld();this.buildings.update(this.time,eye,!!this.edge,this.camera);if(this.light)this.light.visible=!!this.edge&&this.light.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
     if(this.edge){
       this.edge.material.uniforms.uTime.value=this.time;this.edge.material.uniforms.uEye.value.copy(eye);this.edge.position.y=eye.y;let made=false;
       // 돌아다니다 만들면 화면이 멈칫하므로, 불러오는 화면이 떠 있는 첫 몇 프레임에 하나씩 모두 만들어 둔다.

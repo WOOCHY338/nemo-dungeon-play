@@ -23,8 +23,8 @@ const wall=(f,out,half,lo,hi,ou=0,ov=0)=>({f,out,half,lo,hi,ou,ov});
 const around=(w,d,c,lo,hi,u=0,v=0)=>[wall([0,1],d,w-c,lo,hi,u,v),wall([1,0],w,d-c,lo,hi,u,v),wall([-1,0],w,d-c,lo,hi,u,v),wall([0,-1],d,w-c,lo,hi,u,v)];
 // 1층 가게와 그 위의 네온 띠
 const street=(q,w,d,c,o={})=>[tier(0,5,w,d,c,{kind:SHOP,...o}),tier(5,5.55,w+.3,d+.3,c+.3,{color:q.neon,glow:.9,solid:false,...o})];
-// 네온 띠와 모서리 빛은 건물 셋 가운데 하나만 켠다. 나머지는 민무늬 강철이라 켜진 것이 돋보인다.
-const lit=q=>(q.r2??1)<.34;
+// 네온 띠와 모서리 빛은 건물 다섯 가운데 셋만 켠다. 나머지는 민무늬 강철이라 켜진 것이 돋보인다.
+const lit=q=>(q.r2??1)<.62;
 const band=(q,y,w,d,c,o={})=>tier(y,y+.5,w+.18,d+.18,c+.18,{color:lit(q)?q.neon:STEEL,glow:lit(q)?.95:0,solid:false,...o});
 // 지붕의 기계: 환풍기, 물탱크, 안테나
 const plant=(q,y,w,d)=>b=>{b.box(-w*.4,y+.8,-d*.35,w*.5,1.6,d*.5,STEEL).box(-w*.4,y+1.7,-d*.35,w*.4,.2,d*.4,DARK).tube(w*.42,y+1.1,-d*.3,Math.min(w,d)*.22,2.2,0x8a84b0).box(w*.1,y+.5,d*.45,w*.7,1,.8,STEEL).tube(w*.55,y+4,d*.4,.09,8,0x9aa4d0).ball(w*.55,y+8.1,d*.4,.28,0xff2e4a,1);};

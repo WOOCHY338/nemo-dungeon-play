@@ -19,7 +19,7 @@ const NEAR=165; // 거리의 물건과 방 안을 그리는 거리(칸 한가운
 // 고속도로 난간의 단면 [바깥쪽으로, 위로] 둘씩과 색. neon은 길마다 다른 빛이다. 울퉁불퉁한 블록 옆면을 매끈하게 덮는다.
 const RAIL=[[[-1.02,-.7],[-.92,.72],0x3a3f6c],[[-.92,.72],[-.9,.86],'neon'],[[-.9,.86],[-.78,1.12],0x59608c],[[-.78,1.12],[.5,1.12],0x59608c],[[.5,1.12],[.82,.8],0x59608c],[[.82,.8],[.9,.3],0x2c3058],[[.9,.3],[.9,.06],'neon'],[[.9,.06],[.9,-1.25],0x454c7c],[[.9,-1.25],[.9,-1.4],0xffdc1c],[[.9,-1.4],[.45,-2.2],0x2c3058],[[.45,-2.2],[-1.3,-2.2],0x1a1c30]];
 const RAILS=new Map();
-const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1],TALL=[1,3.2,3.4,3.1,7.5,5,1],c0=new T.Color(),c1=new T.Color();
+const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1],TALL=[1,3.2,3.4,3.1,7.5,5,1],c0=new T.Color(),c1=new T.Color(),_view=new T.Frustum(),_pv=new T.Matrix4();
 // 도형을 모으는 곳. at으로 놓을 자리와 방향을 정하고 u,y,v 좌표로 그린다.
 export class Shell{
   constructor(){this.p=[];this.n=[];this.c=[];this.uv=[];this.f=[];this.i=[];}
@@ -95,11 +95,11 @@ const WALL=(basic)=>`{
     else if(kind<3.5){lo=vec2(.2,.24);hi=vec2(.8,.8);some=.34;cover=.34;}else if(kind<4.5){lo=vec2(.24,.05);hi=vec2(.76,.95);some=.22;cover=.47;}else{lo=vec2(.06,.1);hi=vec2(.94,.68);some=.9;cover=.5;}
     float pane=nwBand(f.x,lo.x,hi.x,w.x)*nwBand(f.y,lo.y,hi.y,w.y);if(kind<4.5)pane=mix(pane,cover,blur);
     vec2 cell=kind<1.5?floor(id/vec2(2.0,1.0)):kind<2.5?floor(id/vec2(3.0,1.0)):id;float h=nwH(cell+seed*1.7),far=nwH(floor(q/vec2(3.0,4.0))+seed*2.3),on=mix(step(h,some),step(far,some)*.8,blur);
-    float tone=fract(h*37.0+far);vec3 light=tone<.6?vec3(.9,.5,.2):tone<.93?vec3(.9,.72,.48):nwNeon(floor(vFace.z+.5))*.8; // 창은 따뜻한 불빛으로 모으고 네온 창은 드물게 둔다
+    float tone=fract(h*37.0+far);vec3 light=tone<.4?vec3(.95,.46,.14):tone<.6?vec3(.25,.7,.95):tone<.8?nwNeon(floor(vFace.z+.5))*.95:tone<.92?vec3(.95,.12,.5):vec3(.9,.72,.48); // 호박색 창 사이로 하늘색과 자홍 창이 섞인다
     // 켜진 방: 천장 쪽이 밝고, 몇 칸은 블라인드가 내려와 있다
     vec2 g=(f-lo)/(hi-lo);float blind=step(.62,fract(h*71.0));light*=mix(.5,1.05,smoothstep(.0,.9,g.y));light*=mix(1.0,mix(.45,1.0,step(.5,fract(g.y*6.0))),blind*(1.0-blur)*step(.35,g.y));light*=1.0-.55*nwBand(g.x,.3+.3*h,.5+.3*h,.02)*step(g.y,.42)*(1.0-blur);
     // 꺼진 유리: 하늘빛이 비스듬히 비친다
-    float slope=fract((vWall.x*.35+vWall.y*.5)*.17+seed*.13),sheen=step(.62,slope)*.5+step(.9,slope)*.5;vec3 glass=mix(vec3(.022,.034,.12),vec3(.07,.16,.36),clamp(vTall/90.0,0.0,1.0))+vec3(.05,.13,.24)*sheen;
+    float slope=fract((vWall.x*.35+vWall.y*.5)*.17+seed*.13),sheen=step(.62,slope)*.5+step(.9,slope)*.5;vec3 glass=mix(vec3(.014,.014,.07),vec3(.07,.05,.28),clamp(vTall/90.0,0.0,1.0))+mix(vec3(.03,.13,.26),vec3(.22,.04,.2),clamp(vTall/70.0,0.0,1.0))*sheen;
     vec3 wallc=diffuseColor.rgb;
     if(kind>4.5){ // 1층 가게: 밝은 진열창, 문, 줄무늬 차양
       float shop=nwH(vec2(id.x,seed)),shut=step(.86,shop);vec3 a=nwNeon(floor(fract(shop*13.0)*4.0));vec3 warm=mix(vec3(1.0,.6,.28),a,.45);float door=nwBand(f.x,.4,.6,w.x)*step(f.y,.6),bars=max(nwBand(fract(f.x*4.0),.0,.06,w.x*4.0),nwBand(f.y,.38,.41,w.y));
@@ -158,11 +158,13 @@ export class Buildings{
   // 멈칫하지 않게 한 프레임에 조금씩(1.5ms, 가까운 칸은 2.6ms, 처음 몇 칸은 8ms) 나눠 만든다.
   // 순간이동한 뒤 불러오는 화면에서 기다릴 일: 둘레 건물이 다 만들어졌는가. 기다리는 동안에는 rush로 더 빨리 만든다.
   built(p){if(!this.visible)return true;this.rush=true;const i=Math.floor(p.x/TILE),j=Math.floor(p.z/TILE);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(!this.tiles.has((i+a)+','+(j+b)))return false;return true;}
-  update(time,eye,on){
+  update(time,eye,on,camera){
     this.visible=on;if(!on)return;this.uniforms.uCity.value=time;this.basic.color.copy(this.world.matOpaque.color);this.road.basic.color.copy(this.world.matOpaque.color);const high=this.gfx.quality==='high',material=high?this.high:this.basic,ci=Math.floor(eye.x/TILE),cj=Math.floor(eye.z/TILE),n=Math.ceil(REACH/TILE);let best=null,near=Infinity;
     for(let i=ci-n;i<=ci+n;i++)for(let j=cj-n;j<=cj+n;j++){const key=i+','+j,d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);if(!this.tiles.has(key)&&d<REACH&&d<near){near=d;best=[i,j,key];}}
     if(!this.job&&best)this.job={key:best[2],steps:this.make(best[0],best[1])};
     if(this.job){const end=performance.now()+(this.rush?16:this.tiles.size<9?8:near<170?2.6:1.5);this.rush=false;let step;do step=this.job.steps.next();while(!step.done&&performance.now()<end);if(step.done){const t=step.value;this.tiles.set(this.job.key,t);if(t)this.world._note?.(t.mesh);this.job=null;}}
-    for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.visible=d<REACH+TILE*.7;t.mesh.material=material;t.mesh.castShadow=high&&d<TILE*1.6;t.mesh.renderOrder=1+Math.round(d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}if(t.detail){t.detail.visible=d<NEAR;t.detail.material=material;t.detail.castShadow=high&&d<TILE;t.detail.renderOrder=t.mesh.renderOrder;}}
+    // 화면에 걸치지 않는 구역은 뺀다. 그림자를 드리우는 가까운 구역은 등 뒤에 있어도 남긴다.
+    _view.setFromProjectionMatrix(_pv.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));const seen=m=>m.castShadow||_view.intersectsBox(m.geometry.boundingBox);
+    for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.castShadow=high&&d<TILE*1.6;t.mesh.userData.near=d<REACH+TILE*.7;t.mesh.visible=t.mesh.userData.near&&seen(t.mesh);t.mesh.material=material;t.mesh.renderOrder=1+Math.round(d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}if(t.detail){t.detail.castShadow=high&&d<TILE;t.detail.userData.near=d<NEAR;t.detail.visible=d<NEAR&&seen(t.detail);t.detail.material=material;t.detail.renderOrder=t.mesh.renderOrder;}}
   }
 }

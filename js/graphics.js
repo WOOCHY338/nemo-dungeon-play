@@ -19,22 +19,22 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 // 이 게임의 것은 모두 납작한 빛과 물이라 한 번이면 된다. 재질을 만드는 곳이 많아서 여기서 한꺼번에 정한다.
 Object.defineProperty(THREE.Material.prototype, 'forceSinglePass', { configurable: true, get: () => true, set() {} });
 
-// 기본 화질 색: 맑은 하늘색. 멀리 있는 것은 이 색으로 묻힌다.
+// 기본 화질 색: 네온 불빛에 물든 보랏빛 하늘. 멀리 있는 것은 이 색으로 묻힌다.
 const BASIC = {
-  skyDay: hex(0xa9d3e6), skyNight: hex(0x1c3350),
-  tintDay: new THREE.Color(1.06, 1.04, .97), tintNight: new THREE.Color(0.46, 0.56, 0.8),
+  skyDay: hex(0x8088bc), skyNight: hex(0x123454),
+  tintDay: new THREE.Color(1.02, .93, 1.04), tintNight: new THREE.Color(0.6, 0.55, 0.9),
 };
 
 // 고화질 하늘 팔레트. night → day 로 섞은 뒤 해가 수평선 근처일수록 set 쪽으로 섞는다.
 const HQ = {
-  zenith: { night: hex(0x0b1638), day: hex(0x3f8fd2), set: hex(0x5a6cb4) },
-  horizon: { night: hex(0x2a5488), day: hex(0xc4e4ea), set: hex(0xf7ac94) },
-  cloudLight: { night: hex(0x5a86a4), day: hex(0xffffff), set: hex(0xffdcae) },
-  cloudShade: { night: hex(0x1e3a60), day: hex(0xaecbe0), set: hex(0xc08a96) },
-  glow: hex(0xc8804a),
-  haloDay: hex(0xffe08a), haloSet: hex(0xfff06a),
-  sunDay: hex(0xfff4b0), sunSet: hex(0xfff04a),
-  moon: hex(0xc4ecff),
+  zenith: { night: hex(0x04061c), day: hex(0x1f6a98), set: hex(0x2c1a74) },
+  horizon: { night: hex(0x14506e), day: hex(0xb0868e), set: hex(0xbe4462) },
+  cloudLight: { night: hex(0x7a3a8c), day: hex(0xffd8d0), set: hex(0xffb060) },
+  cloudShade: { night: hex(0x101238), day: hex(0x6c7cae), set: hex(0x8a2c74) },
+  glow: hex(0xff5a2a),
+  haloDay: hex(0xffa070), haloSet: hex(0xff6a3a),
+  sunDay: hex(0xffe08a), sunSet: hex(0xffc23a),
+  moon: hex(0x8fe6ff),
 };
 
 export function createSkyState() {
@@ -60,9 +60,9 @@ export function skyState(t, s = createSkyState()) {
   mix3(s.horizon, HQ.horizon, s.day, s.set * 0.8);
   mix3(s.cloudLight, HQ.cloudLight, s.day, s.set * 0.85);
   mix3(s.cloudShade, HQ.cloudShade, s.day, s.set * 0.7);
-  s.glow.copy(HQ.glow).multiplyScalar(1.1 * s.set);
-  s.halo.copy(HQ.haloDay).lerp(HQ.haloSet, s.set).multiplyScalar((0.18 + 0.4 * s.set) * smooth(-0.05, 0.05, e));
-  s.sun.copy(HQ.sunDay).lerp(HQ.sunSet, s.set).multiplyScalar(3.0);
+  s.glow.copy(HQ.glow).multiplyScalar(0.5 * s.set);
+  s.halo.copy(HQ.haloDay).lerp(HQ.haloSet, s.set).multiplyScalar((0.14 + 0.24 * s.set) * smooth(-0.05, 0.05, e));
+  s.sun.copy(HQ.sunDay).lerp(HQ.sunSet, s.set).multiplyScalar(1.15);
   s.moon.copy(HQ.moon).multiplyScalar(0.35 + 0.55 * s.stars);
   return s;
 }
@@ -147,6 +147,7 @@ vec4 nwClouds(vec3 d) {
   float lit = clamp(0.55 + (n - toward) * 3.0, 0.0, 1.0);
   vec3 col = mix(uCloudShade, uCloudLight, lit);
   col += uHalo * pow(max(dot(d, uSunDir), 0.0), 6.0) * 0.6; // 해 가까운 구름 가장자리
+  col += mix(vec3(0.5, 0.03, 0.3), vec3(0.02, 0.2, 0.42), smoothstep(0.35, 0.65, nwNoise(p * 0.7 + 3.0))) * (1.0 - lit) * (0.25 + 0.55 * uStars); // 도시 불빛이 구름 배를 물들인다
   float fade = smoothstep(0.015, 0.2, d.y) * (1.0 - smoothstep(3000.0, 9000.0, t));
   return vec4(col, c * fade * 0.92);
 }
@@ -164,8 +165,23 @@ void main() {
     }
   }
   float md = dot(d, -uSunDir);
-  col += uMoon * (smoothstep(0.99955, 0.99972, md) + 0.08 * pow(max(md, 0.0), 180.0)) * above;
-  col += uSun * smoothstep(0.99915, 0.99945, dot(d, uSunDir)) * above;
+  // 커다란 달: 얼룩이 진 푸른 얼굴과 둘레의 가는 고리
+  vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), uSunDir)), north = cross(uSunDir, east);
+  if (md > 0.97) {
+    vec2 m = vec2(dot(d, east), dot(d, north)) / 0.085; float r = length(m), face = smoothstep(1.02, 0.98, r);
+    float spot = nwNoise(m * 3.1 + 7.0) * 0.6 + nwNoise(m * 7.3) * 0.4;
+    col = mix(col, uMoon * (0.55 + 0.75 * smoothstep(0.3, 0.7, spot)) * (1.0 - 0.45 * smoothstep(-0.2, 1.0, m.x * 0.7 - m.y * 0.5)), face * above * min(1.0, uStars * 1.5));
+    vec2 q = vec2(m.x * 0.94 + m.y * 0.34, (m.y * 0.94 - m.x * 0.34) * 4.2); float ring = length(q);
+    col += uMoon * (smoothstep(1.5, 1.56, ring) * smoothstep(2.1, 2.0, ring) * (0.35 + 0.65 * step(0.35, fract(ring * 7.0)))) * (1.0 - face * step(0.0, q.y)) * 0.5 * uStars * above;
+  }
+  col += uMoon * 0.1 * pow(max(md, 0.0), 60.0) * above;
+  // 가로줄로 잘린 네온 해
+  float sd = dot(d, uSunDir);
+  if (sd > 0.98) {
+    vec2 m = vec2(dot(d, east), dot(d, north)) / 0.105; float low = 0.5 - m.y * 0.5, cut = smoothstep(0.0, 0.06, abs(fract(low * 8.0) - 0.5) - 0.5 * clamp((low - 0.45) * 1.1, 0.0, 0.8));
+    vec3 body = mix(uSun, vec3(1.0, 0.03, 0.28), smoothstep(0.1, 0.95, low));
+    col = mix(col, body, smoothstep(1.02, 0.985, length(m)) * mix(1.0, cut, step(0.45, low)) * above * (1.0 - uStars));
+  }
   vec4 cl = nwClouds(d);
   col = mix(col, cl.rgb, cl.a);
   gl_FragColor = vec4(nwSkyOut(col), 1.0);
@@ -185,7 +201,7 @@ const FOG_GLSL = /* glsl */`
 const UP_Z = new THREE.Vector3(0, 0, 1); // 해 궤도는 +Z축과 늘 39°(밤에는 141°)를 이룬다 → 그림자 카메라 up으로 쓰면 퇴화하지 않는다
 const _d = new THREE.Vector3(), _frustum = new THREE.Frustum(), _view = new THREE.Matrix4(), _inverse = new THREE.Matrix4();
 const LIT_UNIFORMS = ['uSunDir', 'uZenith', 'uHorizon', 'uGlow', 'uHalo', 'uTime',
-  'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY', 'uNwMirrorOn', 'uNwWet'];
+  'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY', 'uNwMirrorOn', 'uNwWet', 'uNwRain', 'uNwNeon'];
 
 // 깊이만 담는 그림자 맵. 그래픽 카드가 네 칸을 한 번에 견줘 주므로(sampler2DShadow) 적게 읽어도 테두리가 부드럽다.
 function shadowTarget(renderer) {
@@ -216,7 +232,7 @@ export class Graphics {
       uNwAzimuth: { value: l.azimuth }, uNwShadowFade: { value: SHADOW.fade },
       uNwLightDir: { value: l.dir }, uNwLightColor: { value: new THREE.Color(0, 0, 0) }, uNwSurface: { value: surfaceTexture() },
       uNwShadow0: { value: null }, uNwShadow1: { value: null }, uNwShadowM: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uNwShadowW: { value: new THREE.Vector2() },
-      uNwMirror: { value: null }, uNwMirrorM: { value: new THREE.Matrix4() }, uNwMirrorY: { value: -1 }, uNwMirrorOn: { value: 0 }, uNwWet: { value: 0 },
+      uNwMirror: { value: null }, uNwMirrorM: { value: new THREE.Matrix4() }, uNwMirrorY: { value: -1 }, uNwMirrorOn: { value: 0 }, uNwWet: { value: 0 }, uNwRain: { value: 0 }, uNwNeon: { value: 1 },
     };
 
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
@@ -335,7 +351,7 @@ export class Graphics {
     this.background.copy(c); this.sky.visible = false;
     if (this.quality === 'high') {
       s.zenith.copy(c); s.horizon.copy(c); s.glow.setRGB(0, 0, 0); s.halo.setRGB(0, 0, 0);
-      l.intensity = 0; this.uniforms.uNwLightColor.value.setRGB(0, 0, 0); this.uniforms.uNwShadowW.value.set(0, 0); this.uniforms.uTime.value = this.time; l.ambSky.setRGB(1, 1, 1).multiplyScalar(0.8); l.ambGround.setRGB(1, 1, 1).multiplyScalar(0.5); l.ambSide.setRGB(1, 1, 1).multiplyScalar(0.16);
+      l.intensity = 0; this.uniforms.uNwNeon.value = 0; this.uniforms.uNwLightColor.value.setRGB(0, 0, 0); this.uniforms.uNwShadowW.value.set(0, 0); this.uniforms.uTime.value = this.time; l.ambSky.setRGB(1, 1, 1).multiplyScalar(0.8); l.ambGround.setRGB(1, 1, 1).multiplyScalar(0.5); l.ambSide.setRGB(1, 1, 1).multiplyScalar(0.16);
       for (const sun of this.suns) sun.intensity = 0; // 그림자 맵도 더 그리지 않는다
     } else if (world) { world.matOpaque.color.setRGB(1, 1, 1); world.matTransparent.color.setRGB(1, 1, 1); }
     if (this.scene.fog) this.scene.fog.color.copy(c);
@@ -355,7 +371,7 @@ export class Graphics {
       const s = skyState(timeOfDay, this.state); // uniforms가 같은 객체를 참조하므로 따로 복사하지 않는다
       const l = lightState(s, this.light);
       this.uniforms.uTime.value = this.time;
-      this.uniforms.uStars.value = s.stars;
+      this.uniforms.uStars.value = s.stars; this.uniforms.uNwNeon.value = 1 - 0.5 * s.day;
       this.background.copy(s.horizon);
       this._frame++;
       const st = shadowSteps(l.dir, this._steps); st.f = smooth(1 - SHADOW.blend, 1, st.f);

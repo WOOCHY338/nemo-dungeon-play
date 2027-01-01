@@ -59,7 +59,7 @@ void main(){if(vP.y<uY-.02)discard;vec4 t=nwTile(vUv);vec3 c=mix(t.rgb*vC*uLight
   others(r, c, eye, light) {
     const draw = (m, material) => { if (!m?.visible || m.isInstancedMesh && !m.count) return; const own = m.material, mask = m.layers.mask, cull = m.frustumCulled; m.material = material; m.layers.mask = 1; m.frustumCulled = !m.isInstancedMesh; r.render(m, c); m.material = own; m.layers.mask = mask; m.frustumCulled = cull; this.drawn++; };
     if (this.city?.root.visible) { this.towers ??= mirrored(this.city.uniforms, { uY: this.material.uniforms.uY, uEye: this.material.uniforms.uEye }); this.towers.color.copy(light);
-      for (const m of this.city.root.children) { if (!m.geometry?.attributes.aFace) continue; const b = m.geometry.boundingBox; if (b.max.y > u0(this) && _f.intersectsBox(b) && Math.max(b.min.x - eye.x, eye.x - b.max.x, b.min.z - eye.z, eye.z - b.max.z) < TOWER) draw(m, this.towers); } }
+      for (const m of this.city.root.children) { if (!m.geometry?.attributes.aFace) continue; const b = m.geometry.boundingBox; if (b.max.y > u0(this) && _f.intersectsBox(b) && Math.max(b.min.x - eye.x, eye.x - b.max.x, b.min.z - eye.z, eye.z - b.max.z) < TOWER) { const on = m.visible; m.visible = m.userData.near; draw(m, this.towers); m.visible = on; } } } // 화면 밖의 건물도 물웅덩이에는 비친다
     this.body.color.copy(light).multiplyScalar(1.25); for (const m of this.actors()) draw(m, this.body);
   }
 }

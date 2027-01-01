@@ -19,7 +19,7 @@ const FLYERS=320;
 const van=()=>shape('sky-van',p=>{const hull=(x,y,z,w,h,d,c)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z});hull(-.6,.5,0,5,2,2.1,0x4a5088);hull(2.5,.1,0,1.7,1.3,2,0x8a92c8);hull(2.75,.45,0,1.35,.6,1.8,0x101a34);for(const s of[-1,1]){p.box(-.6,.6,s*1.07,4.2,1.3,.06,0xff2e92).box(-.6,.6,s*1.11,3.2,.34,.04,0xffdc1c).box(.9,.2,s*1.11,.7,.3,.04,0x26e2ff);for(const x of[-2.2,2])p.tube(x,-.5,s*1.05,.55,.34,METAL.dark,{sides:12}).tube(x,-.7,s*1.05,.46,.08,0x26e2ff,{sides:12});}p.box(3.36,-.1,0,.08,.16,1.5,0xf4fbff).box(-3.12,.1,0,.08,.2,1.7,0xff2430);});
 const racer=()=>shape('sky-racer',p=>{const hull=(x,y,z,w,h,d,c,rz=0)=>p.geo(softBox(w,h,d,3,4),c,{x,y,z,rz});hull(0,0,0,4.6,.5,1.7,0xa45cff);hull(1.9,-.08,0,1.6,.28,1.1,0xa45cff,-.08);hull(-.3,.3,0,1.9,.5,1.1,0x101a34);p.box(-2.1,.78,0,.5,.08,2.1,0x2a2d48).box(-2.1,.5,.8,.3,.5,.08,0x2a2d48).box(-2.1,.5,-.8,.3,.5,.08,0x2a2d48).box(0,-.27,0,3.4,.07,1.2,0x26e2ff).box(2.68,-.06,0,.06,.1,.9,0xf4fbff).box(-2.32,.06,0,.08,.14,1.3,0xff2430);for(const s of[-1,1])p.geo(softBox(1.7,.34,.5,3,3),0x3a2d6c,{x:-1,y:-.02,z:s*1});});
 const MIX=[[()=>car(0)],[()=>car(1)],[van],[()=>car(2)],[racer]];
-const _m=new T.Matrix4(),_q=new T.Quaternion(),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_e=new T.Euler(0,0,0,'YXZ');
+const _m=new T.Matrix4(),_q=new T.Quaternion(),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_e=new T.Euler(0,0,0,'YXZ'),_w=new T.Matrix4(),_view=new T.Frustum(),_ball=new T.Sphere(new T.Vector3(),11);
 // 네온 글자판. 도시 어귀의 문과 광장에서 쓴다.
 function letters(text,color,{size=150,back=null}={}){
   const cv=document.createElement('canvas'),c=cv.getContext('2d'),font=`900 ${size}px "Arial Black","Malgun Gothic",sans-serif`;c.font=font;cv.width=Math.ceil(c.measureText(text).width+90);cv.height=size+80;c.font=font;c.textAlign='center';c.textBaseline='middle';
@@ -114,11 +114,14 @@ export class LightCity{
     this.spin.rotation.z=t*.07;for(let i=0;i<12;i++){const a=i/12*Math.PI*2+t*.07;this.cabins.setMatrixAt(i,_m.makeTranslation(Math.cos(a)*LIGHT_WHEEL.radius,Math.sin(a)*LIGHT_WHEEL.radius,0));}this.cabins.instanceMatrix.needsUpdate=true;this.cabins.material=this.metal.current;for(const m of this.metals)m.material=this.metal.current;
     this.routes();for(const [i,g]of this.holos.entries()){if(still&&g.a.clip===g.clip)continue;g.a.root.visible=Math.hypot(g.x-eye.x,g.z-eye.z)<150;if(!g.a.root.visible)continue;g.a.sample(g.clip,(t/g.t/1.5+i*.3)%1);g.a.root.rotation.y=g.turn+t*.12;}
     const dt=Math.min(.1,Math.max(0,time-(this.last??time)));this.last=time;const most=this.gfx.quality==='high'?FLYERS:160,used=this.fly.map(()=>0);let n=0;
+    // 화면 밖의 차는 그리지 않고, 안개에 다 묻힌 차는 빛줄기만 그린다
+    const e=camera.matrixWorld.elements,far=(this.root.parent?.fog?.far??1e9)+5;_view.setFromProjectionMatrix(_w.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));
     for(let i=0;i<most;i++){const c=this.cars[i],l=this.lanes[c.lane];if(!l){c.y=-99;continue;}const s=(c.at*l.n+t*(13+l.y%5))%l.n,a=s|0,b=(a+1)%l.n,f=s-a,yaw=l.yaw[a],o=c.off;
       const px=l.x[a]+(l.x[b]-l.x[a])*f+Math.cos(yaw)*o,pz=l.z[a]+(l.z[b]-l.z[a])*f-Math.sin(yaw)*o,py=l.y+c.up+Math.sin(t+i)*.25;
       // 하늘차를 탄 사람이 다가오면 위로 비켜 준다
       const d=Math.hypot(px-eye.x,pz-eye.z),want=d<16&&Math.abs(py-eye.y)<7?6*Math.min(1,(16-d)/8):0;c.lift+=(want-c.lift)*Math.min(1,dt*3.5);c.x=px;c.y=py+c.lift;c.z=pz;
-      _e.set(l.bank[a],yaw+Math.PI/2,c.lift*.03);_m.compose(_v.set(px,c.y,pz),_q.setFromEuler(_e),_one);this.fly[c.k].setMatrixAt(used[c.k]++,_m);this.trail.setMatrixAt(n++,_m);}
+      _ball.center.set(px,c.y,pz);if(!_view.intersectsSphere(_ball))continue;const deep=(e[12]-px)*e[8]+(e[13]-c.y)*e[9]+(e[14]-pz)*e[10];
+      _e.set(l.bank[a],yaw+Math.PI/2,c.lift*.03);_m.compose(_v.set(px,c.y,pz),_q.setFromEuler(_e),_one);if(deep<far)this.fly[c.k].setMatrixAt(used[c.k]++,_m);this.trail.setMatrixAt(n++,_m);}
     this.trail.count=n;this.trail.instanceMatrix.needsUpdate=true;this.fly.forEach((m,k)=>{m.count=used[k];m.instanceMatrix.needsUpdate=true;m.material=this.metal.current;});
   }
 }

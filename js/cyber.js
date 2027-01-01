@@ -92,11 +92,11 @@ export function signMesh(spots){
 const GROUND=66,AWAY=300;
 class Skyline{
   constructor(scene,gfx){this.gfx=gfx;this.root=new T.Group();scene.add(this.root);this.blocks=[];this.layers=[0,1].map(k=>{const m=new T.Mesh(this.ring(k),new T.MeshBasicMaterial({vertexColors:true,fog:false,toneMapped:false,side:T.DoubleSide,depthWrite:false}));m.frustumCulled=false;m.renderOrder=1e6+2-k;this.root.add(m);return m;});
-    this.lights=new T.Mesh(this.windows(),new T.MeshBasicMaterial({vertexColors:true,fog:false,toneMapped:false,side:T.DoubleSide,depthWrite:false,transparent:true,opacity:.55}));this.lights.frustumCulled=false;this.lights.renderOrder=1e6+3;this.root.add(this.lights);}
+    this.lights=new T.Mesh(this.windows(),new T.MeshBasicMaterial({vertexColors:true,fog:false,toneMapped:false,side:T.DoubleSide,depthWrite:false,transparent:true,opacity:.95,blending:T.AdditiveBlending}));this.lights.frustumCulled=false;this.lights.renderOrder=1e6+3;this.root.add(this.lights);}
   // 먼 건물의 불 켜진 창과 세로 네온. 앞줄 건물의 벽 안에만 켠다.
   windows(){
     let seed=91;const r=()=>{seed=(Math.imul(seed,1103515245)+12345)&0x7fffffff;return (seed>>8)%10000/10000;},p=[],col=[],R=.85,c=new T.Color();
-    for(let i=0;i<1300;i++){const b=this.blocks[(r()*this.blocks.length)|0],tall=r()<.035,w=tall?.0035:.0022,h=tall?.06:.0032,y=.05+r()*Math.max(0,b.h-h-.06),a=b.a+w+r()*Math.max(0,b.w-w*2);c.setHex([0xffce7a,0xffce7a,0xffce7a,0xffce7a,0x26e2ff,0xff2e92][(r()*6)|0]).multiplyScalar(tall?.9:.65);const v=(b,t)=>[Math.cos(b)*R,t,Math.sin(b)*R],A=v(a-w,y),B=v(a+w,y),C=v(a+w,y+h),D=v(a-w,y+h);p.push(...A,...B,...C,...A,...C,...D);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}
+    for(let i=0;i<3200;i++){const b=this.blocks[(r()*this.blocks.length)|0],kind=r(),tall=kind<.045,board=kind>.985,w=board?.009:tall?.0028:.0021,h=board?.026:tall?.07+r()*.06:.0034,y=.03+r()*.05+r()*Math.max(0,b.h-h-.09),a=b.a+w+r()*Math.max(0,b.w-w*2);c.setHex((tall||board?[0x26e2ff,0xff2e92,0xff2e92,0xffb03a]:[0xffb45a,0xffb45a,0xffce7a,0x6ad8ff,0x26e2ff,0xff5aa8])[(r()*(tall||board?4:6))|0]).multiplyScalar(tall||board?.95:.3+r()*.5);const v=(b,t)=>[Math.cos(b)*R,t,Math.sin(b)*R],A=v(a-w,y),B=v(a+w,y),C=v(a+w,y+h),D=v(a-w,y+h);p.push(...A,...B,...C,...A,...C,...D);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b);}
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));return g;
   }
   ring(layer){

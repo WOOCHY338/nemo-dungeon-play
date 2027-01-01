@@ -9,16 +9,16 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // 빛 세기는 톤 매핑 전 값이다(알베도에 곱하는 배수). 해 1.0이면 해를 정면으로 받는 면이 텍스처 밝기 그대로 밝아진다.
 export const LIGHT = {
-  sun: 0.74,               // 정오 햇빛
-  moon: 0.34,             // 달빛
-  sunDay: 0xfff1cf,       // 한낮 햇빛 색
-  sunSet: 0xffb070,       // 해 뜰 때·질 때 햇빛 색
-  moonColor: 0xa9d4ff,    // 달빛 색
-  ambDay: 0.52,           // 위를 향한 면이 받는 하늘빛(낮)
-  ambNight: 0.34,         // 같은 값(밤) — 밤에도 지형이 보이는 밝기
+  sun: 0.72,               // 정오 햇빛
+  moon: 0.36,             // 달빛
+  sunDay: 0xffc9b0,       // 한낮 햇빛 색
+  sunSet: 0xff6f5a,       // 해 뜰 때·질 때 햇빛 색
+  moonColor: 0x6fc8ff,    // 달빛 색
+  ambDay: 0.5,           // 위를 향한 면이 받는 하늘빛(낮)
+  ambNight: 0.36,         // 같은 값(밤) — 밤에도 지형이 보이는 밝기
   ground: 0.7,            // 아래를 향한 면은 하늘빛의 이만큼(땅에서 되비친 빛)
   side: 0.22,             // 옆면이 해 방위 쪽 하늘에서 더 받는 몫 — 그늘진 옆면끼리도 방향이 구분된다
-  sat: 0.42,              // 그늘의 하늘색 채도(0 회색 ~ 1 하늘색 그대로)
+  sat: 0.48,              // 그늘의 하늘색 채도(0 회색 ~ 1 하늘색 그대로)
 };
 
 // 그림자 맵: 플레이어 둘레 radius칸(가로·세로 2×radius)을 size 텍셀로. depth는 빛 쪽으로 카메라를 띄우는 거리.
@@ -160,9 +160,11 @@ uniform vec3 uNwAmbGround;
 uniform vec3 uNwAmbSide;
 uniform vec3 uNwAzimuth;
 uniform float uNwShadowFade;
+uniform float uNwNeon;
 // 하늘빛 주변광: 위는 하늘색, 아래는 땅 반사, 옆면은 해 방위 쪽이 조금 더 밝다
 vec3 nwAmbient( vec3 n ) {
 	vec3 a = mix( uNwAmbGround, uNwAmbSky, n.y * 0.5 + 0.5 );
+	a += uNwNeon * ( vec3( 0.26, 0.03, 0.17 ) * max( dot( n, vec3( - 0.78, 0.22, 0.58 ) ), 0.0 ) + vec3( 0.0, 0.2, 0.34 ) * max( dot( n, vec3( 0.76, 0.26, - 0.6 ) ), 0.0 ) ); // 양쪽에서 드는 네온 빛: 한쪽은 자홍, 맞은쪽은 하늘색
 	return a + uNwAmbSide * ( 1.0 - abs( n.y ) ) * ( 0.5 + 0.5 * dot( n, uNwAzimuth ) );
 }
 `;
@@ -214,6 +216,7 @@ vec3 nwTilt( vec3 n, vec2 b ) { vec3 a = abs( n ); return normalize( a.y > 0.5 ?
 vec2 nwFlat( vec3 n, vec3 p ) { vec3 a = abs( n ); return a.y > 0.5 ? p.xz : a.x > 0.5 ? p.zy : p.xy; }
 uniform float uNwWet;
 uniform float uNwMirrorOn;
+uniform float uNwRain;
 // 노이즈는 surface.js가 시작할 때 계산해 둔 그림에서 읽는다. 여기서 읽은 값 둘을 얼룩, 때, 물웅덩이가 함께 쓴다. 같은 그림을 여러 번 읽지 않아 가볍다.
 float nwWide = 0.5, nwMid = 0.5; vec2 nwFine = vec2( 0.5 );
 // 바닥의 큰 얼룩
@@ -275,7 +278,7 @@ export const LIGHT_GLSL = /* glsl */`
 	#ifdef NW_HERO
 		// 테두리 빛은 한쪽에만 얇고 은은하게 든다
 		float nwRim = smoothstep( 0.7, 0.78, 1.0 - nwNV ) * step( 0.15, dot( nwN, vec3( viewMatrix[ 0 ][ 0 ], viewMatrix[ 1 ][ 0 ], viewMatrix[ 2 ][ 0 ] ) ) );
-		reflectedLight.indirectDiffuse += vec3( 0.34, 0.46, 0.6 ) * nwRim * 0.4;
+		reflectedLight.indirectDiffuse += mix( vec3( 0.34, 0.46, 0.6 ) * 0.4, vec3( 0.1, 0.6, 0.85 ), uNwNeon * 0.8 ) * nwRim;
 	#endif
 `;
 
@@ -302,6 +305,11 @@ export const WET_GLSL = /* glsl */`
 		float low = 1.0 - max( nwV.y, 0.0 ), pool = smoothstep( 0.53, 0.58, nwWide * 0.68 + nwMid * 0.32 ), film = mix( 0.1, 0.8, pool );
 		float far = 1.0 - smoothstep( 40.0, 70.0, vFogDepth ), open = smoothstep( 0.25, 0.7, max( vColor.r, max( vColor.g, vColor.b ) ) );
 		vec2 w = ( nwFine - 0.5 ) * mix( 0.09, 0.012, pool );
+		film = mix( film, 1.15, uNwRain * 0.75 );
+		if ( uNwRain > 0.02 && vFogDepth < 20.0 ) { // 빗방울이 떨어져 번지는 동그란 물결
+			vec2 g = vNwWorld.xz * 1.7, c = floor( g ); float r = fract( sin( dot( c, vec2( 12.99, 78.23 ) ) ) * 43758.5 ), t = fract( uTime * 1.4 + r ); vec2 d = fract( g ) - 0.5; float l = length( d ) - t * 0.42;
+			w += d / ( length( d ) + 0.01 ) * sin( l * 48.0 ) * exp( - l * l * 220.0 ) * ( 1.0 - t ) * 0.3 * uNwRain;
+		}
 		float fr = ( 0.1 + 0.72 * low * low * ( 0.45 + 0.55 * low ) ) * film * far * uNwWet;
 		vec3 back = reflect( - nwV, normalize( vec3( w.x, 1.0, w.y ) ) ); back.y = abs( back.y );
 		vec3 seen = nwSkyBase( back ) * open * 0.8;
@@ -309,7 +317,7 @@ export const WET_GLSL = /* glsl */`
 			vec4 p = uNwMirrorM * vec4( vNwWorld, 1.0 ); vec2 at = p.xy / p.w * 0.5 + 0.5 + w * vec2( 0.35, 1.0 ); float s = mix( 0.02, 0.005, pool );
 			vec4 m = ( texture2D( uNwMirror, at + vec2( 0.0, s * 0.7 ) ) + texture2D( uNwMirror, at - vec2( 0.0, s * 0.7 ) ) ) * 0.5; seen = mix( seen, m.rgb * m.rgb, m.a * uNwMirrorOn * ( 1.0 - smoothstep( 0.12, 0.3, abs( vNwWorld.y - uNwMirrorY ) ) ) ); // 비탈에서는 서서히 사라진다
 		}
-		outgoingLight = outgoingLight * ( 1.0 - 0.3 * pool * far * uNwWet * ( 1.0 - 0.5 * fr ) );
+		outgoingLight = outgoingLight * ( 1.0 - ( 0.3 + 0.25 * uNwRain ) * pool * far * uNwWet * ( 1.0 - 0.5 * fr ) );
 		outgoingLight = mix( outgoingLight, seen, fr );
 		outgoingLight += uNwLightColor * nwShade * smoothstep( 0.9985, 0.9995, dot( back, uNwLightDir ) ) * pool * far * uNwWet * 1.4;
 	}
