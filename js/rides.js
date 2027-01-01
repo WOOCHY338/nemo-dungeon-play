@@ -287,6 +287,17 @@ export class Rider{
 // ---------- 탈것 ----------
 const _e=new T.Euler(0,0,0,'YXZ'),_q=new T.Quaternion(),_v=new T.Vector3(),_m=new T.Matrix4(),_one=new T.Vector3(1,1,1);
 class Vehicle{
+  // 터보 차고의 도색: 몸에서 가장 넓은 또렷한 색을 고른 색으로 바꾸고 명암은 남긴다.
+  repaint(hex){
+    if(this.coat===hex)return;this.coat=hex;const a=this.body.geometry.attributes.color,n=a.itemSize,own=this.own??=a.array.slice(),peak=i=>Math.max(own[i],own[i+1],own[i+2]);
+    if(!this.main){ // 명암이 달라도 색조가 같으면 같은 칠로 본다
+      const votes=new Map();for(let i=0;i<own.length;i+=n){const m=peak(i);if(m<.3||Math.min(own[i],own[i+1],own[i+2])>m*.6)continue;const k=[0,1,2].map(j=>Math.round(own[i+j]/m*12)).join();votes.set(k,(votes.get(k)??0)+1);}
+      this.main=([...votes].sort((x,y)=>y[1]-x[1])[0]?.[0]??'1,1,1').split(',').map(v=>v/12);this.top=.01;for(let i=0;i<own.length;i+=n)if(this.painted(own,i,peak(i)))this.top=Math.max(this.top,peak(i));
+    }
+    const p=new T.Color(hex).toArray();for(let i=0;i<own.length;i+=n){const m=peak(i),hit=hex!==0xffffff&&this.painted(own,i,m);for(let k=0;k<3;k++)a.array[i+k]=hit?p[k]*m/this.top:own[i+k];}a.needsUpdate=true;
+  }
+  painted(own,i,m){return m>.12&&Math.abs(own[i]/m-this.main[0])<.13&&Math.abs(own[i+1]/m-this.main[1])<.13&&Math.abs(own[i+2]/m-this.main[2])<.13;
+  }
   constructor(rides,name,body,spin,count,glow,strands){
     this.root=new T.Group();this.root.name='ride-'+name;this.root.rotation.order='YXZ';this.tilt=new T.Group();this.tilt.rotation.order='ZXY';this.root.add(this.tilt);this.frame=new T.Group();this.tilt.add(this.frame);
     this.body=new T.Mesh(body,rides.paint.basic);this.spin=new T.InstancedMesh(spin,rides.moving.basic,count);this.spin.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -360,7 +371,7 @@ export class Rides{
     }
     spin.instanceMatrix.needsUpdate=true;
     // 바닥 빛은 기울지 않고 땅에 붙어 있다. 높이 뜨면 옅어진다.
-    const ground=this.world.groundBelow(s.x,s.y+.4,s.z,8),gap=ground==null?8:Math.max(0,s.y-ground);this.low+=(clamp(1-gap/6,0,1)-this.low)*ease(dt,12);v.uniforms.uLow.value=this.low;
+    const ground=this.world.floorBelow(s.x,s.y+.4,s.z,8),gap=ground==null?8:Math.max(0,s.y-ground);this.low+=(clamp(1-gap/6,0,1)-this.low)*ease(dt,12);v.uniforms.uLow.value=this.low;
     v.uniforms.uFlat.value.compose(_v.set(s.x,(ground??s.y)+.035,s.z),_q.setFromEuler(_e.set(0,s.heading,0)),_one);v.uniforms.uBoost.value=this.boost*(calm?.7:1);
     this.scan.uBrake.value=.55+this.brake*.95;this.scan.uHot.value=.55+this.boost*.6+(calm?0:Math.sin(this.time*23)*.05*this.boost);
     v.root.updateMatrixWorld(true);v.trail.push(v.frame.matrixWorld,this.time,clamp((Math.abs(speed)-1.5)/9,0,1)*(1+this.boost*.35));v.tail.value=calm?.65:1;

@@ -10,9 +10,10 @@ import { buildingsIn } from './city.js';
 import { townBlock,townFloor,TOWN_TOP } from './town-blocks.js';
 import { roadsIn,roadDistance,roadHits,lampAt,alongWay,ROAD_HALF,VERGE } from '../shared/roads.js';
 import { highwaysIn,highwayHits,highwayGap,RING_HALF,RAMP_HALF } from '../shared/highway.js';
+import { bed } from '../shared/pavement.js';
 import { TOWNS } from '../shared/towns.js';
-import { LIGHT,lightGap } from '../shared/light-city.js';
-import { LIGHT_PARK } from './city.js';
+import { LIGHT,lightGap,LIGHT_PARK } from '../shared/light-city.js';
+import { PROP_CELLS } from './light-props.js';
 import { stationBlock,stationCell,stationsNear,inHall,HALL_TOP,CANOPY,APRON,pylonsNear,pylonBlock,isTree } from './station-blocks.js';
 import { stationOf,LINES,poseAt,FOOT } from '../shared/rail.js';
 import { TOWER_GATE } from '../shared/tower.js';
@@ -20,13 +21,8 @@ const idx=(x,y,z)=>x+z*CHUNK+y*CHUNK*CHUNK;
 const GATE_BLOCKS=[[COBBLE,LOG],[STONE_BRICKS,LEAVES],[CUT_SANDSTONE,BRICK],[ICE,SNOW],[BASALT,MAGMA],[SEA_BRICKS,CORAL]];
 // 구조물 자리: 반지름 안은 평평하게, 그 밖은 한 칸 멀어질 때마다 한 칸까지만 높이가 달라지게 깎거나 채워 걸어서 오갈 수 있게 한다.
 const BLEND=9,SLOPE=9,_c={};
-// 길바닥: 검은 바닥, 가운데의 끊어진 흰 줄, 양쪽 가장자리의 네온 줄, 돌로 된 갓길
-const roadTop=(d,s,n)=>d>ROAD_HALF?n<.25?COBBLE:STONE_BRICKS:d>ROAD_HALF-.9?CITY_BRASS:d<.6&&s%8<4?CUT_SANDSTONE:BASALT;
-// 라이트 시티의 길바닥. 네거리 안은 줄이 없고 그 앞에 횡단보도가 있다. 인도는 밝은 판이다.
-function streetTop([a,b],x,z){
- const cross=b&&b.d<ROAD_HALF?b:null;if(a.d>ROAD_HALF)return (x+z)%6===0?CUT_SANDSTONE:STONE_BRICKS;if(cross)return BASALT;
- if(b&&b.d<8.6&&b.d>5.4)return Math.floor(a.d)%2?BASALT:CUT_SANDSTONE;return roadTop(a.d,a.s,.5);
-}
+// 길바닥 블록은 검은 바닥과 돌 갓길뿐이다. 차선과 매끈한 노면은 road-mesh.js가 그 위에 덮는다.
+const roadTop=d=>d<ROAD_HALF+1.3?BASALT:STONE_BRICKS;
 export const SITES=REGIONS.flatMap((r,i)=>[...(r.camp.radius?[{kind:'camp',region:r.id,x:Math.floor(r.camp.x),z:Math.floor(r.camp.z),floor:r.camp.y-1,radius:r.camp.radius,town:TOWNS[i]}]:[]),
  {kind:'gate',region:r.id,x:Math.floor(r.gate.x),z:Math.floor(r.gate.z),floor:r.gate.y-1,radius:5,facing:r.gate.facing,blocks:GATE_BLOCKS[i]}]);
 const noise=(x,z)=>{let h=Math.imul(x,374761393)^Math.imul(z,668265263);h=Math.imul(h^h>>>13,1274126177);return ((h^h>>>16)>>>0)/4294967296;};
@@ -74,16 +70,16 @@ export class GameWorldGen extends WorldGen{
   for(let z=0;z<CHUNK;z++)for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,hit=roadHits(wx+.5,wz+.5,VERGE+SLOPE)[0];if(!hit||protectedDistance(wx,wz)<=0)continue;yield;
    const site=Math.min(...SITES.map(s=>Math.hypot(wx-s.x,wz-s.z)-s.radius));if(site<=.3)continue;
-   const light=lightGap(wx,wz)<=0;if(light&&hit.d>VERGE)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h&&!light,{d,s,y}=hit;let top=Math.min(HEIGHT-2,h+22);for(;top>1;top--){const b=data[idx(x,top,z)];if(b!==AIR&&b!==WATER&&!isTree(b))break;}
+   const light=lightGap(wx,wz)<=0;if(light&&hit.d>VERGE)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h&&!light,{d,s}=hit,y=light?hit.y:bed(wx+.5,wz+.5,hit.y);let top=Math.min(HEIGHT-2,h+22);for(;top>1;top--){const b=data[idx(x,top,z)];if(b!==AIR&&b!==WATER&&!isTree(b))break;}
    if(top<h-1&&protectedDistance(wx,wz)>16&&site>BLEND+1)top=h;
    if(d>VERGE){ // 비탈
-    if(wet)continue;const r=Math.floor(d-VERGE)+1,level=Math.max(y-r,Math.min(y+r,top));if(level===top)continue;
+    if(wet)continue;const r=Math.floor(d-VERGE)+1,level=Math.max(y-r,Math.min(y+r-1,top));if(level===top)continue;
     const skin=data[idx(x,top,z)]||GRASS;for(let k=top;k<level;k++)data[idx(x,k,z)]=k>level-3?DIRT:STONE;for(let k=level+1;k<=top;k++)data[idx(x,k,z)]=AIR;data[idx(x,level,z)]=[STONE_BRICKS,CUT_SANDSTONE,CITY_BRASS].includes(skin)?GRASS:skin;continue;
    }
    for(let k=y+1;k<=Math.max(top,y+8);k++)data[idx(x,k,z)]=AIR;
-   if(wet){if(d>ROAD_HALF+.7)continue;data[idx(x,y-1,z)]=BASALT;if(d>ROAD_HALF-.3)data[idx(x,y+1,z)]=CITY_BRASS;else if(d<1&&s%20<2)for(let k=h;k<y-1;k++)data[idx(x,k,z)]=STONE_BRICKS;}
+   if(wet){if(d>ROAD_HALF+.7)continue;data[idx(x,y-1,z)]=BASALT;if(d>ROAD_HALF-.3)data[idx(x,y+1,z)]=BUILDING;else if(d<1&&s%20<2)for(let k=h;k<y-1;k++)data[idx(x,k,z)]=STONE_BRICKS;}
    else for(let k=Math.min(top,y-3);k<y;k++)if(k>0)data[idx(x,k,z)]=k>y-3?DIRT:STONE;
-   data[idx(x,y,z)]=light?streetTop(roadHits(wx+.5,wz+.5,12),wx,wz):roadTop(d,s,noise(wx,wz));
+   data[idx(x,y,z)]=roadTop(d);
    const l=!wet&&lampAt(wx,wz);if(l&&highwayGap(l.lamp.x+.5,l.lamp.z+.5)>1.5){const f=l.lamp.y;if(l.arm===0)for(let k=y+1;k<=f+6;k++)data[idx(x,k,z)]=BUILDING;}
   }
  }
@@ -97,10 +93,10 @@ export class GameWorldGen extends WorldGen{
    if(!on.length)continue;let ground=HEIGHT-2;for(;ground>1;ground--){const b=data[idx(x,ground,z)];if(b!==AIR&&b!==WATER&&!isTree(b))break;}
    const wet=data[idx(x,ground+1,z)]===WATER;
    for(const o of on){
-    const {y,d,s,n}=o,half=o.way.half,edge=half-.9;
+    const {d,s,n}=o,half=o.way.half,edge=half-.9,y=bed(wx+.5,wz+.5,o.y);
     for(let k=y+1;k<=Math.max(ground,y+5);k++)data[idx(x,k,z)]=AIR;
-    data[idx(x,y,z)]=roadTop(d*(ROAD_HALF/half),s,noise(wx,wz));if(y-1>ground)data[idx(x,y-1,z)]=BASALT;
-    const open=n?ring&&ring.d<=RING_HALF+.5&&level(o,ring)||roads.some(r=>r.d<=VERGE&&level(r,o)):all.some(q=>q.n&&q.d<=RAMP_HALF-.9&&level(q,o));
+    data[idx(x,y,z)]=BASALT;if(y-1>ground)data[idx(x,y-1,z)]=BASALT;
+    const open=n?ring&&ring.d<=RING_HALF+.5&&level(o,ring)||roads.some(r=>r.d<=VERGE&&level(r,o)):all.some(q=>q.n&&q.d<=RAMP_HALF-.9&&Math.abs(q.y-o.y)<=2);
     if(d>edge&&!open){data[idx(x,y+1,z)]=BUILDING;data[idx(x,y+2,z)]=BUILDING;} // 난간의 겉모습은 buildings.js의 sweep이 그린다
     if(y-ground<=5&&!wet&&!roads.some(r=>r.d<=VERGE)){for(let k=ground+1;k<y;k++)data[idx(x,k,z)]=STONE_BRICKS;continue;}
     // 24칸마다 받침 기둥. 아래로 다른 길이 지나가거나 역, 도시, 던전 문이 있으면 세우지 않는다.
@@ -112,20 +108,20 @@ export class GameWorldGen extends WorldGen{
    }
   }
  }
- // 라이트 시티의 땅. 네모난 터를 평평하게 고르고 바다 쪽은 부두로 메운다. 바깥 14칸은 한 칸씩 이어지는 비탈이다.
+ // 라이트 시티의 땅. 둥그스름한 터를 평평하게 고르고 바다 쪽은 부두로 메운다. 바깥 14칸은 한 칸씩 이어지는 비탈이다.
  *lightSteps(chunk){
-  const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data,floor=LIGHT.floor,town=TOWNS[6],cx=Math.floor(LIGHT.camp.x),cz=Math.floor(LIGHT.camp.z);if(lightGap(x0+CHUNK/2,z0+CHUNK/2)>CHUNK/2+15)return;
+  const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data,floor=LIGHT.floor,town=TOWNS[6],cx=Math.floor(LIGHT.camp.x),cz=Math.floor(LIGHT.camp.z);if(lightGap(x0+CHUNK/2,z0+CHUNK/2)>CHUNK+16)return;
   for(let z=0;z<CHUNK;z++){yield;for(let x=0;x<CHUNK;x++){
    const wx=x0+x,wz=z0+z,out=Math.ceil(lightGap(wx,wz));if(out>14)continue;const {h,waterTop}=this.columnInfo(wx,wz),wet=waterTop>h,at=y=>idx(x,y,z);if(out>0&&wet)continue;
    const level=out>0?Math.max(floor-out,Math.min(floor+out,h)):floor,skin=data[at(h)];if(out>0&&level===h)continue;
    for(let y=level+1;y<=Math.min(HEIGHT-2,Math.max(h,level)+20);y++)data[at(y)]=AIR;for(let y=Math.min(h,level);y<level;y++)data[at(y)]=wet?STONE_BRICKS:y>level-3?DIRT:STONE;
    if(out>0){data[at(level)]=skin||GRASS;continue;}
    // 가장자리 산책길. 바다 쪽에는 난간을 두른다.
-   if(out>-6){data[at(level)]=out>-1?CITY_BRASS:out===-5?CITY_BRASS:(wx+wz)%5?CUT_SANDSTONE:STONE_BRICKS;if(out>-1&&wet)data[at(level+1)]=GLASS;continue;}
-   const dx=wx-cx,dz=wz-cz,px=wx+.5-LIGHT_PARK.x,pz=wz+.5-LIGHT_PARK.z,lane=((wx-LIGHT.x)%4===0||(wz-LIGHT.z)%4===0);data[at(level)]=lane?CUT_SANDSTONE:STONE_BRICKS;
-   if(Math.abs(px)<11.5&&Math.abs(pz)<11.5){ // 공원: 잔디, 연못, 산책길, 나무
-    const pond=Math.hypot(px/5.4,pz/4.2);data[at(level)]=pond<1?WATER:pond<1.35?SAND:Math.abs(Math.hypot(px,pz)-8.2)<.8||Math.abs(px)<1&&pz>4?CUT_SANDSTONE:GRASS;if(pond<1){data[at(level-1)]=WATER;data[at(level-2)]=SAND;}
-    for(const [tx,tz]of[[-10,-10],[9,-10],[-10,9],[9,9],[0,-10],[-10,0],[9,0]]){const a=wx-Math.floor(LIGHT_PARK.x)-tx,b=wz-Math.floor(LIGHT_PARK.z)-tz,r=Math.hypot(a,b);if(!a&&!b)for(let k=1;k<=4;k++)data[at(level+k)]=LOG;if(r<2.6)for(let k=3;k<=6;k++)if(Math.hypot(r,(k-4.6)*1.1)<2.5&&!data[at(level+k)])data[at(level+k)]=LEAVES;}
+   if(out>-6){data[at(level)]=out>-1?CITY_BRASS:out===-5?CITY_BRASS:(wx+wz)%5?CUT_SANDSTONE:STONE_BRICKS;if(out>-1&&wet)data[at(level+1)]=GLASS;const prop=PROP_CELLS.get(wx+','+wz);if(prop)for(let k=1;k<=prop;k++)data[at(level+k)]=BUILDING;continue;}
+   const dx=wx-cx,dz=wz-cz,px=wx+.5-LIGHT_PARK.x,pz=wz+.5-LIGHT_PARK.z,ring=Math.round(Math.hypot(wx-LIGHT.x+Math.sin(wz*.09)*3,wz-LIGHT.z+Math.sin(wx*.08)*3))%9,prop=PROP_CELLS.get(wx+','+wz);data[at(level)]=ring?STONE_BRICKS:CUT_SANDSTONE;if(prop)for(let k=1;k<=prop;k++)data[at(level+k)]=BUILDING;
+   if(Math.hypot(px,pz)<LIGHT_PARK.radius+.6){ // 공원: 잔디, 연못, 산책길, 나무
+    const pond=Math.hypot(px/5.4,pz/4.2);data[at(level)]=pond<1?WATER:pond<1.35?SAND:Math.abs(Math.hypot(px,pz)-7.4)<.8||Math.abs(px)<1&&pz>4?CUT_SANDSTONE:GRASS;if(pond<1){data[at(level-1)]=WATER;data[at(level-2)]=SAND;}
+    for(const [tx,tz]of[[-7,-7],[6,-7],[-7,6],[7,5],[0,-9],[-9,0],[9,0]]){const a=wx-Math.floor(LIGHT_PARK.x)-tx,b=wz-Math.floor(LIGHT_PARK.z)-tz,r=Math.hypot(a,b);if(!a&&!b)for(let k=1;k<=4;k++)data[at(level+k)]=LOG;if(r<2.6)for(let k=3;k<=6;k++)if(Math.hypot(r,(k-4.6)*1.1)<2.5&&!data[at(level+k)])data[at(level+k)]=LEAVES;}
    }
    if(Math.abs(dx)<=11&&Math.abs(dz)<=11){const {out:o,side:s}=town,u=dx*o[0]+dz*o[1],v=dx*s[0]+dz*s[1];data[at(level)]=townFloor(u,v,noise(wx,wz),7);for(let k=1;k<=TOWN_TOP;k++){const b=townBlock(u,v,k,7);if(b)data[at(level+k)]=b;}}
   }}
@@ -165,8 +161,8 @@ export class GameWorldGen extends WorldGen{
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data;
   for(const b of buildingsIn(this,x0,z0,x0+CHUNK-1,z0+CHUNK-1)){yield;
    for(let z=Math.max(z0,b.z-b.reach);z<=Math.min(z0+CHUNK-1,b.z+b.reach);z++)for(let x=Math.max(x0,b.x-b.reach);x<=Math.min(x0+CHUNK-1,b.x+b.reach);x++){
-    const top=Math.min(HEIGHT-2,b.floor+b.top);if(!b.solid(x,z,1))continue; // 건물이 닿지 않는 칸은 땅을 그대로 둔다
-    const {h}=this.columnInfo(x,z);for(let y=b.floor-12;y<=b.floor;y++)if(y>=Math.min(h,b.floor)||y>0&&data[idx(x-x0,y,z-z0)]===AIR)data[idx(x-x0,y,z-z0)]=STONE_BRICKS;
+    const top=Math.min(HEIGHT-2,b.floor+b.top);if(!b.hang&&!(b.venue?b.foot(x,z):b.solid(x,z,1)))continue; // 건물이 닿지 않는 칸은 땅을 그대로 둔다. 들어가는 건물은 1층이 비어 있어서 바닥 넓이를 보고, 하늘 다리는 땅에 닿지 않는다
+    const {h}=this.columnInfo(x,z);if(!b.hang)for(let y=b.floor-12;y<=b.floor;y++)if(y>=Math.min(h,b.floor)||y>0&&data[idx(x-x0,y,z-z0)]===AIR)data[idx(x-x0,y,z-z0)]=STONE_BRICKS;
     for(let y=b.floor+1;y<=top;y++){const at=idx(x-x0,y,z-z0);if(b.solid(x,z,y-b.floor))data[at]=BUILDING;else if(isTree(data[at]))data[at]=AIR;}
    }}
  }

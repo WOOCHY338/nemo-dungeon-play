@@ -62,6 +62,12 @@ const BRIGHT_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;ve
 void main(){gl_FragColor=vec4((pick(vec2(-1.0,-1.0))+pick(vec2(1.0,-1.0))+pick(vec2(-1.0,1.0))+pick(vec2(1.0,1.0)))*.25,1.0);}`;
 const BLUR_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;void main(){vec3 c=texture2D(uMap,vUv).rgb*4.0;for(int i=0;i<4;i++){float s=i<2?1.0:-1.0,t=(i==0||i==3)?1.0:-1.0;c+=texture2D(uMap,vUv+vec2(s,t)*uStep*1.5).rgb*2.0;c+=texture2D(uMap,vUv+(i<2?vec2(0.0,t):vec2(-t,0.0))*uStep*3.0).rgb;}gl_FragColor=vec4(c/16.0,1.0);}`;
 
+// 마지막 한 겹: 계단처럼 깨진 윤곽선을 결 따라 펴고(FXAA), 작게 그린 장면이면 매끈하게 늘린다.
+const SMOOTH_FRAG=`varying vec2 vUv;uniform sampler2D uMap;uniform vec2 uStep;uniform float uSharp;const vec3 L=vec3(.299,.587,.114);
+void main(){vec3 m=texture2D(uMap,vUv).rgb;float nw=dot(texture2D(uMap,vUv+vec2(-.5,-.5)*uStep).rgb,L),ne=dot(texture2D(uMap,vUv+vec2(.5,-.5)*uStep).rgb,L),sw=dot(texture2D(uMap,vUv+vec2(-.5,.5)*uStep).rgb,L),se=dot(texture2D(uMap,vUv+vec2(.5,.5)*uStep).rgb,L),c=dot(m,L),lo=min(c,min(min(nw,ne),min(sw,se))),hi=max(c,max(max(nw,ne),max(sw,se)));
+float crisp=uSharp*(c-(nw+ne+sw+se)*.25);if(hi-lo<max(.03,hi*.1)){gl_FragColor=vec4(m+crisp,1.0);return;}
+vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se));d=clamp(d/(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.008)),-6.0,6.0)*uStep;
+vec3 a=.5*(texture2D(uMap,vUv-d/6.0).rgb+texture2D(uMap,vUv+d/6.0).rgb),b=a*.5+.25*(texture2D(uMap,vUv-d*.5).rgb+texture2D(uMap,vUv+d*.5).rgb);float l=dot(b,L);gl_FragColor=vec4((l<lo||l>hi?a:b)+crisp,1.0);}`;
 // 느려지면(한 장에 20.5ms 넘게) 장면을 한 단계씩 작게 그린다. 끝까지 줄였는데 오히려 느려졌으면 그림 탓이 아니므로 되돌린다.
 // 빨라지면 다시 키워 보고, 키우자마자 느려지면 다음에 키울 때까지 두 배로 오래 기다린다. 글자와 단추는 늘 또렷하다. 마지막 단계는 아주 느릴 때(30ms 넘게)만 쓴다.
 export const SCALES=[1,.85,.72,.6];
@@ -117,7 +123,7 @@ export class Ink{
       uLow:v(this.low.texture),uBloomA:v(this.blooms[0].texture),uBloomB:v(this.blooms[1].texture),uLowSize:v(new T.Vector2()),uFogColor:v(new T.Color()),uShaft:v(new T.Color()),
       uF:V3(),uR:V3(),uU:V3(),uEye:V3(),uTan:v(new T.Vector2()),uGround:v(66),uIndoor:v(0)};
     const pass=(fragmentShader,uniforms,defines={})=>new T.ShaderMaterial({uniforms,vertexShader:VERT,fragmentShader,defines,depthTest:false,depthWrite:false,toneMapped:false});
-    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:pass(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:pass(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())})};
+    this.passes={line:pass(FRAG,this.uniforms),full:pass(FRAG,this.uniforms,{FULL:1}),low:null,bright:pass(BRIGHT_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),blur:pass(BLUR_FRAG,{uMap:v(null),uStep:v(new T.Vector2())}),smooth:pass(SMOOTH_FRAG,{uMap:v(null),uStep:v(new T.Vector2()),uSharp:v(0)})};this.flat=target(size.x,size.y);
     this.makeLow=u=>pass(LOW_FRAG,{...this.uniforms,...u});
     this.quad=new T.Mesh(new T.PlaneGeometry(2,2),this.passes.line);
     this.quad.frustumCulled=false;this.scene=new T.Scene();this.scene.add(this.quad);this.camera=new T.Camera();this.size=size;
@@ -129,7 +135,7 @@ export class Ink{
     if(scene.fog){const e=camera.matrixWorld.elements;eye.x=e[12];eye.y=e[13];eye.z=e[14];eye.fx=-e[8];eye.fy=-e[9];eye.fz=-e[10];_view.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));for(const o of scene.children)if(o.visible&&o!==gfxGround(scene)&&!o.userData.deep)hide(o,scene.fog.far,!this.plain);}
     const r=this.renderer,gfx=scene.userData.gfx,full=gfx?.quality==='high'&&r.capabilities.isWebGL2;if(!full&&(!this.on||!r.capabilities.isWebGL2)){r.render(scene,camera);return;}
     const now=performance.now();if(full&&!this.lock)this.pace.tick((now-this.last)/1000);this.last=now;
-    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height){this.target.setSize(W,H);this.low.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
+    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height){this.target.setSize(W,H);this.flat.setSize(W,H);this.low.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
     const px=Math.max(1,Math.round(H/1000));u.uTexel.value.set(px/W,px/H);u.uNear.value=camera.near;u.uFar.value=camera.far;u.uAngle.value=2*Math.tan(camera.fov*Math.PI/360)*px/H;u.uLine.value=this.on?1:0;
     if(scene.fog){u.uFogNear.value=scene.fog.near;u.uFogFar.value=scene.fog.far;}
     if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky,this.pace.level<2||!!this.lock);if(full)gfx.uniforms.uNwWet.value=gfx.indoor?0:1;
@@ -137,7 +143,7 @@ export class Ink{
     const tints=[scene.fog?.color,scene.background?.isColor?scene.background:null].map((c,i,a)=>c&&a.indexOf(c)===i?c:null),keep=this.keep??=[new T.Color(),new T.Color()];tints.forEach((c,i)=>{if(c){keep[i].copy(c);c.convertLinearToSRGB();}});
     r.setRenderTarget(this.target);r.render(scene,camera);tints.forEach((c,i)=>c?.copy(keep[i]));const {calls,triangles}=r.info.render;
     if(full)this.extras(gfx,camera);
-    this.draw(full?this.passes.full:this.passes.line,null);r.info.render.calls+=calls;r.info.render.triangles+=triangles;
+    this.draw(full?this.passes.full:this.passes.line,this.flat);{const m=this.passes.smooth;m.uniforms.uMap.value=this.flat.texture;m.uniforms.uStep.value.set(1/W,1/H);m.uniforms.uSharp.value=scale<1?.4:0;this.draw(m,null);}r.info.render.calls+=calls;r.info.render.triangles+=triangles;
   }
   extras(gfx,camera){
     const u=this.uniforms,g=gfx.uniforms,e=camera.matrixWorld.elements,tan=Math.tan(camera.fov*Math.PI/360),l=gfx.light;

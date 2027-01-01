@@ -3,9 +3,11 @@
 // 건물은 CELL칸마다 하나이고 가운데에서 REACH칸을 넘지 않는다. 그래서 사이의 골목은 어디나 11칸(CELL-REACH*2-1)이 넘고, 차가 곧게 날아서 지나간다.
 import { HEIGHT } from './worldgen.js';
 import { inside, MAKERS, NEONS, GLASSY, RIBBON, FLATS, FINS } from './building-shapes.js';
-import { LIGHT, lightGap, lotAt } from '../shared/light-city.js';
+import { LIGHT, lightGap, LIGHT_PARK, LIGHT_WHEEL } from '../shared/light-city.js';
+import { VENUES, roomSolid } from '../shared/light-venues.js';
+import { roomShell } from './venue-rooms.js';
 import { REGIONS } from '../shared/regions.js';
-import { roadDistance } from '../shared/roads.js';
+import { ROADS, roadDistance, roadHits, alongWay } from '../shared/roads.js';
 import { highwayGap } from '../shared/highway.js';
 import { railDistance } from '../shared/rail.js';
 import { protectedDistance } from './plaza.js';
@@ -21,12 +23,15 @@ const WALLS = [0x4a4f86, 0x5d4a8c, 0x2f6a80, 0x8a86b4, 0x9a5548, 0xc9c4e0, 0x8c2
 const KINDS = [['mall', .12], ['tower', .25], ['twins', .35], ['slab', .47], ['halo', .55], ['port', .63], ['round', .72], ['wedge', .8], ['stack', .89], ['mega', .95], ['bulb', 1]];
 // 건물 하나를 완성한다. 앞면은 face(바깥 방향)를 본다. (cx,cz)는 가운데의 세계 자리다.
 function raise({ cx, cz, floor, kind, w, d, H, face, seed, extra }) {
-  const r = (k) => rand(Math.floor(cx), Math.floor(cz), k + seed), neon = NEONS[(r(6) * 4) | 0], other = NEONS.filter((c) => c !== neon)[(r(9) * 3) | 0], [fx, fz] = face;
-  const spec = { w, d, H, main: WALLS[(r(5) * WALLS.length) | 0], neon, neon2: other, r: r(7), r2: r(10), kind: [GLASSY, RIBBON, FLATS, FINS][(r(8) * 4) | 0] }, made = MAKERS[kind](spec), reach = Math.ceil(Math.max(w, d)) + 1;
+  const r = (k) => rand(Math.floor(cx), Math.floor(cz), k + seed), neon = NEONS[extra?.venue?.neon ?? (r(6) * 4) | 0], other = NEONS.filter((c) => c !== neon)[(r(9) * 3) | 0], [fx, fz] = face;
+  const spec = { w, d, H, main: WALLS[(r(5) * WALLS.length) | 0], neon, neon2: other, r: r(7), r2: r(10), kind: [GLASSY, RIBBON, FLATS, FINS][(r(8) * 4) | 0] }, made = MAKERS[kind](spec), venue = extra?.venue, reach = Math.ceil(Math.abs(fx * fz) < .01 ? Math.max(w, d) : Math.hypot(w, d)) + 1;
+  // 들어가는 건물은 1층을 비우고 벽과 문, 창을 따로 그린다.
+  if (venue) { made.tiers = made.tiers.filter((t) => t.y1 > 5.6); const above = made.bits, room = roomShell(venue, spec); made.bits = (b) => { above(b); room(b); }; }
   return { ...extra, cx, cz, x: Math.floor(cx), z: Math.floor(cz), floor, reach, H, kind, spec, face, tiers: made.tiers, bits: made.bits, top: Math.min(Math.ceil(made.top), HEIGHT - 2 - floor),
     walls: made.walls.map((q) => ({ ...q, x: cx + q.ou * fz + q.ov * fx, z: cz - q.ou * fx + q.ov * fz, f: [fz * q.f[0] + fx * q.f[1], -fx * q.f[0] + fz * q.f[1]] })),
+    foot: (x, z) => { const dx = x + .5 - cx, dz = z + .5 - cz; return Math.abs(dx * fz - dz * fx) < w && Math.abs(dx * fx + dz * fz) < d; },
     // 세계의 칸 (x,z)에서 바닥 위 k번째 칸(1부터)이 막히는가
-    solid: (x, z, k) => { const dx = x + .5 - cx, dz = z + .5 - cz; return inside(made.tiers, dx * fz - dz * fx, k - .5, dx * fx + dz * fz); } };
+    solid: (x, z, k) => { const dx = x + .5 - cx, dz = z + .5 - cz, u = dx * fz - dz * fx, v = dx * fx + dz * fz; return (venue ? roomSolid(venue, u, k - .5, v) : null) ?? inside(made.tiers, u, k - .5, v); } };
 }
 
 const caches = new WeakMap();
@@ -44,24 +49,61 @@ function plan(gen, cx, cz) {
   return raise({ cx: x + .5, cz: z + .5, floor, kind, w, d: tower ? 6.5 : w * (.82 + rand(cx, cz, 11) * .18), H, seed: 0, extra: { home }, face: tower ? [0, -1] : Math.abs(gx) > Math.abs(gz) ? [Math.sign(gx), 0] : [0, Math.sign(gz)] });
 }
 // ---------- 라이트 시티 ----------
-// 블록마다 세우는 건물 [종류, 높이]. 큰 건물은 블록 하나를 다 쓰고, 넷이나 둘로 나눈 블록은 사이에 골목이 있다. 가운데(-)는 광장, park는 공원이다.
-const LOTS = [
-  [['tower', 92], ['quad', 34], ['mega', 74], ['duo', 62], ['bulb', 84]],
-  [['quad', 40], ['twist', 96], ['light', 104], ['stack', 88], ['duo', 70]],
-  [['mega', 82], ['round', 98], ['-'], ['wedge', 90], ['quad', 44]],
-  [['duo', 58], ['stack', 80], ['mono', 102], ['park'], ['port', 72]],
-  [['bulb', 76], ['quad', 36], ['twist', 86], ['duo', 66], ['tower', 84]],
-];
-export const LIGHT_PARK = lotAt(3, 3);
-const SMALL = ['tower', 'slab', 'wedge', 'round', 'stack', 'mall', 'halo', 'port'];
+// 길을 따라 건물을 하나씩 세우고 남은 안쪽 터를 다시 채운다. 건물은 앞의 길을 보고 서므로 휘어진 길을 따라 조금씩 돌아간다. 건물 사이에는 걸어 다닐 골목이 남는다.
+const ALLEY = 3.1, SIDEWALK = 8.7; // 건물 사이의 틈, 길 가운데에서 건물까지의 가장 짧은 거리(갓길 6.5칸과 물건 놓을 자리)
 const lightList = [];
-LOTS.forEach((row, j) => row.forEach(([kind, H], i) => {
-  const { x, z } = lotAt(i, j), floor = LIGHT.floor, add = (dx, dz, w, d, kind, H, k) => { const ax = Math.abs(LIGHT.x - x - dx), az = Math.abs(LIGHT.z - z - dz), face = ax > az ? [Math.sign(LIGHT.x - x - dx) || 1, 0] : [0, Math.sign(LIGHT.z - z - dz) || 1]; lightList.push(raise({ cx: x + dx, cz: z + dz, floor, kind, w: face[0] ? d : w, d: face[0] ? w : d, H, seed: 40 + k, face, extra: { light: true } })); };
-  if (kind === 'quad') for (let k = 0; k < 4; k++) { const n = SMALL[(rand(i, j, k + 60) * SMALL.length) | 0]; add(k & 1 ? 5.4 : -5.4, k & 2 ? 5.4 : -5.4, 4.1, 4.1, n, Math.round(n === 'mall' ? 11 : H * (.7 + rand(i, j, k + 70) * .8)), k); }
-  else if (kind === 'duo') for (const k of [0, 1]) add(k ? 5.2 : -5.2, 0, 4.2, 9.2, ['slab', 'wedge', 'mega', 'tower'][(rand(i, j, k + 80) * 4) | 0], Math.round(H * (k ? .78 : 1.1)), k);
-  else if (kind !== '-' && kind !== 'park') add(0, 0, 9.4, 9.4, kind, H, 0);
-}));
+const boxOf = (cx, cz, [fx, fz], w, d) => ({ cx, cz, fx, fz, w, d, r: Math.hypot(w, d) });
+// 돌아간 네모 둘 사이의 틈이 gap보다 좁은가
+function crowded(a, b, gap) {
+  const dx = b.cx - a.cx, dz = b.cz - a.cz; if (Math.hypot(dx, dz) > a.r + b.r + gap) return false;
+  const c = Math.abs(a.fx * b.fx + a.fz * b.fz), s = Math.abs(a.fx * b.fz - a.fz * b.fx);
+  for (const [p, q] of [[a, b], [b, a]]) if (Math.abs(dx * p.fx + dz * p.fz) > p.d + q.d * c + q.w * s + gap || Math.abs(dx * p.fz - dz * p.fx) > p.w + q.w * c + q.d * s + gap) return false;
+  return true;
+}
+{
+  const taken = [], inner = lightWays(), at = { x: 0, y: 0, z: 0, yaw: 0 }; let seed = 7;
+  const next = () => rand(seed++, 811, 97), mid = (x, z) => Math.hypot(x - LIGHT.x, z - LIGHT.z);
+  const free = (q) => {
+    if (taken.some((o) => crowded(q, o, ALLEY))) return false;
+    if (Math.hypot(q.cx - LIGHT_PARK.x, q.cz - LIGHT_PARK.z) < LIGHT_PARK.radius + q.r + 1 || Math.hypot(q.cx - LIGHT_WHEEL.x, q.cz - LIGHT_WHEEL.z) < 12 + q.r) return false;
+    for (const u of [-1, -.33, .33, 1]) for (const v of [-1, 0, 1]) { const x = q.cx + u * q.w * q.fz + v * q.d * q.fx, z = q.cz - u * q.w * q.fx + v * q.d * q.fz; if (roadDistance(x, z) < SIDEWALK || lightGap(x, z) > -7.5 || highwayGap(x, z) < 3 || mid(x, z) < 34) return false; }
+    return true;
+  };
+  const add = (q, kind, H, extra = {}) => { taken.push(q); lightList.push(raise({ cx: q.cx, cz: q.cz, floor: LIGHT.floor, kind, w: q.w, d: q.d, H: Math.round(H), seed: 40 + lightList.length, face: [q.fx, q.fz], extra: { light: true, ...extra } })); };
+  for (const v of VENUES) add(boxOf(v.cx, v.cz, v.face, v.w, v.d), v.kind, v.H, { venue: v });
+  // 가운데일수록 높다. 큰 탑 사이사이에 낮은 집을 끼워 간판과 하늘이 보이게 한다.
+  const place = (q) => {
+    const k = mid(q.cx, q.cz), size = Math.min(q.w, q.d), r = next(), t = next();
+    if (size < 3.6) return add(q, 'house', 6 + r * 13);
+    const core = Math.max(0, 1 - Math.max(0, k - 42) / 88), tall = 26 + core * 56 + r * (28 + core * 14);
+    if (t < .13) return add(q, 'mall', 9 + r * 9); if (size < 5 && t < .3) return add(q, 'house', 9 + r * 14);
+    const list = size > 7 ? ['tower', 'mega', 'twist', 'stack', 'round', 'mono', 'twins', 'halo', 'port', 'bulb'] : ['tower', 'slab', 'wedge', 'stack', 'mega', 'halo', 'round'];
+    add(q, list[(next() * list.length) | 0], size < 5.4 ? tall * .75 : tall);
+  };
+  for (const way of inner) for (const side of [1, -1]) for (let s = 2; s < way.length - 4;) {
+    let done = 0; // s는 다음 건물의 왼쪽 모서리
+    for (const w of [5.2 + next() * 3.6, 4.9, 3.6]) { alongWay(way, s + w, at); const rx = Math.cos(at.yaw) * side, rz = -Math.sin(at.yaw) * side, d = Math.max(3.2, w * (.75 + next() * .4)), back = SIDEWALK + .3 + next() * 1.2 + d, q = boxOf(at.x + rx * back, at.z + rz * back, [-rx, -rz], w, d); if (free(q)) { place(q); done = w; break; } }
+    s += done ? done * 2 + ALLEY : 1.5;
+  }
+  for (const size of [8.4, 6.8, 5.6, 4.6, 3.4, 2.6]) for (let z = LIGHT.z - LIGHT.reach; z < LIGHT.z + LIGHT.reach; z += 4) for (let x = LIGHT.x - LIGHT.reach; x < LIGHT.x + LIGHT.reach; x += 4) {
+    if (lightGap(x, z) > -9 || roadDistance(x, z) < SIDEWALK + size * .7) continue; const px = x + next() * 3, pz = z + next() * 3;
+    let way = null, best = Infinity; for (const h of roadHits(px, pz)) if (h.d < best) { best = h.d; way = h; } const yaw = way ? alongWay(way.way, way.s, at).yaw + (way.v < 0 ? 0 : Math.PI) : next() * 6.28;
+    const q = boxOf(px, pz, [Math.cos(yaw), -Math.sin(yaw)], size, size * (.8 + next() * .25)); if (free(q)) place(q);
+  }
+  // 건물과 건물을 잇는 하늘 다리. 길 위를 건너가고, 다른 건물을 뚫지 않는 곳에만 놓는다.
+  const tall = lightList.filter((b) => !b.venue && ['tower', 'mega', 'slab', 'round', 'mono'].includes(b.kind) && b.H > 34), used = new Set(); let n = 0;
+  for (const a of tall) for (const b of tall) {
+    if (n > 12 || a === b || used.has(a) || used.has(b)) continue; const dx = b.cx - a.cx, dz = b.cz - a.cz, l = Math.hypot(dx, dz); if (l < 17 || l > 38) continue;
+    const y = 13 + ((n * 5) % 9), f = [dz / l, -dx / l], cx = (a.cx + b.cx) / 2, cz = (a.cz + b.cz) / 2, half = l / 2 - Math.min(a.spec.w, a.spec.d, b.spec.w, b.spec.d) * .7, q = boxOf(cx, cz, f, half, 2);
+    if (lightList.some((o) => o !== a && o !== b && !o.hang && o.H > y - 2 && crowded(q, boxOf(o.cx, o.cz, o.face, o.spec.w, o.spec.d), .5))) continue;
+    lightList.push(raise({ cx, cz, floor: LIGHT.floor, kind: 'bridge', w: half, d: 1.7, H: y, seed: 40 + n, face: f, extra: { light: true, hang: true } })); used.add(a); used.add(b); n++;
+  }
+}
+// 도시 안의 길만. 바깥으로 나가는 길은 뺀다.
+function lightWays() { return ROADS.filter((w) => w.from === 7 && w.to === 7); }
 export const LIGHT_BUILDINGS = lightList;
+// (x,z)에 땅에서부터 선 건물이 있는가. pad만큼 넉넉하게 본다.
+export const lightBuilt = (x, z, pad = 0) => lightList.some((b) => { if (b.hang) return false; const dx = x - b.cx, dz = z - b.cz; return Math.abs(dx) < b.reach + pad && Math.abs(dz) < b.reach + pad && Math.abs(dx * b.face[1] - dz * b.face[0]) < b.spec.w + pad && Math.abs(dx * b.face[0] + dz * b.face[1]) < b.spec.d + pad; });
 export function buildingAt(gen, cx, cz) {
   let cache = caches.get(gen); if (!cache) caches.set(gen, cache = new Map());
   const k = cx + ',' + cz; if (!cache.has(k)) cache.set(k, plan(gen, cx, cz)); return cache.get(k);
@@ -71,7 +113,7 @@ export function buildingsIn(gen, x0, z0, x1, z1) {
   for (let cz = from(z0); cz <= to(z1); cz++) for (let cx = from(x0); cx <= to(x1); cx++) {
     const b = buildingAt(gen, cx, cz); if (b && b.x + REACH >= x0 && b.x - REACH <= x1 && b.z + REACH >= z0 && b.z - REACH <= z1) out.push(b);
   }
-  if (lightGap((x0 + x1) / 2, (z0 + z1) / 2) < Math.max(x1 - x0, z1 - z0)) for (const b of LIGHT_BUILDINGS) if (b.cx + b.reach >= x0 && b.cx - b.reach <= x1 + 1 && b.cz + b.reach >= z0 && b.cz - b.reach <= z1 + 1) out.push(b);
+  if (lightGap((x0 + x1) / 2, (z0 + z1) / 2) < Math.max(x1 - x0, z1 - z0) * 1.2 + 12) for (const b of LIGHT_BUILDINGS) if (b.cx + b.reach >= x0 && b.cx - b.reach <= x1 + 1 && b.cz + b.reach >= z0 && b.cz - b.reach <= z1 + 1) out.push(b);
   return out;
 }
 // 건물 벽에 다는 영상 화면과 세로 네온 간판 자리. 앞벽 꼭대기에 벽만 한 화면을, 높은 탑은 그 아래에 하나 더, 옆벽에는 높이마다 간판을 단다.

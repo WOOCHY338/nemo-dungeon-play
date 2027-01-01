@@ -13,11 +13,12 @@ import { Buildings } from './buildings.js';
 import { LightCity } from './light-view.js';
 import { Telegraph } from './telegraph.js';
 const rgb=c=>new T.Color(Math.min(1,c[0]),Math.min(1,c[1]),Math.min(1,c[2]));
-// 빛나는 면: 네모 칸 무늬가 위로 흐른다.
+// 빛나는 면: 가운데로 감겨 들어가는 빛의 소용돌이
 const PORTAL_FRAG=`varying vec2 vUv;uniform float uTime;uniform vec3 uColor;uniform vec2 uCells;uniform float uAlpha;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-void main(){vec2 c=floor(vUv*uCells);float row=floor(uTime*3.0);float n=h(vec2(c.x,c.y-row))*.6+h(vec2(c.x+7.0,c.y-floor(uTime*1.3)))*.4;
-vec2 e=abs(vUv-.5)*2.0;float edge=max(e.x,e.y);vec3 col=mix(uColor*.35,uColor*1.25,n)+vec3(.35)*step(.86,n);col=mix(col,uColor*1.5,smoothstep(.78,1.0,edge)*.6);gl_FragColor=vec4(col,uAlpha);
+void main(){vec2 p=(vUv-.5)*uCells/uCells.x*2.0;float r=length(p)+.001,a=atan(p.y,p.x),w=fwidth(r)*5.0+.02;
+float arm=sin(a*3.0+5.0*log(r+.12)+uTime*1.6)+.35*sin(a*5.0-3.0*r-uTime*1.1),thin=sin(a*2.0+9.0*log(r+.2)+uTime*2.3);
+vec3 col=uColor*.42;col=mix(col,uColor*.85,smoothstep(-w,w,arm+.25));col=mix(col,uColor*1.35+.08,smoothstep(-w,w,arm-.62));col=mix(col,vec3(1.0),smoothstep(-w,w,thin-.93)*.7);col=mix(col,mix(uColor,vec3(1.0),.75),1.0-smoothstep(.1,.34,r));
+vec2 e=abs(vUv-.5)*2.0;float edge=max(e.x,e.y);col=mix(col,uColor*1.5,smoothstep(.8,1.0,edge)*.7);gl_FragColor=vec4(col,uAlpha);
 #include <colorspace_fragment>
 }`;
 const UV_VERT='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
@@ -57,7 +58,7 @@ class RegionView{
   setTower(on){const t=this.tower;if(!t)return;t.bars.visible=t.shut.visible=!on;t.open.visible=on;t.glow.material.uniforms.uColor.value.setHex(on?dungeonOf(TOWER_DUNGEON).colors.portal:0x3a0a1c);}
   // 홀로그램 조각: 올라가며 하늘색에서 분홍으로 바뀌고 작아진다.
   fire(x,y,z){
-    const m=this.flames=new T.InstancedMesh(BOX,new T.MeshBasicMaterial({toneMapped:false}),12);m.position.set(x,y,z);m.setColorAt(0,_c.set(0xffffff));m.boundingSphere=new T.Sphere(new T.Vector3(0,.7,0),1.5);this.root.add(m);
+    const m=this.flames=new T.InstancedMesh(new T.OctahedronGeometry(.62,0),new T.MeshBasicMaterial({toneMapped:false}),12);m.position.set(x,y,z);m.setColorAt(0,_c.set(0xffffff));m.boundingSphere=new T.Sphere(new T.Vector3(0,.7,0),1.5);this.root.add(m);
   }
   set visible(on){if(this.shown===on)return;this.shown=on;this.root.visible=this.root.matrixWorldAutoUpdate=this.keepers.visible=this.decor.visible=on;}
   update(time,camera,eye){

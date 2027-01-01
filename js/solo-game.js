@@ -21,6 +21,9 @@ import { LIGHT, inLight } from '../shared/light-city.js';
 import { FARE } from '../shared/rail.js';
 import { RIDES, trainNear, board, alight, liftNear, turnstileNear, pass, passing } from '../shared/vehicles.js';
 import { TOWER_DUNGEON as TOWER, TOWER_GATE, gateAt } from '../shared/tower.js';
+import { CityRules } from './city-rules.js';
+import { readCity, ARENA, ARENA_GATE } from '../shared/city-life.js';
+import { spotNear } from '../shared/light-venues.js';
 import { SCENES, pendingStory } from '../shared/story.js';
 import { appearance, validAppearance } from '../shared/appearance.js';
 
@@ -102,7 +105,7 @@ function readSave(raw) {
     weapon: WEAPONS.includes(s.weapon) && owns(owned, s.weapon) ? s.weapon : 'sword', owned, loot: LOOT.map((_, i) => whole(s.loot?.[i], 0, 9999, 0)), gear: Object.fromEntries(SLOTS.map(k => [k, WEAPONS.includes(k) && !owns(owned, k) ? 0 : whole(s.gear?.[k], 0, MAX_TIER, 0)])),
     // 탈것을 사기 전의 저장에는 rides가 없다. seen은 본 이야기 수, zero는 제로를 이겼는가, ending은 고른 끝이다.
     rides: { bike: !!s.rides?.bike, car: !!s.rides?.car }, seen: whole(s.seen, 0, SCENES.length, 0), zero: !!s.zero, ending: s.zero && ['forgive', 'leave'].includes(s.ending) ? s.ending : '',
-    appearance: validAppearance(s.appearance) ? s.appearance : null,
+    appearance: validAppearance(s.appearance) ? s.appearance : null, city: readCity(s.city),
   };
 }
 
@@ -115,19 +118,19 @@ export class SoloGame {
     this.tick = 0; this.ack = 0; this.nextId = 1; this.runs = 0; this.swings = 0; this.hurts = 0; this.wait = 0; this.calmAt = 0;
     this.combo = -1; this.comboAt = -999; this.charge = 0; this.ready = false; this.evades = 0; this.dodged = false; this.strikeKind = { step: 0, heavy: false };
     this.crashes = 0; this.crash = null; this.potionAt = -Infinity; this.lastHit = null; this.lastClear = null; this.clears = 0;
-    this.refresh(); this.hp = this.progress.maxHp; this.toCamp(this.data.region);
+    this.city = new CityRules(this); this.refresh(); this.hp = this.progress.maxHp; this.toCamp(this.data.region);
   }
 
   // ---------- 저장되는 값과 능력치 ----------
   refresh() {
-    const d = this.data, level = levelFor(d.xp), s = stats(level, [d.gear[d.weapon], ...ARMOR.map(k => d.gear[k])], d.weapon);
+    const d = this.data, level = levelFor(d.xp), s = this.city.shape(stats(level, [d.gear[d.weapon], ...ARMOR.map(k => d.gear[k])], d.weapon));
     let used = 0; for (let i = 1; i < level; i++) used += xpRequired(i);
     // 화면은 progress가 새 객체로 바뀌었을 때만 보상과 레벨 상승을 보여 준다.
     this.progress = { level, xp: d.xp, xpInLevel: d.xp - used, nextXp: level < config.maxLevel ? xpRequired(level) : 0, gold: d.gold, potions: d.potions, kills: d.kills, cleared: d.cleared, done: [...d.done], found: [...d.found],
-      weapon: d.weapon, gear: { ...d.gear }, owned: { ...d.owned }, loot: [...d.loot], rides: { ...d.rides }, freeRides: this.freeRides, seen: d.seen, zero: d.zero, ending: d.ending, appearance: d.appearance, maxHp: s.maxHp, attack: s.attack, armor: s.armor, interval: s.interval };
+      weapon: d.weapon, gear: { ...d.gear }, owned: { ...d.owned }, loot: [...d.loot], rides: { ...d.rides }, freeRides: this.freeRides, seen: d.seen, zero: d.zero, ending: d.ending, appearance: d.appearance, city: structuredClone(d.city), maxHp: s.maxHp, attack: s.attack, armor: s.armor, interval: s.interval };
   }
   gain(xp, gold) {
-    const level = this.progress.level; this.data.xp += xp; this.data.gold += gold; this.refresh();
+    const level = this.progress.level; this.data.xp += Math.round(xp * (1 + this.city.mod('xp'))); this.data.gold += gold; this.refresh();
     if (this.progress.level > level) this.hp = this.progress.maxHp;
   }
 
@@ -150,7 +153,7 @@ export class SoloGame {
   // 도시 한가운데에는 화로가 있어서 그 옆에 세운다.
   toCamp(id) { const c = (id === LIGHT.id ? LIGHT : regionOf(id)).camp; this.toField(id === LIGHT.id ? zoneOf(c) : id, { x: c.x, y: c.y, z: c.z + (c.radius ? 2 : 0) }); }
   // id는 던전 번호다. 구역 던전은 구역 번호와 같고, 제로의 탑만 따로 문이 있다.
-  toGate(id) { const g = id === TOWER ? TOWER_GATE : regionOf(id).gate; this.toField(id === TOWER ? zoneOf(g) : id, { x: g.x + g.facing[0] * 3, y: g.y, z: g.z + g.facing[1] * 3 }); }
+  toGate(id) { if (id === ARENA) { this.toField(ARENA_GATE.region, ARENA_GATE); return; } const g = id === TOWER ? TOWER_GATE : regionOf(id).gate; this.toField(id === TOWER ? zoneOf(g) : id, { x: g.x + g.facing[0] * 3, y: g.y, z: g.z + g.facing[1] * 3 }); }
   toDungeon(run) {
     this.run = run; const d = dungeonOf(run.id); this.place = { k: 'dungeon', id: run.id }; this.pending = []; this.monsters = run.monsters; this.syncPlace();
     this.body.setPosition(d.entry.x, d.entry.y, d.entry.z); this.wait = 0;
@@ -205,8 +208,9 @@ export class SoloGame {
     }
     return null;
   }
+  // 투기장(ARENA)은 들어온 사람의 레벨에 맞춰 세진다.
   startRun(id) {
-    const d = dungeonOf(id), run = { id, key: ++this.runs, opened: 0, cleared: false, monsters: [] }; this.monsters = run.monsters;
+    const base = dungeonOf(id), L = this.progress.level, d = id === ARENA ? { ...base, monsters: base.monsters.map((l, i) => l.map(q => ({ ...q, level: Math.max(2, L - 2 + i) }))), boss: { ...base.boss, level: L + 1, hp: 420 + 92 * L } } : base, run = { id, key: ++this.runs, opened: 0, cleared: false, monsters: [] }; this.monsters = run.monsters;
     d.monsters.forEach((list, room) => { for (const q of list) this.spawn(dungeonSpec(q.model, q.level), q, { room }); });
     if (d.mid) this.spawn(bossSpec(d.mid), d.mid.home, { room: d.mid.room, boss: { ...d.mid, step: 0, calls: 0 } });
     this.spawn(bossSpec(d.boss), d.bossHome, { room: d.monsters.length, yaw: 0, boss: { ...d.boss, step: 0, calls: 0, final: true } });
@@ -216,7 +220,7 @@ export class SoloGame {
   // ---------- 플레이어 ----------
   input(m) {
     this.terrain.forget(); this.ack = m.seq; const b = this.body; b.yaw = m.yaw; b.pitch = m.pitch; if (this.hp <= 0) return;
-    b.update(STEP, m.keys, this.terrain); confine(b, this.place); if (b.crash) { this.wreck('wall'); return; } if (this.place.k === 'field') this.explore();
+    b.update(STEP, m.keys, this.terrain); confine(b, this.place); if (b.crash) { this.wreck('wall'); if (this.hp <= 0) return; } if (this.place.k === 'field') this.explore();
     if (!b.slipping) this.dodged = false;
     if (b.ride) { this.charge = 0; if (this.wait > 0) this.wait--; return; } // 탈것 위에서는 싸우지 않는다
     // 누르고 있으면 압력이 차고, 놓는 순간 친다. 다 차지 않았으면 보통 공격이 나간다.
@@ -259,7 +263,7 @@ export class SoloGame {
     } else { if (!['windup', 'dash'].includes(m.phase) || !(blow.heavy || blow.step === 2 && !m.tele)) return false; m.recovery = 45; }
     m.tele = null; m.dash = null; m.combo = null; m.phase = 'recovery'; m.time = 0; return true;
   }
-  slain(m) { m.phase = 'dead'; m.tele = null; m.engaged = false; m.dead = 0; this.data.kills++; this.drop(m); this.gain(m.spec.xp, m.spec.gold); }
+  slain(m) { m.phase = 'dead'; m.tele = null; m.engaged = false; m.dead = 0; this.data.kills++; this.city.slain(m); if (!(this.place.k === 'dungeon' && this.place.id === ARENA)) this.drop(m); this.gain(m.spec.xp, Math.round(m.spec.gold * (1 + this.city.mod('gold')))); }
   // 부품은 그 구역(던전)의 것을 떨어뜨린다. 우두머리는 반드시 여러 개를 준다.
   drop(m) { const from = (this.place.k === 'dungeon' ? this.place.id : m.cell ? zoneOf(m.cell) : this.place.region) - 1, kind = Math.min(from, LOOT.length - 1), n = m.boss ? BOSS_LOOT : this.random() < LOOT_CHANCE ? 1 : 0; if (n) this.data.loot[kind] = Math.min(9999, this.data.loot[kind] + n); }
   hurt(raw) {
@@ -275,6 +279,7 @@ export class SoloGame {
     this.syncPlace();
   }
   clearRun(d) {
+    if (d.id === ARENA) { const chips = this.city.won(this.progress.level), xp = 20 + this.progress.level * 5, gold = 30 + this.progress.level * 12; this.run.cleared = true; this.gain(xp, gold); this.hp = this.progress.maxHp; this.lastClear = { n: ++this.clears, dungeon: d.id, xp, gold, chips, slot: null, tier: 0, first: false }; return; }
     const r = this.run, p = this.data, last = d.id === TOWER, first = last ? !p.zero : !p.done[d.id - 1]; r.cleared = true;
     for (const m of r.monsters) if (m.hp > 0) { m.hp = 0; m.phase = 'dead'; m.tele = null; m.dead = 0; }
     const low = [p.weapon, ...ARMOR, ...WEAPONS.filter(w => w !== p.weapon && owns(p.owned, w))].filter(s => p.gear[s] < Math.min(d.id, MAX_TIER)).sort((a, b) => p.gear[a] - p.gear[b])[0];
@@ -283,7 +288,7 @@ export class SoloGame {
     this.lastClear = { n: ++this.clears, dungeon: d.id, xp, gold, slot: low ?? null, tier: low ? p.gear[low] : 0, first };
   }
   // 탈것 사고: 그 자리에서 쓰러진다. how는 벽(wall)이나 차(car)다.
-  wreck(how) { const b = this.body; if (this.hp <= 0 || !Object.hasOwn(RIDES, b.ride)) return; this.crash = { how, ride: b.ride, speed: how === 'wall' ? b.crash : Math.abs(b.speed) }; this.crashes++; this.hp = 0; this.hurts++; this.charge = 0; b.halt(); b.vel.x = b.vel.z = 0; }
+  wreck(how) { const b = this.body; if (this.hp <= 0 || !Object.hasOwn(RIDES, b.ride)) return; if (this.city.event?.kind === 'race') { b.speed *= .35; b.crash = 0; return; } this.crash = { how, ride: b.ride, speed: how === 'wall' ? b.crash : Math.abs(b.speed) }; this.crashes++; this.hp = 0; this.hurts++; this.charge = 0; b.halt(); b.vel.x = b.vel.z = 0; }
   leaveCleared() { const id = this.run.id; this.run = null; this.toGate(id); }
 
   // ---------- 화면이 보내는 요청 ----------
@@ -338,6 +343,7 @@ export class SoloGame {
       // 개찰구: 들어갈 때 요금을 내고, 나올 때는 그냥 나온다. 낸 표는 나올 때까지 쓴다(갈아타기는 공짜).
       case 'turnstile': { alive(); const t = !this.body.ride && turnstileNear(this.body.pos); if (!t) fail('개찰구 앞으로 가 주세요.'); if (t.enter) this.pay(); else this.ticket = false; this.charge = 0; pass(this.body, t.i); break; }
       case 'alight': alive(); if (this.body.ride !== 'train' || !alight(this.body)) fail('역에 서면 내릴 수 있어요.'); break;
+      case 'city': { const r = this.city.act(value ?? {}); if (r) return r; break; }
       case 'who': return [];
       case 'gate': this.gate(); return { resume: this.resumable()?.key ?? null, runs: [] };
       case 'enter': {
@@ -357,7 +363,7 @@ export class SoloGame {
   // 표가 없으면 요금을 받는다. 하늘 차로 승강장에 내린 사람도 기차를 탈 때 낸다.
   pay() { if (this.ticket) return; if (this.data.gold < FARE) fail(`요금 ${FARE}크레딧이 모자라요. 몬스터를 잡으면 모을 수 있어요.`); this.data.gold -= FARE; this.ticket = true; }
   // 지금 앞에 있는 던전 문의 번호. 제로의 탑은 던전 여섯 곳을 모두 깨야 열린다.
-  gate() { const id = this.place.k === 'field' ? gateAt(this.body.pos, this.place.region) : 0; if (!id) fail('던전 문 앞으로 가 주세요.'); if (id === TOWER && this.data.cleared < REGIONS.length) fail('던전 여섯 곳을 모두 깨면 열려요.'); return id; }
+  gate() { if (this.place.k === 'field' && spotNear(this.body.pos)?.act === 'arena') return ARENA; const id = this.place.k === 'field' ? gateAt(this.body.pos, this.place.region) : 0; if (!id) fail('던전 문 앞으로 가 주세요.'); if (id === TOWER && this.data.cleared < REGIONS.length) fail('던전 여섯 곳을 모두 깨면 열려요.'); return id; }
   resumable() { return this.run && !this.run.cleared && this.run.id === gateAt(this.body.pos, this.place.region) ? this.run : null; }
   // 다시 도전할 때: 남은 몬스터는 제자리에서 회복하고, 우두머리는 체력의 일부만 되찾는다.
   rest(run) {
@@ -368,6 +374,7 @@ export class SoloGame {
   // ---------- 1/60초마다 ----------
   step() {
     this.tick++; this.terrain.forget(); this.sheltered = this.safe || this.body.ride === 'train' || this.body.ride === 'car' || passing(this.body.ride); // 몬스터마다 다시 묻지 않게 한 번만 구한다
+    this.city.step();
     if (this.place.k === 'field') { if (this.tick % 20 === 1) this.updateCells(); if (this.pending.length && this.tick % 3 === 0) this.settle(); }
     if (this.hp > 0 && this.tick % 60 === 0 && this.tick >= this.calmAt) this.hp = Math.min(this.progress.maxHp, this.hp + this.progress.maxHp * (this.safe ? config.regen.safe : config.regen.field));
     for (const m of [...this.monsters]) this.move(m);
@@ -528,6 +535,6 @@ export class SoloGame {
       id: m.id, generation: m.generation, model: m.spec.id, base: m.spec.base, look: m.boss?.look, name: m.spec.name, level: m.spec.level, upper: !!m.upper, boss: !!m.boss, engaged: m.engaged, x: m.x, y: m.y, z: m.z, yaw: m.yaw,
       hp: m.hp, maxHp: m.maxHp, height: m.spec.targetHeight, width: m.spec.targetWidth, phase: m.phase, dazed: !!m.dazed, tele: m.tele, landed: m.landed }));
     return { full: true, tick: this.tick, count: 1, players: [], monsters,
-      self: { id: 'me', body: this.body.snapshot(), hp: this.hp, ack: this.ack, hurts: this.hurts, swings: this.swings, strike: this.strikeKind, charge: this.charge / this.fullCharge(), ready: this.ready, evades: this.evades, crashes: this.crashes, crash: this.crash, ticket: !!this.ticket, error: '', safe: this.safe, place: this.place, progress: this.progress, lastHit: this.lastHit, lastClear: this.lastClear } };
+      self: { id: 'me', body: this.body.snapshot(), hp: this.hp, ack: this.ack, hurts: this.hurts, swings: this.swings, strike: this.strikeKind, charge: this.charge / this.fullCharge(), ready: this.ready, evades: this.evades, crashes: this.crashes, crash: this.crash, ticket: !!this.ticket, error: '', safe: this.safe, city: this.city.snapshot(), place: this.place, progress: this.progress, lastHit: this.lastHit, lastClear: this.lastClear } };
   }
 }

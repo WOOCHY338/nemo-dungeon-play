@@ -1,3 +1,4 @@
+import { lift } from '../shared/pavement.js';
 import * as T from '../lib/three.module.js';
 import { MODELS, monsterSpec } from '../shared/catalog.js';
 import { config } from '../shared/balance-config.js';
@@ -107,7 +108,7 @@ export class CombatModels {
       if(a.phase!==m.phase||(a.hp>0&&m.hp<=0)){a.phase=m.phase;a.phaseAt=this.time;if(m.phase==='windup'&&m.hp>0)this.onWindup?.(m);}
       if(m.hp<a.hp){if(m.hp>0)a.hitAt=this.time;const dx=m.x-player.pos.x,dz=m.z-player.pos.z,d=Math.hypot(dx,dz)||1;a.fling={x:dx/d,z:dz/d};}a.hp=m.hp;
       this.glide(a,m);
-      a.root.position.copy(a.position);a.model.root.rotation.y=a.yaw+Math.PI;
+      a.root.position.copy(a.position);a.root.position.y=lift(a.position.x,a.position.y,a.position.z);a.model.root.rotation.y=a.yaw+Math.PI;
       const age=this.time-a.phaseAt;this.telegraph(a,m,age);if(a.crown){a.crown.visible=m.hp>0;a.crown.position.y=m.height+.12+Math.sin(this.time*2)*.05;a.crown.rotation.y=a.yaw;}
       const hitAge=this.time-a.hitAt,distance=Math.hypot(a.position.x-player.pos.x,a.position.y-player.pos.y,a.position.z-player.pos.z);
       const interval=distance<12?0:distance<28?1/30:1/15;
@@ -119,7 +120,7 @@ export class CombatModels {
       a.model.updateMaterial(bright(this.world),hitAge<.09);
       a.blob.visible=this.library.high&&m.hp>0;
       a.warning.visible=m.hp>0&&m.phase==='windup'&&!m.tele;if(a.warning.visible){a.warning.rotation.y=m.yaw;a.fill.scale.setScalar(Math.max(.05,Math.min(1,age/(combatOf(m).windup/60))));}
-      if(a.blob.visible||a.warning.visible){const g=this.world.groundBelow(m.x,m.y+.1,m.z);const y=g==null?0:g-a.position.y;a.blob.position.y=y+.02;a.warning.position.y=y+.05;}
+      if(a.blob.visible||a.warning.visible){const g=this.world.floorBelow(m.x,m.y+.1,m.z);const y=g==null?0:g-lift(a.position.x,a.position.y,a.position.z);a.blob.position.y=y+.02;a.warning.position.y=y+.05;}
     }
     for(const id of this.monsters.keys())if(!seen.has(id))this.remove(id);
     this.updateArc();
@@ -150,7 +151,7 @@ export class CombatModels {
     if(!t){if(a.tele)this.clearTele(a);}
     else{
       // 같은 모양이라도 새로 시작한 예고는 다시 그린다. 스냅숏이 값을 다시 보낼 때만 객체가 바뀐다.
-      if(a.tele?.tele!==t){this.clearTele(a);a.tele=new Telegraph(t,(x,y,z)=>this.world.groundBelow(x,y,z,5));this.scene.add(a.tele.root);}
+      if(a.tele?.tele!==t){this.clearTele(a);a.tele=new Telegraph(t,(x,y,z)=>this.world.floorBelow(x,y,z,5));this.scene.add(a.tele.root);}
       const k=m.phase==='dash'?1:Math.min(1,age/(t.wind/60)),at=t.parts[0];a.tele.progress(k);
       const air=Math.max(0,(k-AIR)/(1-AIR));
       if(LEAPS.has(t.kind)){a.root.position.x+=(at.x-a.position.x)*air;a.root.position.y+=(at.y-a.position.y)*air+Math.sin(air*Math.PI)*(m.boss?5:1.9);a.root.position.z+=(at.z-a.position.z)*air;if(k>=1){a.position.set(at.x,at.y,at.z);Object.assign(a.from,{x:at.x,y:at.y,z:at.z});}}
@@ -256,7 +257,7 @@ export class RemoteModels {
       this.equipment(a);a.model.sample(clip,t);a.model.updateMaterial(bright(this.world),hit<.12);this.library.tint(a.itemPair,bright(this.world));this.library.tint(this.library.weapons.pair,bright(this.world));if(a.held)this.library.weapons.update(a.held,this.library.high,this.time);
       for(const m of a.gearMeshes)m.traverse(o=>{if(o.isMesh)o.material=this.library.high?a.itemPair.high:a.itemPair.basic;});
       const head=a.bones.get('head');if(head&&Number.isFinite(p.pitch))head.rotation.x-=p.pitch;
-      const ground=this.world.groundBelow(a.position.x,a.position.y+.1,a.position.z),height=ground==null?4:a.position.y-ground;a.blob.visible=this.library.high&&height<4&&p.hp>0;a.blob.position.y=(ground??a.position.y)-a.position.y+.02;a.blob.scale.setScalar(Math.max(0,1-height/4));
+      const ground=this.world.floorBelow(a.position.x,a.position.y+.1,a.position.z),height=ground==null?4:a.position.y-ground;a.blob.visible=this.library.high&&height<4&&p.hp>0;a.blob.position.y=(ground??a.position.y)-a.position.y+.02;a.blob.scale.setScalar(Math.max(0,1-height/4));
     }
   }
   remove(id){const a=this.map.get(id);if(!a)return;for(const m of a.gearMeshes)m.traverse(o=>{if(o.userData.ownedGeometry)o.geometry.dispose();});a.tag.material.map.dispose();a.tag.material.dispose();a.itemPair.basic.dispose();a.itemPair.high.dispose();this.library.materials.delete(a.itemPair);a.model.dispose();this.scene.remove(a.group);this.map.delete(id);}

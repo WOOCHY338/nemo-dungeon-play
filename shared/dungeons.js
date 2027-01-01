@@ -1,4 +1,4 @@
-// dungeons.js — 던전 일곱 개의 모양·몬스터·우두머리·불빛. 서버 충돌, 클라이언트 화면, 시험이 같은 자료를 쓴다.
+// dungeons.js — 던전 일곱 개와 투기장의 모양·몬스터·우두머리·불빛. 서버 충돌, 클라이언트 화면, 시험이 같은 자료를 쓴다.
 // 섬에서 보이지 않는 남쪽 바다 밖(z >= DUNGEON_Z)에 두고, 입구에서 +z 쪽으로 방이 이어진다. 같은 좌표를 여러 일행이 쓰고 서버가 일행을 나눈다.
 import {AIR,GRASS,DIRT,STONE,COBBLE,LOG,LEAVES,PLANKS,BRICK,SNOW,GRAVEL,STONE_BRICKS,CUT_SANDSTONE,GOLD,ICE,SAND,COAL_ORE,IRON_ORE,GOLD_ORE,DIAMOND_ORE,BASALT,MAGMA,SEA_BRICKS,CORAL,GLASS,CITY_WINDOW,CITY_ROOF,CITY_BRASS,CITY_GEAR,CITY_GREEN,CITY_PURPLE} from '../js/blocks.js';
 import {monsterSpec} from './catalog.js';
@@ -24,6 +24,9 @@ const THEMES={
   lamp:[1,.56,.26],ambient:[.42,.34,.33],fog:0x241009,portal:0xe8381c},
  temple:{wall:[[SEA_BRICKS,.8],[CUT_SANDSTONE,.1],[CORAL,.06],[COBBLE,.04]],floor:[[SAND,.62],[SEA_BRICKS,.38]],path:[[CUT_SANDSTONE,1]],pillar:CUT_SANDSTONE,beam:SEA_BRICKS,edge:SAND,rubble:CORAL,
   lamp:[.62,.95,.82],ambient:[.34,.43,.46],fog:0x0d2b31,portal:0x1fc4a4},
+ // bands: 벽을 일곱 칸마다 가로지르는 띠
+ holo:{wall:[[BASALT,1]],bands:{1:CITY_BRASS,4:CITY_PURPLE,5:CITY_PURPLE},floor:[[BASALT,1]],path:[[CITY_BRASS,1]],pillar:CITY_BRASS,beam:CITY_PURPLE,edge:CITY_BRASS,rubble:CITY_GEAR,
+  lamp:[1,.56,.86],ambient:[.42,.36,.52],fog:0x1c0a26,portal:0xff2e92},
  // capsules: 방 양옆에 빈 캡슐을 줄지어 세우고, 벽에도 캡슐 칸을 층층이 넣는다.
  lab:{wall:[[STONE_BRICKS,.8],[CUT_SANDSTONE,.2]],floor:[[CUT_SANDSTONE,.7],[STONE_BRICKS,.3]],path:[[BASALT,1]],pillar:CITY_PURPLE,beam:CITY_BRASS,rubble:CITY_GEAR,capsules:true,
   lamp:[.86,.8,1],ambient:[.36,.35,.46],fog:0x170d22,portal:0xff3f6c},
@@ -55,6 +58,10 @@ const PLANS=[
  {id:7,name:'꼭대기 기억 연구실',theme:'lab',x:0,recommend:30,shift:[5,0],rooms:[['fire-stone-guard','fire-stone-guard','fire-tunnel-archer','fire-tunnel-archer','sand-scorpion']],levels:[29],
   boss:{model:'stone-captain',look:'zero',name:'제로',level:30,hp:4200,scale:1,minion:'fire-cave-bat',order:['sweep','rush','slam','hop','sweep','vines','leap','ring','sweep','flames','arms'],
    hint:'지금까지 본 공격을 모두 쓰니 바닥을 잘 보세요'},reward:{xp:250,first:4000,gold:4000}},
+ // 라이트 시티의 홀로 투기장. 몬스터와 우두머리의 세기는 들어온 사람의 레벨에 맞춘다(solo-game.js의 startRun).
+ {id:8,name:'홀로 투기장',theme:'holo',x:480,recommend:1,shift:[0,0,0],rooms:[['mine-slime','cave-bat','acorn-ram','cave-bat'],['tunnel-archer','tunnel-archer','stone-guard','crystal-crab']],levels:[1,1],
+  boss:{model:'stone-captain',name:'홀로 챔피언',level:1,hp:900,scale:1.9,minion:'cave-bat',order:['sweep','ring','slam','hop','sweep','vines','rush'],
+   hint:'고리를 세울 때는 바로 곁에 붙으세요'},reward:{xp:40,first:0,gold:60}},
 ];
 // 던전 몬스터는 필드와 같은 종이라도 방 레벨에 맞춘다. 같은 레벨 필드 몬스터와 체력·경험치가 비슷하다.
 const hpAt=level=>30+6*level+.42*level*level,BODY={fast:.9,normal:1,heavy:1.15};
@@ -119,7 +126,7 @@ function build(plan){
  }
  // 벽의 캡슐 칸: 두 칸마다 유리 하나, 네 층마다 네온 띠 하나. 바닥에서 한 칸 위부터 천장 아래까지 층층이 넣는다.
  const rack=(u,yy,ww)=>{const r=rooms.find(r=>r.kind!=='entry'&&Math.abs(u-r.u)===r.half+1&&ww>r.w0&&ww<r.w1);if(!r)return null;const h=yy-r.floor;return h<1||h>=r.height-1?null:h%4===0?CITY_BRASS:(ww-r.w0)%2?CITY_WINDOW:STONE_BRICKS;};
- const wall=(u,yy,ww)=>(theme.capsules&&rack(u,yy,ww))||(plan.theme==='fortress'&&(yy-FLOOR)%5===0?CUT_SANDSTONE:pick(hash(plan.x+u,yy,ww),theme.wall));
+ const wall=(u,yy,ww)=>(theme.capsules&&rack(u,yy,ww))||theme.bands?.[((yy-FLOOR)%7+7)%7]||(plan.theme==='fortress'&&(yy-FLOOR)%5===0?CUT_SANDSTONE:pick(hash(plan.x+u,yy,ww),theme.wall));
  const openAt=(u,ww)=>u>=-HALF&&u<HALF&&ww>=0&&ww<LENGTH?cell(u,ww):-1;
  // 벽에서 두 칸까지는 가장자리 블록을 깐다(과열 핵융합로, 침수된 연구소).
  const edged=(u,ww)=>theme.edge&&rooms.some(r=>r.kind!=='entry'&&ww>=r.w0&&ww<=r.w1&&Math.abs(u-r.u)>=r.half-1)&&hash(plan.x+u,7,ww)<.8;

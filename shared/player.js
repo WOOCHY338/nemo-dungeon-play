@@ -36,7 +36,7 @@ export class Player {
     this.pitch = 0;   // X축 회전(상하)
     this.onGround = false;
     this.dashWait = 0; this.dashX = 0; this.dashZ = 0; this.dashHeld = false;
-    this.clock = 0; this.halt(); // clock은 기차 시각이다. 입력을 하나 처리할 때마다 1씩 는다.
+    this.swift = 0; this.clock = 0; this.halt(); // clock은 기차 시각이다. 입력을 하나 처리할 때마다 1씩 는다.
 
     this.reach = 5; // 부수기·놓기·조준 테두리 공통 거리(칸). 2026-09-28 4 → 5(마인크래프트 크리에이티브와 같음)
   }
@@ -98,9 +98,9 @@ export class Player {
     // 요(yaw) 기준 전후/좌우 → 월드 XZ
     const fwd = { x: -sin, z: -cos };
     const rgt = { x: cos, z: -sin };
-    const speed = inWater
+    const speed = (inWater
       ? (input.sprint ? WATER_SPRINT : WATER_WALK)
-      : (input.sprint && !input.charge ? SPRINT : WALK);
+      : (input.sprint && !input.charge ? SPRINT : WALK)) * (inWater ? 1 : 1 + this.swift);
     this.vel.x = (fwd.x * mf + rgt.x * ms) * speed;
     this.vel.z = (fwd.z * mf + rgt.z * ms) * speed;
     // 누른 방향으로 대시한다. 방향을 누르지 않았으면 뒤로 물러난다.
@@ -205,6 +205,6 @@ export class Player {
     }
   }
 
-  snapshot() { return { pos: {...this.pos}, vel: {...this.vel}, yaw: this.yaw, pitch: this.pitch, onGround: this.onGround, jumpHeld: this.jumpHeld, dashWait: this.dashWait, dashX: this.dashX, dashZ: this.dashZ, dashHeld: this.dashHeld, clock: this.clock, ride: this.ride, heading: this.heading, speed: this.speed, turn: this.turn, boost: this.boost, train: this.train, u: this.u, v: this.v }; }
-  restore(s) { Object.assign(this.pos, s.pos); Object.assign(this.vel, s.vel); this.yaw=s.yaw; this.pitch=s.pitch; this.onGround=s.onGround; this.jumpHeld=s.jumpHeld; this.dashWait=s.dashWait??0; this.dashX=s.dashX??0; this.dashZ=s.dashZ??0; this.dashHeld=!!s.dashHeld; this.clock=s.clock??this.clock; this.halt(); if(s.ride)Object.assign(this,{ride:s.ride,heading:s.heading,speed:s.speed,turn:s.turn,boost:s.boost,train:s.train,u:s.u,v:s.v}); }
+  snapshot() { return { pos: {...this.pos}, vel: {...this.vel}, yaw: this.yaw, pitch: this.pitch, onGround: this.onGround, jumpHeld: this.jumpHeld, dashWait: this.dashWait, dashX: this.dashX, dashZ: this.dashZ, dashHeld: this.dashHeld, swift: this.swift, clock: this.clock, ride: this.ride, heading: this.heading, speed: this.speed, turn: this.turn, boost: this.boost, train: this.train, u: this.u, v: this.v }; }
+  restore(s) { Object.assign(this.pos, s.pos); Object.assign(this.vel, s.vel); this.yaw=s.yaw; this.pitch=s.pitch; this.onGround=s.onGround; this.jumpHeld=s.jumpHeld; this.dashWait=s.dashWait??0; this.dashX=s.dashX??0; this.dashZ=s.dashZ??0; this.dashHeld=!!s.dashHeld; this.clock=s.clock??this.clock; this.swift=s.swift??0; this.halt(); if(s.ride)Object.assign(this,{ride:s.ride,heading:s.heading,speed:s.speed,turn:s.turn,boost:s.boost,train:s.train,u:s.u,v:s.v}); }
 }

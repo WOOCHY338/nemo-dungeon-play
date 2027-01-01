@@ -10,10 +10,10 @@ const el=(tag,props={},...children)=>{const e=Object.assign(document.createEleme
 const HELLO={smith:'도끼, 창, 망치 다 있어. 쓰던 무기는 들인 돈의 절반을 줄게.',store:'몬스터가 떨어뜨린 부품은 내가 다 사. 회복약은 세 개까지 들고 다닐 수 있어.'};
 const RIDE_NOTES={bike:'땅과 물 위를 빠르게 달려요. V를 눌러 타요',car:'하늘을 날고, 타는 동안 맞지 않아요. G를 눌러 타요'};
 export class Shop{
-  constructor({action,onClose}){this.action=action;this.shop=null;this.key='';this.sure=null;$('shop').addEventListener('close',()=>{this.shop=null;onClose();});$('close-shop').onclick=()=>this.close();}
+  constructor({action,onClose}){this.action=action;this.shop=null;this.key='';this.sure=null;$('shop').addEventListener('close',()=>{this.shop?.stop?.();this.shop=null;onClose();});$('close-shop').onclick=()=>this.close();}
   get open(){return $('shop').open;}
   close(){if(this.open)$('shop').close();}
-  show(shop,self){this.shop=shop;this.key='';this.sure=null;$('shop-title').textContent=shop.name;$('shop-talk').textContent=`${shop.keeper}: “${HELLO[shop.kind]}”`;this.note('');$('shop').showModal();this.draw(self);}
+  show(shop,self){this.shop=shop;this.key='';this.sure=null;$('shop-title').textContent=shop.name;$('shop-talk').textContent=shop.plain?shop.talk:`${shop.keeper}: “${shop.talk??HELLO[shop.kind]}”`;$('shop').classList.toggle('wide-shop',!!shop.wide);this.note('');$('shop').showModal();this.draw(self);}
   note(text,good=true){const e=$('shop-message');e.textContent=text;e.classList.toggle('good',good);}
   row(name,detail,...buttons){return el('div',{className:'shop-row'},el('div',{},el('strong',{textContent:name}),...detail.filter(Boolean).map(textContent=>el('span',{textContent}))),el('div',{className:'shop-buttons'},...buttons));}
   // 파는 단추는 두 번 눌러야 한다. 올려 둔 무기를 실수로 팔지 않게 한다.
@@ -23,10 +23,11 @@ export class Shop{
   }
   upgrade(p,slot){const o=offerFor(p,slot),name=GEAR_NAMES[slot];return this.button('up-'+slot,!o?'최고 등급':p.level<o.level?`레벨 ${o.level}부터 올리기`:`${won(o.cost)}에 올리기`,`${name} 올리기`,!!o?.ready,()=>this.action('upgrade',slot,`${name} ${o.tier}등급이 됐어요. ${o.effect}`,'upgrade'));}
   draw(self){
-    this.self=self;if(!this.shop)return;const p=self.progress,key=JSON.stringify([p.gold,p.gear,p.owned,p.loot,p.potions,p.level,p.weapon,p.rides,p.freeRides,this.sure]);if(key===this.key)return;this.key=key;
-    const focus=document.activeElement?.dataset?.key;$('shop-gold').textContent='가진 돈 '+won(p.gold);$('shop-list').replaceChildren(...(this.shop.kind==='smith'?[...this.weapons(p),...this.rides(p)]:this.goods(p)));
+    this.self=self;if(!this.shop)return;const p=self.progress,key=JSON.stringify([p.gold,p.gear,p.owned,p.loot,p.potions,p.level,p.weapon,p.rides,p.freeRides,this.sure,this.shop.key?.(p)]);if(this.shop.wide&&this.shop===this.drawn){this.purse(p);return;}if(key===this.key)return;this.key=key;
+    const focus=document.activeElement?.dataset?.key;this.drawn=this.shop;this.purse(p);$('shop-list').replaceChildren(...(this.shop.rows?this.shop.rows(this,p):this.shop.kind==='smith'?[...this.weapons(p),...this.rides(p)]:this.goods(p)));
     if(focus)$('shop-list').querySelector(`[data-key="${focus}"]`)?.focus();
   }
+  purse(p){$('shop-gold').textContent=this.shop.chips?`${won(p.gold)}, 칩 ${p.city.chips}개`:'가진 돈 '+won(p.gold);}
   weapons(p){return WEAPONS.map(w=>{
     const name=WEAPON_NAMES[w],mine=owns(p.owned,w),tier=p.gear[w],attack=stats(p.level,[tier,0,0,0,0,0],w).attack.toFixed(1),price=WEAPON_PRICE[w];
     if(!mine)return this.row(name,[WEAPON_NOTES[w],`공격 ${attack}`],this.button('buy-'+w,`${won(price)}에 사기`,name+' 사기',p.gold>=price,()=>this.action('buy',w,`${josa(name,'을','를')} 샀어요. 지금 손에 들고 있어요.`,'buy')));

@@ -1,8 +1,10 @@
 // world.js — 복셀 월드: 청크 저장 · 면 컬링 메싱(+AO) · 청크 스트리밍.
 // 지형/바이옴/동굴/나무 생성은 순수 모듈 worldgen.js로 분리(THREE 비의존·node 테스트 가능).
+import { lift } from '../shared/pavement.js';
 import { WorldGen, CHUNK, HEIGHT, SEA } from './worldgen.js';
 import { isPlazaProtected } from './plaza.js';
 import { waterLevel, waterHeight, isLiquid } from './blocks.js';
+import * as B from './blocks.js';
 import { surfaceKind } from './surface.js';
 import { useTiles } from './textures.js';
 import { SPAN } from './toon-tiles.js';
@@ -76,23 +78,39 @@ const WATER_LEVEL = Uint8Array.from(table(waterLevel)), WATER_HEIGHT = table(wat
 // 고화질 재질이 읽는 표면 성질 세 바이트(surface.js). 맨 앞 바이트는 물속 바닥(또는 물)이면 255다.
 const KIND = Uint8Array.from({ length: 256 * 3 }, (_, i) => Math.round(surfaceKind((i / 3) | 0)[i % 3] * 255));
 // 둥글게 깎아 그리는 블록: 땅과 나뭇잎. 건물에 닿은 모서리는 그대로 두어 틈이 생기지 않는다. 부딪히는 자리는 바뀌지 않는다.
-const SOFT = Uint8Array.from(table((id) => [GRASS, DIRT, STONE, SAND, SNOW, GRAVEL, SNOW_GRASS, ICE, CORAL, LEAVES, SPRUCE_LEAVES, COAL_ORE, IRON_ORE, GOLD_ORE, REDSTONE_ORE, DIAMOND_ORE].includes(id)));
-const ROUND = 1.25, _soft = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
-// 꼭짓점 둘레 여덟 칸을 보고 튀어나온 모서리는 안으로, 들어간 모서리는 밖으로 옮긴다. 평평한 곳은 움직이지 않는다. base는 여덟 칸 가운데 가장 작은 칸이다.
-function soften(pad, base) {
-  let n = 0, x = 0, y = 0, z = 0;
+const NATURAL = [GRASS, DIRT, STONE, SAND, SNOW, GRAVEL, SNOW_GRASS, ICE, CORAL, LEAVES, SPRUCE_LEAVES, COAL_ORE, IRON_ORE, GOLD_ORE, REDSTONE_ORE, DIAMOND_ORE], MADE = [B.COBBLE, B.STONE_BRICKS, B.BRICK, B.BASALT, B.MAGMA, B.SEA_BRICKS, B.SANDSTONE, B.CUT_SANDSTONE, B.PLANKS, B.LOG, B.GOLD];
+const SOFT = Uint8Array.from(table((id) => NATURAL.includes(id) ? 1 : MADE.includes(id) ? 2 : 0)); // 2는 사람이 쌓은 돌: 조금만 깎는다
+const ROUND = 1.42, TRIM = .8, _soft = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, pick: 0, moved: false };
+// 꼭짓점 하나의 새 자리와 법선, 그 자리에 가장 많은 땅(pick)을 정한다. base는 둘레 여덟 칸 가운데 가장 작은 칸이다.
+// 자연의 땅은 둘레 4×4×4칸에 땅이 찬 정도를 부드럽게 재서, 반이 차는 면까지 옮긴다. 그래서 계단이 이어진 비탈은 매끈한 언덕이 된다.
+// 사람이 쌓은 돌은 둘레 여덟 칸만 보고 모서리를 조금 깎는다. 건물에 닿은 모서리는 움직이지 않는다.
+const SIDE = 0, SPREAD = [1, 3, 3, 1], SLOPE = [-1, -1, 1, 1], _seen = new Uint8Array(256);
+function soften(pad, base, wild) {
+  let n = 0, x = 0, y = 0, z = 0, made = 0, hard = false, best = 0, most = 0; _soft.pick = 0; _soft.moved = false;
   for (let k = 0; k < 8; k++) {
-    const id = pad[base + (k & 1) + (k & 2 ? LAYER : 0) + (k & 4 ? PAD : 0)]; if (!OPAQUE[id]) continue; if (!SOFT[id]) return false;
-    n++; x += k & 1 ? 1 : -1; y += k & 2 ? 1 : -1; z += k & 4 ? 1 : -1;
+    const i = base + (k & 1) + (k & 2 ? LAYER : 0) + (k & 4 ? PAD : 0), id = pad[i]; if (!OPAQUE[id]) continue; if (!SOFT[id]) { hard = true; continue; }
+    if (SOFT[id] === 2) made++; n++; x += k & 1 ? 1 : -1; y += k & 2 ? 1 : -1; z += k & 4 ? 1 : -1;
+    if (OPAQUE[pad[i + LAYER]] && OPAQUE[pad[i + 1]] && OPAQUE[pad[i - 1]] && OPAQUE[pad[i + PAD]] && OPAQUE[pad[i - PAD]]) continue;
+    const c = (_seen[id] += 1 + (OPAQUE[pad[i + LAYER]] ? 0 : 2)); if (c > most || c === most && id > best) { most = c; best = id; }
   }
-  const l = Math.hypot(x, y, z); if (n === 8 || l < .5) return false; const k = (.5 - n / 8) * ROUND / l;
-  _soft.x = x * k; _soft.y = y * k; _soft.z = z * k; _soft.nx = -x / l; _soft.ny = -y / l; _soft.nz = -z / l; return true;
+  for (let k = 0; k < 8; k++) _seen[pad[base + (k & 1) + (k & 2 ? LAYER : 0) + (k & 4 ? PAD : 0)]] = 0;
+  if ((made < n || wild) && best) _soft.pick = best; // 모두 쌓은 돌이면 저마다 제 무늬를 지킨다. 던전(wild)의 섞인 벽돌은 서로 이어 붙인다
+  if (hard || !n) return;
+  const l = Math.hypot(x, y, z), flat = l < .5 || n === 4 && Math.abs(x) + Math.abs(y) + Math.abs(z) === 4;
+  if (made && (flat || made === n)) { if (n === 8 || flat) return; const k = (.5 - n / 8) * TRIM / l; _soft.x = x * k; _soft.y = y * k; _soft.z = z * k; _soft.nx = -x / l; _soft.ny = -y / l; _soft.nz = -z / l; _soft.moved = true; return; }
+  let d = 0, gx = 0, gy = 0, gz = 0; const from = base - 1 - LAYER - PAD;
+  for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) { const row = from + j * LAYER + k * PAD, w = SPREAD[j] * SPREAD[k];
+    for (let i = 0; i < 4; i++) { const id = pad[row + i]; if (!OPAQUE[id]) continue; if (!SOFT[id]) { hard = true; continue; } const v = w * SPREAD[i]; d += v; gx += v / SPREAD[i] * SLOPE[i]; gy += v / SPREAD[j] * SLOPE[j]; gz += v / SPREAD[k] * SLOPE[k]; } }
+  if (hard || best === LEAVES || best === SPRUCE_LEAVES) { if (n === 8 || flat) return; const k = (.5 - n / 8) * (hard ? ROUND : 1.2) / l; _soft.x = x * k; _soft.y = y * k; _soft.z = z * k; _soft.nx = -x / l; _soft.ny = -y / l; _soft.nz = -z / l; _soft.moved = true; return; }
+  // d/512는 찬 정도, 기울기는 한 칸에 바뀌는 정도다
+  const g = Math.hypot(gx, gy, gz); if (g < 24) return; const t = Math.max(-.62, Math.min(.62, (256 - d) / 512 * (128 / g) * 2.6));
+  _soft.nx = -gx / g; _soft.ny = -gy / g; _soft.nz = -gz / g; _soft.x = gx / g * t; _soft.y = gy / g * t; _soft.z = gz / g * t; _soft.moved = true;
 }
 // 법선에 맞춘 면 밝기. 여섯 방향에서는 FACE_SHADE와 같고 그 사이는 부드럽게 이어진다(lighting.js의 nwBakedShade와 같은 식).
 export const normalShade = (x, y, z) => x * x * (x > 0 ? FACE_SHADE[1] : FACE_SHADE[0]) + y * y * (y > 0 ? FACE_SHADE[3] : FACE_SHADE[2]) + z * z * (z > 0 ? FACE_SHADE[5] : FACE_SHADE[4]);
-// 메싱용 스냅숏: 청크 둘레 한 칸, 아래 두 층(기반암)·위 두 층(공기)까지 담은 상자.
-const PAD = CHUNK + 2, LAYER = PAD * PAD, PAD_VOL = LAYER * (HEIGHT + 4);
-const at = (x, y, z) => (x + 1) + (z + 1) * PAD + (y + 2) * LAYER;
+// 메싱용 스냅숏: 청크 둘레 두 칸(RIM), 아래 두 층(기반암)·위 두 층(공기)까지 담은 상자.
+const RIM = 2, PAD = CHUNK + RIM * 2, LAYER = PAD * PAD, PAD_VOL = LAYER * (HEIGHT + 4);
+const at = (x, y, z) => (x + RIM) + (z + RIM) * PAD + (y + 2) * LAYER;
 // 면마다 바깥 칸까지의 거리와, 꼭짓점마다 AO를 재는 두 접선 쪽 칸까지의 거리(위 상자의 칸 번호 차이)
 const AXIS = [1, LAYER, PAD];
 const FACE_STEP = FACES.map((f) => f.dir[0] * AXIS[0] + f.dir[1] * AXIS[1] + f.dir[2] * AXIS[2]);
@@ -102,7 +120,7 @@ const AO_STEP = FACES.map((f, fi) => f.corners.map((c) => TANGENTS[fi].map((t) =
 class MeshBuffer {
   constructor(cs) { this.cs = cs; this.max = 0; this.n = 0; this.ni = 0; this.grow(2048); }
   grow(max) {
-    const next = { pos: new Float32Array(max * 3), norm: new Int8Array(max * 4), uv: new Float32Array(max * 2), col: new Float32Array(max * this.cs), kind: new Uint8Array(max * 4), idx: new Uint32Array(max * 1.5) };
+    const next = { pos: new Float32Array(max * 3), norm: new Int8Array(max * 4), uv: new Float32Array(max * 2), col: new Float32Array(max * this.cs), kind: new Uint8Array(max * 4), mix: new Uint8Array(max * 4), corner: new Uint8Array(max * 4), idx: new Uint32Array(max * 1.5) };
     for (const k in next) { if (this[k]) next[k].set(this[k]); this[k] = next[k]; }
     this.max = max;
   }
@@ -231,6 +249,9 @@ export class World {
     return null;
   }
 
+  // 눈에 보이는 바닥. 길 위에서는 매끈한 노면의 높이다. 부딪히는 자리를 따질 때는 groundBelow를 쓴다.
+  floorBelow(x, y, z, maxDown = 6) { const g = this.groundBelow(x, y, z, maxDown); return g === null ? null : lift(x, g, z); }
+
   // 그 칸이 편집(플레이어·서버 저장분)으로 놓인 블록인가 — 지형이 만든 블록과 구별할 때 쓴다(예: 기반암 부수기).
   placedAt(wx, wy, wz) {
     const cx = Math.floor(wx / CHUNK), cz = Math.floor(wz / CHUNK);
@@ -353,7 +374,7 @@ export class World {
     for (const _ of this._meshSteps(ch)) { /* 동기 테스트/호환 경로 */ }
   }
 
-  // 청크와 둘레 한 칸을 한 상자로 복사한다. 없는 이웃은 공기, 세상 아래는 기반암이다.
+  // 청크와 둘레 두 칸을 한 상자로 복사한다. 없는 이웃은 공기, 세상 아래는 기반암이다.
   // 지난번에 쓴 높이(work.used)까지만 지우고, 청크마다 지붕까지만 복사한다. 돌려주는 값은 이 청크의 지붕 높이다.
   _snapshot(ch, work) {
     const pad = work.pad; let used = 0;
@@ -361,7 +382,7 @@ export class World {
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const c = this.chunks.get(key(ch.cx + dx, ch.cz + dz)); if (!c) continue;
       const data = c.data, roof = c.roof(); if (roof > used) used = roof;
-      const x0 = dx < 0 ? CHUNK - 1 : 0, x1 = dx > 0 ? 0 : CHUNK - 1, z0 = dz < 0 ? CHUNK - 1 : 0, z1 = dz > 0 ? 0 : CHUNK - 1;
+      const x0 = dx < 0 ? CHUNK - RIM : 0, x1 = dx > 0 ? RIM - 1 : CHUNK - 1, z0 = dz < 0 ? CHUNK - RIM : 0, z1 = dz > 0 ? RIM - 1 : CHUNK - 1;
       for (let y = 0; y <= roof; y++) for (let z = z0; z <= z1; z++) {
         let from = li(x0, y, z), to = at(x0 + dx * CHUNK, y, z + dz * CHUNK);
         for (let x = x0; x <= x1; x++) pad[to++] = data[from++];
@@ -422,10 +443,10 @@ export class World {
 
             const out = transp ? tr : op;
             if (out.n + 4 > out.max) out.grow(out.max * 2);
-            const { pos, norm, uv, col, idx, cs, kind } = out;
+            const { pos, norm, uv, col, idx, cs, kind, mix, corner } = out;
             const tile = this.faceTile[id][fi];
             // 그림 한 장이 네 블록을 덮는다. 옆면은 x나 z, 윗면은 x·z로 자리를 정해 이웃 블록과 이어진다.
-            const gu = (f.dir[0] ? oz + z : ox + x) & (SPAN - 1), gv = flat ? SPAN - 1 - (y & (SPAN - 1)) : (oz + z) & (SPAN - 1), soft = SOFT[id] === 1;
+            const gu = (f.dir[0] ? oz + z : ox + x) & (SPAN - 1), gv = flat ? SPAN - 1 - (y & (SPAN - 1)) : (oz + z) & (SPAN - 1), soft = SOFT[id] > 0;
             const shade = FACE_SHADE[fi];
             const base = out.n; if (liquid && fi === 3) pool = y + height; // 비치는 면의 높이
             const bottom = liquid && neighborWater && flat ? neighborHeight : 0;
@@ -439,10 +460,17 @@ export class World {
               uv[n * 2] = (gu + (f.dir[0] ? cor.pos[2] : cor.pos[0])) / SPAN; uv[n * 2 + 1] = tile * 2 + .5 + (gv + (flat ? 1 - cor.pos[1] : cor.pos[2])) / SPAN;
 
               let bright = shade;
-              if (soft && soften(pad, here + cor.pos[0] - 1 + (cor.pos[1] - 1) * LAYER + (cor.pos[2] - 1) * PAD)) {
-                pos[n * 3] += _soft.x; pos[n * 3 + 1] += _soft.y; pos[n * 3 + 2] += _soft.z; bright = normalShade(_soft.nx, _soft.ny, _soft.nz);
-                norm[n * 4] = _soft.nx * 127; norm[n * 4 + 1] = _soft.ny * 127; norm[n * 4 + 2] = _soft.nz * 127;
+              let look = id;
+              if (soft) {
+                soften(pad, here + cor.pos[0] - 1 + (cor.pos[1] - 1) * LAYER + (cor.pos[2] - 1) * PAD, lamp !== null); if (_soft.pick) look = _soft.pick;
+                if (_soft.moved) {
+                  pos[n * 3] += _soft.x; pos[n * 3 + 1] += _soft.y; pos[n * 3 + 2] += _soft.z; bright = normalShade(_soft.nx, _soft.ny, _soft.nz);
+                  norm[n * 4] = _soft.nx * 127; norm[n * 4 + 1] = _soft.ny * 127; norm[n * 4 + 2] = _soft.nz * 127;
+                }
+                kind[n * 4 + 1] = KIND[look * 3]; kind[n * 4 + 2] = KIND[look * 3 + 1]; kind[n * 4 + 3] = KIND[look * 3 + 2];
               }
+              // 모서리마다 그림 번호를 모아 둔다. 네 꼭짓점이 같은 네 번호를 갖는다.
+              if (!transp) { const a = f.dir[0] ? cor.pos[2] : cor.pos[0], b = flat ? cor.pos[1] : cor.pos[2], t = soft && _soft.pick ? this.faceTile[look][_soft.moved ? (_soft.ny > .58 ? 3 : _soft.ny < -.7 ? 2 : flat ? fi : SIDE) : fi] : tile; for (let j = 0; j < 4; j++) mix[(base + j) * 4 + a + b * 2] = t; corner[n * 4] = a; corner[n * 4 + 1] = b; }
               if (!transp) {
                 const step = AO_STEP[fi][c], su = step[0], sv = step[1];
                 const s1 = OPAQUE[pad[outside + su]], s2 = OPAQUE[pad[outside + sv]];
@@ -497,6 +525,7 @@ export class World {
     g.setAttribute('uv', new T.BufferAttribute(a.uv.slice(0, n * 2), 2));
     g.setAttribute('color', new T.BufferAttribute(a.col.slice(0, n * a.cs), a.cs));
     g.setAttribute('nwKind', new T.BufferAttribute(a.kind.slice(0, n * 4), 4, true));
+    if (castShadow) { g.setAttribute('nwMix', new T.BufferAttribute(a.mix.slice(0, n * 4), 4)); g.setAttribute('nwCorner', new T.BufferAttribute(a.corner.slice(0, n * 4), 4)); }
     const idx = a.idx.subarray(0, a.ni);
     g.setIndex(new T.BufferAttribute(n > 65535 ? idx.slice() : Uint16Array.from(idx), 1));
     g.computeBoundingBox();

@@ -1,13 +1,19 @@
-// light-view.js — 라이트 시티에만 있는 볼거리: 광장의 홀로그램, 도시 이름 간판, 하늘 길을 달리는 차들, 라이트 타워의 빛줄기, 가게 주인, 건물의 화면과 간판.
+// light-view.js — 라이트 시티에만 있는 볼거리: 광장의 홀로그램, 대관람차, 하늘을 헤엄치는 빛 잉어, 광고 비행선, 도시 이름 간판, 하늘 길을 달리는 차들, 라이트 타워의 빛줄기, 가게 주인, 건물의 화면과 간판.
 // 눈에 보이기만 한다. 건물은 buildings.js, 거리의 차와 사람은 traffic.js가 맡는다.
 import * as T from '../lib/three.module.js';
-import { LIGHT,lightGap,lotAt } from '../shared/light-city.js';
+import { LIGHT,LIGHT_GATES,LIGHT_WHEEL,lightGap } from '../shared/light-city.js';
+import { ROADS,alongWay } from '../shared/roads.js';
+import { VENUES } from '../shared/light-venues.js';
+import { PROPS } from './light-props.js';
+import { Shell } from './buildings.js';
+import { NEONS } from './building-shapes.js';
 import { LIGHT_BUILDINGS,dressWalls } from './city.js';
 import { signMesh,car,Smoke } from './cyber.js';
 import { screenMesh } from './screens.js';
 import { Keepers } from './keepers.js';
+import { CityLife } from './city-view.js';
 import { reducedMotion } from './effects.js';
-const FLYERS=54,_m=new T.Matrix4(),_q=new T.Quaternion(),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_up=new T.Vector3(0,1,0);
+const FLYERS=54,_m=new T.Matrix4(),_q=new T.Quaternion(),_v=new T.Vector3(),_one=new T.Vector3(1,1,1),_up=new T.Vector3(0,1,0),_p={};
 // 네온 글자판. 도시 어귀의 문과 광장에서 쓴다.
 function letters(text,color,{size=150,back=null}={}){
   const cv=document.createElement('canvas'),c=cv.getContext('2d'),font=`900 ${size}px "Arial Black","Malgun Gothic",sans-serif`;c.font=font;cv.width=Math.ceil(c.measureText(text).width+90);cv.height=size+80;c.font=font;c.textAlign='center';c.textBaseline='middle';
@@ -25,8 +31,8 @@ export class LightCity{
     Object.assign(this,{scene,world,gfx,library,metal});this.root=new T.Group();this.root.name='light-city';this.root.userData.deep=true;scene.add(this.root);this.time={value:0};
     const near=[...LIGHT_BUILDINGS].sort((a,b)=>Math.hypot(a.cx-LIGHT.x,a.cz-LIGHT.z)-Math.hypot(b.cx-LIGHT.x,b.cz-LIGHT.z)),{signs,screens}=dressWalls(near,64);this.root.add(signMesh([...townSigns(LIGHT.id),...signs]),screenMesh(screens));
     this.keepers=new Keepers({scene,world,library,sign,metal});this.keepers.show(LIGHT.id);this.smoke=new Smoke(scene,20);
-    this.smoke.set([...Array(14)].map((_,i)=>{const l=lotAt(i%5,(i*3)%5);return {x:l.x+(i%2?16:-16),y:LIGHT.camp.y,z:l.z+(i%3-1)*9,size:.3,rise:3.4,drift:.5,speed:.26,color:0xb8a8e0};}));
-    this.plaza();this.gates();this.flyers();this.beams();this.shown=true;
+    this.smoke.set(PROPS.filter(p=>p.kind==='stall').filter((_,i,l)=>i%Math.ceil(l.length/18)===0).map(p=>({x:p.x-p.face[0]*.1,y:LIGHT.camp.y+1.4,z:p.z-p.face[1]*.1,size:.22,rise:2.6,drift:.4,speed:.3,color:0xd8cdf4})));
+    this.life=new CityLife({scene,world,library,sign,metal});this.plaza();this.gates();this.flyers();this.beams();this.wheel();this.koi();this.blimp();this.shown=true;
   }
   near(eye){return lightGap(eye.x,eye.z)<(this.shown?170:150);}
   set visible(on){if(this.shown===on)return;this.shown=on;this.root.visible=this.root.matrixWorldAutoUpdate=this.keepers.visible=this.smoke.mesh.visible=on;}
@@ -40,18 +46,43 @@ export class LightCity{
   // 큰길이 들어오는 곳마다 도로 위를 가로지르는 이름 간판
   gates(){
     const {map,ratio}=letters(LIGHT.name+'  '+LIGHT.english,'#ff2e92',{back:'#0b0d20'}),board=new T.MeshBasicMaterial({map,toneMapped:false}),steel=new T.MeshBasicMaterial({color:0x4a5284}),neon=new T.MeshBasicMaterial({color:0xffdc1c,toneMapped:false}),box=new T.BoxGeometry(1,1,1),h=2.4,w=h*ratio;
-    for(const [x,z,turn]of[[LIGHT.x-54,LIGHT.z+99,0],[LIGHT.x-99,LIGHT.z-90,-Math.PI/2]]){const g=new T.Group(),add=(m,px,py,sx,sy,sz)=>{const b=new T.Mesh(box,m);b.position.set(px,py,0);b.scale.set(sx,sy,sz);g.add(b);};g.position.set(x,LIGHT.camp.y,z);g.rotation.y=turn;
+    for(const {x,z,turn}of LIGHT_GATES){const g=new T.Group(),add=(m,px,py,sx,sy,sz)=>{const b=new T.Mesh(box,m);b.position.set(px,py,0);b.scale.set(sx,sy,sz);g.add(b);};g.position.set(x,LIGHT.camp.y,z);g.rotation.y=turn;
       for(const s of[-1,1])add(steel,s*7.4,4.4,.7,8.8,.7),add(neon,s*7.4,5,.76,.2,.76),add(neon,s*7.4,8.9,.9,.3,.9);add(steel,0,7.2,15.4,3.2,.4);
       for(const s of[-1,1]){const m=new T.Mesh(new T.PlaneGeometry(Math.min(14,w),Math.min(14,w)/ratio),board);m.position.set(0,7.2,s*.26);m.rotation.y=s<0?Math.PI:0;g.add(m);}this.root.add(g);}
   }
   // 거리 위 여러 높이의 하늘 길을 줄지어 달리는 차. 인스턴스 셋으로 모두 그린다.
   flyers(){
     this.fly=[0,1,2].map(k=>{const m=new T.InstancedMesh(car(k),this.metal.current,FLYERS/3);m.frustumCulled=false;m.instanceMatrix.setUsage(T.DynamicDrawUsage);this.root.add(m);return m;});
-    this.lanes=[...Array(FLYERS)].map((_,i)=>{const along=i%2,line=((i*5)%6)*LIGHT.gap-LIGHT.half,dir=i%4<2?1:-1;return {along,line:line+dir*2.6,y:LIGHT.floor+24+((i*7)%6)*11,dir,speed:13+(i*3)%8,at:i*47.3};});
+    // 순환로와 로터리 위를 돈다. 하늘 다리보다 높게 난다.
+    const loops=ROADS.filter(w=>w.from===7&&w.to===7&&w.closed).sort((a,b)=>b.length-a.length);this.lanes=[...Array(FLYERS)].map((_,i)=>{const dir=i%2?1:-1;return {way:loops[i%4===3?1:0],off:dir*2.4,y:LIGHT.floor+26+((i*7)%6)*9,dir,speed:12+(i*3)%8,at:i*47.3};});
   }
   // 라이트 타워 꼭대기에서 도는 빛줄기
   beams(){
-    const t=lotAt(2,1),g=new T.CylinderGeometry(9,.6,120,14,1,true);g.translate(0,60,0);this.lamps=[0,1,2].map(i=>{const m=new T.Mesh(g,new T.ShaderMaterial({uniforms:{uColor:{value:new T.Color([0xffdc1c,0xff2e92,0x26e2ff][i])}},vertexShader:UV,fragmentShader:BEAM,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false}));m.position.set(t.x,LIGHT.floor+88,t.z);m.renderOrder=5;this.root.add(m);return m;});
+    const t=VENUES.find(v=>v.id==='tower'),g=new T.CylinderGeometry(9,.6,120,14,1,true);g.translate(0,60,0);this.lamps=[0,1,2].map(i=>{const m=new T.Mesh(g,new T.ShaderMaterial({uniforms:{uColor:{value:new T.Color([0xffdc1c,0xff2e92,0x26e2ff][i])}},vertexShader:UV,fragmentShader:BEAM,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false}));m.position.set(t.cx,LIGHT.floor+90,t.cz);m.renderOrder=5;this.root.add(m);return m;});
+  }
+  // 바닷가의 대관람차. 바퀴는 천천히 돌고 찻칸은 늘 바로 선다.
+  wheel(){
+    const {x,z,yaw,radius:R}=LIGHT_WHEEL,shell=()=>new Shell().at(0,0,0,[0,1],{r:.5,neon:NEONS[0],main:0x4a5284}),mesh=(b,material,parent)=>{const m=new T.Mesh(b.build(),material);parent.add(m);return m;},glow=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false}),H=R+4.6,g=this.big=new T.Group();g.position.set(x,LIGHT.floor+1,z);g.rotation.y=yaw;this.root.add(g);
+    const legs=shell(),ln=shell();for(const s of[-1,1]){for(const e of[-1,1])legs.beam([e*8,0,s*2.6],[0,H,s*1.5],.7,0x59608c),ln.beam([e*7.7,.6,s*2.95],[e*.3,H-.6,s*1.88],.1,e>0?NEONS[1]:NEONS[0],1);legs.tube(0,H,s*1.6,1.1,.5,0x1a1c30,{rx:Math.PI/2,sides:16});}legs.box(0,.35,0,18,.7,7,0x3a3f6c).box(0,.9,3.2,5,.4,1.6,0x59608c);ln.box(0,.74,0,18.1,.1,7.1,NEONS[2],{glow:1});this.metals=[mesh(legs,this.metal.current,g)];mesh(ln,glow,g);
+    const spin=this.spin=new T.Group();spin.position.y=H;g.add(spin);const rim=shell(),rn=shell(),N=12;for(let i=0;i<N;i++){const a=i/N*Math.PI*2,p=[Math.cos(a)*R,Math.sin(a)*R];for(const s of[-1,1]){rim.beam([0,0,s*1.1],[p[0],p[1],s*1.1],.2,0x8a90c0);rn.beam([p[0]*.2,p[1]*.2,s*1.24],[p[0]*.94,p[1]*.94,s*1.24],.09,NEONS[i%4],1);}rim.beam([p[0],p[1],-1.2],[p[0],p[1],1.2],.24,0x59608c);}
+    for(const s of[-1,1]){rim.geo(new T.TorusGeometry(R,.28,6,60),0x59608c,{v:s*1.1});rn.geo(new T.TorusGeometry(R+.34,.1,5,60),s>0?NEONS[1]:NEONS[0],{v:s*1.1,glow:1}).geo(new T.TorusGeometry(R*.62,.1,5,48),NEONS[2],{v:s*1.1,glow:1});}this.metals.push(mesh(rim,this.metal.current,spin));mesh(rn,glow,spin);
+    const cab=shell();cab.geo(cab.soft(2.1,1.9,2),0xe4e2f4,{y:-1.4}).box(0,-1.2,0,2.14,.7,1.3,0x1a2a4c).box(0,-1.2,0,1.3,.7,2.04,0x1a2a4c).box(0,-2.1,0,1.9,.16,1.8,NEONS[1]).box(0,-.25,0,.2,.7,.2,0x59608c);this.cabins=new T.InstancedMesh(cab.build(),this.metal.current,N);this.cabins.frustumCulled=false;for(let i=0;i<N;i++)this.cabins.setColorAt(i,new T.Color([0xffffff,0xffb0d0,0xb0ecff,0xffeeb0][i%4]));this.cabins.position.y=H;g.add(this.cabins);
+  }
+  // 광장 위를 헤엄치는 커다란 빛 잉어 두 마리. 몸은 꼭짓점 셰이더가 물결치게 한다.
+  koi(){
+    const g=new T.BufferGeometry(),p=[],k=[],idx=[],N=26,M=10;for(let i=0;i<=N;i++){const t=i/N,r=Math.max(.02,1.5*Math.sin(Math.PI*Math.min(1,t*1.04))**.8*(1-t*.55));for(let j=0;j<=M;j++){const a=j/M*Math.PI*2;p.push(6-t*11,Math.sin(a)*r*1.05,Math.cos(a)*r*.72);k.push(t,j/M);}}for(let i=0;i<N;i++)for(let j=0;j<M;j++){const a=i*(M+1)+j,b=a+M+1;idx.push(a,b,a+1,a+1,b,b+1);}
+    const fin=(...pts)=>{const n=p.length/3;for(const [x,y,z]of pts){p.push(x,y,z);k.push((6-x)/11,.25);}for(let i=2;i<pts.length;i++)idx.push(n,n+i-1,n+i);};fin([-4.4,0,0],[-9,3,0],[-7.4,.3,0],[-9,-2.6,0]);fin([1.5,1.2,0],[-1.8,2.6,0],[-2.4,1,0]);for(const s of[-1,1])fin([3,-.5,s*.9],[.4,-1.4,s*3.6],[.8,-.6,s*1]);
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(k,2));g.setIndex(idx);
+    this.fish=[[0xff2e92,0xffdc1c,17,27,.2,0],[0x26e2ff,0xf4f2ff,22,38,-.15,2]].map(([a,b,r,y,w,o])=>{const m=new T.Mesh(g,new T.ShaderMaterial({uniforms:{uTime:this.time,uA:{value:new T.Color(a)},uB:{value:new T.Color(b)}},transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false,
+      vertexShader:'varying vec2 vUv;uniform float uTime;varying float vY;void main(){vUv=uv;vec3 p=position;float k=uv.x;p.z+=sin(k*5.0-uTime*3.2)*k*k*1.7;vY=p.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.0);}',
+      fragmentShader:`varying vec2 vUv;varying float vY;uniform float uTime;uniform vec3 uA,uB;void main(){vec2 q=vUv*vec2(16.0,9.0);q.x+=step(1.0,mod(q.y,2.0))*.5;float scale=smoothstep(.36,.46,length(fract(q)-.5));float patch_=step(.5,.5+.5*sin(vUv.x*13.0+1.0)*cos(vUv.y*6.283+vUv.x*4.0));vec3 c=mix(uB,uA,patch_);float line=.72+.28*step(.45,fract(vY*3.0-uTime*1.4)),eye=1.0-smoothstep(.018,.024,distance(vUv*vec2(1.0,.45),vec2(.13,.045)));gl_FragColor=vec4(mix(c,vec3(.02),eye),(.42+.4*scale)*line);
+#include <colorspace_fragment>
+}`}));m.frustumCulled=false;Object.assign(m.userData,{r,y,w,o});this.root.add(m);return m;});
+  }
+  // 도시를 크게 도는 광고 비행선
+  blimp(){
+    const b=new Shell().at(0,0,0,[0,1],{r:.5,neon:NEONS[1],main:0x4a5284});b.geo(new T.SphereGeometry(1,20,12).scale(11,3.6,3.6),0x5a5f9c).box(1,-4,0,5,1.3,1.8,0x2c3058).box(1,-4,0,4.6,.4,1.86,0xffd28a);for(const [y,z]of[[3,0],[-3,0],[0,3],[0,-3]])b.box(-9.6,y,z,3.4,z?.2:2.8,z?2.8:.2,NEONS[0]);
+    this.ship=new T.Group();this.metals.push(new T.Mesh(b.build(),this.metal.current));this.ship.add(this.metals.at(-1));for(const s of[-1,1]){const {map,ratio}=letters(['네온 오락실에서 놀자','오늘 밤도 라이트 시티'][s<0?0:1],s<0?'#ff2e92':'#26e2ff',{back:'#0b0d20'}),w=13,m=new T.Mesh(new T.PlaneGeometry(w,w/ratio),new T.MeshBasicMaterial({map,toneMapped:false}));m.position.set(0,.1,s*3.75);m.rotation.y=s<0?Math.PI:0;this.ship.add(m);}this.root.add(this.ship);
   }
   // 하늘 길의 차와 부딪혔는가
   hit({x,y,z}){return this.shown&&this.spots?.some(p=>Math.abs(p.y-.4-y-.6)<1.5&&Math.hypot(p.x-x,p.z-z)<1.7)||false;}
@@ -60,7 +91,9 @@ export class LightCity{
     for(const m of this.names){const a=m.userData.a+t*.22;m.position.set(x+Math.sin(a)*8.6,y+14.5,z+Math.cos(a)*8.6);m.rotation.y=a;}
     this.rings.forEach((m,i)=>m.rotation.set(t*(.5+i*.2)+i,t*(.4-i*.13),0));this.core.scale.setScalar(1+.08*Math.sin(t*3));this.core.rotation.y=t;
     this.lamps.forEach((m,i)=>m.rotation.set(.55+.18*Math.sin(t*.3+i*2),t*.16+i*2.1,0,'YXZ'));
-    const span=LIGHT.half*2+70;this.lanes.forEach((l,i)=>{const s=(((l.at+t*l.speed)%span)+span)%span-span/2,p=s*l.dir;l.along?_v.set(LIGHT.x+l.line,l.y+Math.sin(t+i)*.3,LIGHT.z+p):_v.set(LIGHT.x+p,l.y+Math.sin(t+i)*.3,LIGHT.z-l.line);
-      _q.setFromAxisAngle(_up,l.along?-l.dir*Math.PI/2:l.dir>0?0:Math.PI);(this.spots??=[])[i]={x:_v.x,y:_v.y,z:_v.z};this.fly[i%3].setMatrixAt(i/3|0,_m.compose(_v,_q,_one));});for(const m of this.fly){m.instanceMatrix.needsUpdate=true;m.material=this.metal.current;}
+    for(const f of this.fish){const {r,y:h,w,o}=f.userData,a=t*w+o,d=Math.sign(w);f.position.set(x+Math.sin(a)*r,y+h+Math.sin(t*.5+o)*2,z+Math.cos(a)*r);f.rotation.y=a+(d>0?0:Math.PI);}
+    {const a=t*.02+1;this.ship.position.set(LIGHT.x+Math.sin(a)*88,LIGHT.floor+112+Math.sin(t*.3)*1.5,LIGHT.z+Math.cos(a)*88);this.ship.rotation.y=a;}
+    this.spin.rotation.z=t*.07;for(let i=0;i<12;i++){const a=i/12*Math.PI*2+t*.07;this.cabins.setMatrixAt(i,_m.makeTranslation(Math.cos(a)*LIGHT_WHEEL.radius,Math.sin(a)*LIGHT_WHEEL.radius,0));}this.cabins.instanceMatrix.needsUpdate=true;this.cabins.material=this.metal.current;for(const m of this.metals)m.material=this.metal.current;
+    this.lanes.forEach((l,i)=>{const p=alongWay(l.way,(l.at+t*l.speed)*l.dir,_p);_v.set(p.x+Math.cos(p.yaw)*l.off,l.y+Math.sin(t+i)*.3,p.z-Math.sin(p.yaw)*l.off);_q.setFromAxisAngle(_up,p.yaw+(l.dir>0?Math.PI/2:-Math.PI/2));(this.spots??=[])[i]={x:_v.x,y:_v.y,z:_v.z};this.fly[i%3].setMatrixAt(i/3|0,_m.compose(_v,_q,_one));});for(const m of this.fly){m.instanceMatrix.needsUpdate=true;m.material=this.metal.current;}
   }
 }

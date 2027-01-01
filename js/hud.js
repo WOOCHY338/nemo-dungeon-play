@@ -1,4 +1,5 @@
 // hud.js — 화면 위 정보와 장비 창. 게임 상태를 바꾸지 않고 서버가 준 값만 보여 준다.
+import { inLight } from '../shared/light-city.js';
 import { config,MAX_TIER } from '../shared/balance-config.js';
 import { stats } from '../shared/stats.js';
 import { WEAPONS,WEAPON_NAMES,LOOT,owns } from '../shared/arms.js';
@@ -33,7 +34,7 @@ export class Hud{
   draw(self){
     const p=self.progress,ratio=self.hp/p.maxHp;
     $('level').textContent=p.level;this.dial(ratio,p.nextXp?p.xpInLevel/p.nextXp:1);$('hp').max=p.maxHp;$('hp').value=self.hp;$('hp').classList.toggle('low',ratio<.35);$('hp-text').textContent=`${Math.ceil(self.hp)} / ${p.maxHp}`;
-    $('xp').max=p.nextXp||1;$('xp').value=p.nextXp?p.xpInLevel:1;$('xp-text').textContent=p.nextXp?`경험치 ${p.xpInLevel} / ${p.nextXp}`:'최고 레벨';$('gold').textContent=p.gold.toLocaleString('ko-KR')+'크레딧';
+    $('xp').max=p.nextXp||1;$('xp').value=p.nextXp?p.xpInLevel:1;$('xp-text').textContent=p.nextXp?`경험치 ${p.xpInLevel} / ${p.nextXp}`:'최고 레벨';$('gold').textContent=p.gold.toLocaleString('ko-KR')+'크레딧';{const c=self.city,t=inLight(self.body.pos)&&self.place.k==='field'||c.buff?[`네온칩 ${p.city.chips}개`,c.buff?`${c.buff.name} ${Math.floor(c.buff.left/60)}:${String(c.buff.left%60).padStart(2,'0')}`:''].filter(Boolean).join(', '):'';if($('chips').textContent!==t)$('chips').textContent=t;}
     const now=performance.now();if(this.potions!==null&&p.potions<this.potions)this.potionUntil=now+config.potion.cooldown*1000;this.potions=p.potions;
     const wait=Math.ceil((this.potionUntil-now)/1000);$('potions').textContent=wait>0?p.potions+'개, '+wait+'초':p.potions+'개';$('potion').classList.toggle('need',ratio<.35&&p.potions>0&&wait<=0&&self.hp>0);
     for(const w of WEAPONS){$(w).hidden=!owns(p.owned,w);$(w).setAttribute('aria-pressed',String(p.weapon===w));}

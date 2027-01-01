@@ -314,7 +314,7 @@ export const WET_GLSL = /* glsl */`
 		vec3 seen = nwSkyBase( back ) * open * 0.8;
 		if ( abs( vNwWorld.y - uNwMirrorY ) < 0.3 && uNwMirrorOn > 0.0 ) {
 			vec4 p = uNwMirrorM * vec4( vNwWorld, 1.0 ); vec2 at = p.xy / p.w * 0.5 + 0.5 + w * vec2( 0.35, 1.0 ); float s = mix( 0.02, 0.005, pool );
-			vec4 m = ( texture2D( uNwMirror, at + vec2( 0.0, s * 0.7 ) ) + texture2D( uNwMirror, at - vec2( 0.0, s * 0.7 ) ) ) * 0.5; seen = mix( seen, m.rgb * m.rgb, m.a * uNwMirrorOn );
+			vec4 m = ( texture2D( uNwMirror, at + vec2( 0.0, s * 0.7 ) ) + texture2D( uNwMirror, at - vec2( 0.0, s * 0.7 ) ) ) * 0.5; seen = mix( seen, m.rgb * m.rgb, m.a * uNwMirrorOn * ( 1.0 - smoothstep( 0.12, 0.3, abs( vNwWorld.y - uNwMirrorY ) ) ) ); // 비탈에서는 서서히 사라진다
 		}
 		outgoingLight = outgoingLight * ( 1.0 - 0.3 * pool * far * uNwWet * ( 1.0 - 0.5 * fr ) );
 		outgoingLight = mix( outgoingLight, seen, fr );

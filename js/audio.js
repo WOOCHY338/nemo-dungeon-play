@@ -145,6 +145,7 @@ export const SOUNDS={
   slide:(a,k=1)=>{a.hiss(1500,.5,{gain:.1*k,q:.5,rise:.05});a.hum(180,.4,{gain:.03*k,to:120});a.thump({gain:.14*k,delay:.42,freq:70});},
   closing:(a,k=1)=>{for(let i=0;i<4;i++)a.tone(i%2?784:988,i%2?784:988,.13,{type:'triangle',gain:.07*k,delay:i*.16});a.hiss(1200,.45,{gain:.09*k,q:.5,delay:.7,rise:.1});a.thump({gain:.16*k,delay:1.15,freq:66});},
   // 단추와 가게
+  beat:a=>{a.tone(120,46,.13,{type:'sine',gain:.42});a.hiss(7000,.03,{gain:.06});},
   switch:a=>{a.tone(660,880,.06,{type:'triangle',gain:.16});a.hiss(3000,.02,{gain:.1});},
   buy:a=>{[784,1175,1568].forEach((f,i)=>a.tone(f,f,.16,{type:'triangle',gain:.11,delay:i*.07}));},
   refuse:a=>{for(const d of[0,.12])a.synth(130,.09,{gain:.12,delay:d,type:'square',open:4});},

@@ -3,6 +3,7 @@
 // 탈것의 앞은 -Z이고 yaw는 rides.js와 같다. 길 위의 자리는 s(길을 따라 잰 거리)와 v(길이 뻗은 쪽에서 오른쪽이 +)로 적는다. 모두 오른쪽으로 다닌다.
 import * as T from '../lib/three.module.js';
 import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
+import { paved,lift } from '../shared/pavement.js';
 import { ROADS,alongWay,roadHits,postAt } from '../shared/roads.js';
 import { HIGHWAYS,RING,highwayHits } from '../shared/highway.js';
 import { REGIONS } from '../shared/regions.js';
@@ -34,7 +35,7 @@ const JOINS=WAYS.flatMap((to,n)=>to.closed?[]:[0,to.length].flatMap(end=>{
   return [...roadHits(p.x,p.z,7),...highwayHits(p.x,p.z,7)].filter(h=>h.way!==to&&Math.abs(h.y+1-p.y)<=1.5).map(h=>({way:h.way,at:h.s,to,n,end,dir,yaw}));}));
 const laneOf=(way,fast)=>way===RING?fast?2:4.1:2.1;
 // 계단처럼 오르는 바닥을 비탈처럼 고른 높이
-const smoothY=(way,s)=>{let y=0;for(const d of[-3,-1,1,3])y+=way.height(way.closed?mod(s+d,way.length):s+d);return y/4+1;};
+const smoothY=(way,s)=>way.smooth(way.closed?mod(s,way.length):s)+1;
 
 // ---------- 도형 ----------
 // 탈것에 앉은 사람을 뼈가 없는 도형으로 굳힌다. 그래야 여럿을 한 번에 그린다.
@@ -134,7 +135,7 @@ export class Traffic{
     c.s+=c.dir*c.speed*dt*Math.max(0,Math.cos(off));const q=alongWay(w,c.s,_to);c.s+=clamp((c.x-q.x)*-Math.sin(q.yaw)+(c.z-q.z)*-Math.cos(q.yaw),-2,2);c.s=w.closed?mod(c.s,w.length):clamp(c.s,0,w.length);
     // 갈림길을 지날 때 가끔 옆길로 빠진다.
     if(w===way)for(const j of JOINS){if(j.way!==w||(before-j.at)*(c.s-j.at)>0||Math.abs(c.s-before)>5||before===c.s)continue;if(Math.abs(wrap(j.yaw-c.yaw))<(w.closed?1.2:1.75)&&j.to.length>30&&Math.random()<.35){c.way=j.to;c.dir=j.dir;c.s=j.end;break;}}
-    const y=smoothY(c.way,c.s),old=c.y;c.y+=(y-c.y)*ease(dt,9);const climb=dt?(c.y-old)/dt:0;c.pitch+=(Math.atan2(climb,Math.max(4,c.speed))-c.pitch)*ease(dt,6);
+    const flat=smoothY(c.way,c.s),y=paved(c.x,c.z,flat)?.h??flat,old=c.y;c.y+=(y-c.y)*ease(dt,9);const climb=dt?(c.y-old)/dt:0;c.pitch+=(Math.atan2(climb,Math.max(4,c.speed))-c.pitch)*ease(dt,6);
     c.roll+=(turn*(c.kind==='bike'?.22:c.kind==='car'?.08:.02)*Math.min(1,c.speed/6)-c.roll)*ease(dt,6);c.spin=(c.spin+c.speed/WHEEL*dt)%(Math.PI*2);
   }
   // 플레이어의 탈것이 차에 닿았으면 {car, hard: 사고가 날 만큼 세게 부딪혔는가}를 준다. 살짝 닿은 차는 옆으로 밀려나며 멈칫한다. 탈것은 앞뒤 두 동그라미로, 차는 네모로 본다.
@@ -218,9 +219,9 @@ export class Traffic{
       const b=w.body,dx=w.x-eye.position.x,dz=w.z-eye.position.z,d=Math.hypot(dx,dz),m=eye.matrixWorld.elements,level=Math.abs(w.y-eye.position.y)<3;
       // 등 뒤에 있거나 카메라와 겹치거나 먼 열차 안에 있는 사람은 그리지 않는다.
       const seen=!(d>4&&-(dx*m[8]+dz*m[10])<-3&&Math.abs(m[9])<.5)&&!(level&&d<.55)&&!(w.mode==='ride'&&d>46)&&!hidden(w.x,w.y+.9,w.z,1.8);b.root.visible=seen;if(!seen)continue;
-      b.root.position.set(w.x,w.y,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();b.actor.sample(w.speed>.15?'walk':'idle',w.phase);}
+      const top=w.metro?w.y:lift(w.x,w.y,w.z);b.root.position.set(w.x,top,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();b.actor.sample(w.speed>.15?'walk':'idle',w.phase);}
       if(b.quality!==high){b.quality=high;for(const [m,p]of b.parts)m.material=high?p.high:p.basic;}
-      if(w.mode!=='ride'&&w.mode!=='in')put(M.blob,_w.makeTranslation(w.x,(w.floor??w.y)+.03,w.z));
+      if(w.mode!=='ride'&&w.mode!=='in')put(M.blob,_w.makeTranslation(w.x,(w.metro?w.floor??w.y:top)+.05,w.z));
     }
     for(const m of all){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true;m.visible=m.count>0;}
   }
