@@ -199,7 +199,7 @@ const FOG_GLSL = /* glsl */`
 `;
 
 const UP_Z = new THREE.Vector3(0, 0, 1); // 해 궤도는 +Z축과 늘 39°(밤에는 141°)를 이룬다 → 그림자 카메라 up으로 쓰면 퇴화하지 않는다
-const _d = new THREE.Vector3(), _frustum = new THREE.Frustum(), _view = new THREE.Matrix4(), _inverse = new THREE.Matrix4();
+const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _frustum = new THREE.Frustum(), _view = new THREE.Matrix4(), _inverse = new THREE.Matrix4();
 const LIT_UNIFORMS = ['uSunDir', 'uZenith', 'uHorizon', 'uGlow', 'uHalo', 'uTime',
   'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY', 'uNwMirrorOn', 'uNwWet', 'uNwRain', 'uNwNeon'];
 
@@ -406,14 +406,24 @@ export class Graphics {
   _scheduleShadows(world, camera) {
     const p = camera ? camera.position : null, log = world?.meshLog;
     if (log?.length) {
-      for (const s of this._slots) if (!s.stale && s.axes) s.stale = log.length >= 600 || log.some((b) => this._inShadow(s.axes, b));
+      // 가까이(48칸 안)에서 바뀐 것은 곧(20프레임), 멀리서 새로 생긴 것은 조금 모았다가(45프레임) 다시 그린다
+      for (const s of this._slots) if (s.axes && !(s.stale && s.close)) {
+        if (log.length >= 600) s.stale = s.close = true;
+        else for (const b of log) if (this._inShadow(s.axes, b)) { s.stale = true; if (!p || Math.hypot(Math.max(b.min.x - p.x, 0, p.x - b.max.x), Math.max(b.min.z - p.z, 0, p.z - b.max.z)) < 48) { s.close = true; break; } }
+      }
       log.length = 0;
+    }
+    // 빠르게 달릴 때는 가는 쪽으로 미리 당겨 그린다. 그러면 맵 하나로 두 배 먼 길을 간다.
+    if (p) {
+      const now = performance.now(), dt = (now - (this._wasAt ?? now)) / 1000; this._was ??= p.clone(); this._pace ??= new THREE.Vector3();
+      if (dt > 0) { _d.subVectors(p, this._was).divideScalar(dt); if (_d.length() > 120) this._pace.set(0, 0, 0); else this._pace.lerp(_d, Math.min(1, dt * 6)); }
+      this._was.copy(p); this._wasAt = now;
     }
     const due = [];
     for (let i = 0; i < 2; i++) {
       const s = this._slots[i];
       const moved = !!p && this._drift(s, p) > SHADOW.recenter;
-      if (s.urgent || s.dirty || (moved || s.stale) && (this._frame - s.frame > 20 || this._drift(s, p) > SHADOW.recenter * 2)) due.push(i); // 달리는 동안 땅이 계속 새로 생겨도 프레임마다 다시 그리지 않는다
+      if (s.urgent || s.dirty || (moved || s.stale) && (this._frame - s.frame > (moved || s.close ? 20 : 45) || this._drift(s, p) > SHADOW.recenter * 2)) due.push(i); // 달리는 동안 땅이 계속 새로 생겨도 프레임마다 다시 그리지 않는다
     }
     if (!due.length) return;
     const fresh = due.filter((i) => this._slots[i].dirty);
@@ -425,10 +435,10 @@ export class Graphics {
     })];
     for (const i of pick) {
       const s = this._slots[i], sun = this.suns[i];
-      if (p) snapShadowCenter(p, s.dir, UP_Z, this._texel, sun.target.position);
+      if (p) snapShadowCenter(_c.copy(this._pace).multiplyScalar(.3).clampLength(0, SHADOW.recenter - 1).add(p), s.dir, UP_Z, this._texel, sun.target.position);
       sun.position.copy(sun.target.position).addScaledVector(s.dir, SHADOW.depth);
       s.center.copy(sun.target.position);
-      s.axes = this._axes(s); s.frame = this._frame; s.urgent = s.dirty = s.stale = false;
+      s.axes = this._axes(s); s.frame = this._frame; s.urgent = s.dirty = s.stale = s.close = false;
       sun.shadow.needsUpdate = true;
     }
     if (world) this._cullCasters(world, pick.map((i) => this._slots[i]));
