@@ -46,12 +46,12 @@ export class Player {
   get hw() { return RIDES[this.ride]?.half ?? HW; }
   get ph() { return RIDES[this.ride]?.tall ?? PH; }
   // 탈것에서 내린 상태로 되돌린다. train/u/v는 기차 번호와 기차 안의 자리다.
-  halt() { this.ride = ''; this.crash = 0; this.heading = this.yaw; this.speed = 0; this.turn = 0; this.boost = false; this.train = 0; this.u = 0; this.v = 0; }
+  halt() { this.ride = ''; this.grade = 0; this.crash = 0; this.heading = this.yaw; this.speed = 0; this.turn = 0; this.boost = false; this.train = 0; this.u = 0; this.v = 0; }
   // 그 자리에 몸이 들어가지 않으면 true
   inside(world) { const a = this.hw - E, p = this.pos; return this._slab(world, Math.floor(p.x - a), Math.floor(p.x + a), Math.floor(p.y + E), Math.floor(p.y + this.ph - E), Math.floor(p.z - a), Math.floor(p.z + a)); }
   // 오토바이나 하늘 차에 올라탄다. 둘레가 조금 울퉁불퉁하면 살짝 떠서 탄다. 자리가 없으면 false.
-  mount(kind, world) {
-    const y = this.pos.y; this.halt(); this.ride = kind; for (let k = 0; k < 3; k++) { this.pos.y = y + k; if (!this.inside(world)) { this.dashWait = 0; this.vel.x = this.vel.z = 0; return true; } }
+  mount(kind, world, grade = 0) {
+    const y = this.pos.y; this.halt(); this.ride = kind; this.grade = grade; for (let k = 0; k < 3; k++) { this.pos.y = y + k; if (!this.inside(world)) { this.dashWait = 0; this.vel.x = this.vel.z = 0; return true; } }
     this.pos.y = y; this.halt(); return false;
   }
   setPosition(x, y, z) { this.halt(); this.dashWait = 0; this.pos.x = x; this.pos.y = y; this.pos.z = z; this.vel.x = this.vel.y = this.vel.z = 0; }
@@ -217,6 +217,6 @@ export class Player {
     }
   }
 
-  snapshot() { return { pos: {...this.pos}, vel: {...this.vel}, yaw: this.yaw, pitch: this.pitch, onGround: this.onGround, jumpHeld: this.jumpHeld, dashWait: this.dashWait, dashX: this.dashX, dashZ: this.dashZ, dashHeld: this.dashHeld, swift: this.swift, clock: this.clock, ride: this.ride, heading: this.heading, speed: this.speed, turn: this.turn, boost: this.boost, train: this.train, u: this.u, v: this.v }; }
-  restore(s) { Object.assign(this.pos, s.pos); Object.assign(this.vel, s.vel); this.yaw=s.yaw; this.pitch=s.pitch; this.onGround=s.onGround; this.jumpHeld=s.jumpHeld; this.dashWait=s.dashWait??0; this.dashX=s.dashX??0; this.dashZ=s.dashZ??0; this.dashHeld=!!s.dashHeld; this.clock=s.clock??this.clock; this.swift=s.swift??0; this.halt(); if(s.ride)Object.assign(this,{ride:s.ride,heading:s.heading,speed:s.speed,turn:s.turn,boost:s.boost,train:s.train,u:s.u,v:s.v}); }
+  snapshot() { return { pos: {...this.pos}, vel: {...this.vel}, yaw: this.yaw, pitch: this.pitch, onGround: this.onGround, jumpHeld: this.jumpHeld, dashWait: this.dashWait, dashX: this.dashX, dashZ: this.dashZ, dashHeld: this.dashHeld, swift: this.swift, clock: this.clock, ride: this.ride, grade: this.grade, heading: this.heading, speed: this.speed, turn: this.turn, boost: this.boost, train: this.train, u: this.u, v: this.v }; }
+  restore(s) { Object.assign(this.pos, s.pos); Object.assign(this.vel, s.vel); this.yaw=s.yaw; this.pitch=s.pitch; this.onGround=s.onGround; this.jumpHeld=s.jumpHeld; this.dashWait=s.dashWait??0; this.dashX=s.dashX??0; this.dashZ=s.dashZ??0; this.dashHeld=!!s.dashHeld; this.clock=s.clock??this.clock; this.swift=s.swift??0; this.halt(); if(s.ride)Object.assign(this,{ride:s.ride,grade:s.grade??0,heading:s.heading,speed:s.speed,turn:s.turn,boost:s.boost,train:s.train,u:s.u,v:s.v}); }
 }

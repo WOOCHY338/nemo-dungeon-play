@@ -58,7 +58,7 @@ export class CityRules{
         need('ramen','delivery');if(this.event)fail('하던 일을 먼저 끝내 주세요.');const to=VENUES.filter(v=>v.id!=='ramen'&&flat(v.door,g.body.pos)>45),v=to[Math.floor(g.random()*to.length)],far=flat(v.door,g.body.pos);
         this.event={kind:'delivery',name:v.name,target:v.door,until:g.tick+Math.round((14+far/4.4)*SEC),pay:12+Math.round(far/9)};break;}
       case 'race':{
-        need('garage','race');if(this.event)fail('하던 일을 먼저 끝내 주세요.');const q=RACE.start,b=g.body;b.setPosition(q.x,q.y,q.z);b.yaw=q.yaw;if(!b.mount('bike',g.terrain))fail('출발선이 막혀 있어요. 잠시 뒤에 다시 해 주세요.');b.heading=q.yaw;g.charge=0;this.event={kind:'race',at:0,from:g.tick};break;}
+        need('garage','race');if(this.event)fail('하던 일을 먼저 끝내 주세요.');const q=RACE.start,b=g.body;b.setPosition(q.x,q.y,q.z);b.yaw=q.yaw;if(!b.mount('bike',g.terrain,1))fail('출발선이 막혀 있어요. 잠시 뒤에 다시 해 주세요.');b.heading=q.yaw;g.charge=0;this.event={kind:'race',at:0,from:g.tick};break;} // 기록을 견줄 수 있게 누구나 차고가 빌려주는 스포츠 오토바이로 달린다
       default:fail('알 수 없는 요청이에요.');
     }
   }

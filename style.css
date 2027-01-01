@@ -173,3 +173,7 @@ dl.controls{display:grid;gap:0;margin:0 0 8px}.controls div{display:flex;align-i
 .paints{display:grid;grid-template-columns:repeat(auto-fill,minmax(126px,1fr));gap:8px;padding:10px 0}.paints button{display:flex;align-items:center;gap:8px;min-width:0;padding:8px 10px;font-size:14px}.paints i{flex:none;width:20px;height:20px;border-radius:50%;box-shadow:0 0 0 2px #10122a}
 .arcade{width:auto;max-width:100%;height:min(calc(100dvh - 210px),385px);margin:auto}
 @media(max-height:520px){#shop.wide-shop{padding-top:8px}#shop.wide-shop .shop-head{padding:8px 20px;margin-bottom:6px;font-size:22px}#shop.wide-shop .shop-head h2{font-size:22px}#shop.wide-shop #shop-talk{display:none}.arcade{height:calc(100dvh - 128px)}#shop.wide-shop #shop-message{margin:2px 0;min-height:0}#shop.wide-shop .wide{margin-top:4px}}
+
+/* 제트 모터스의 탈것 줄 */
+.ride-row{justify-content:flex-start}.ride-row img{flex:none;width:132px;height:88px;object-fit:contain}.ride-row>div:not(.shop-buttons){flex:1;min-width:0}.speed-bar{height:6px;margin-top:8px;max-width:220px;border-radius:3px;background:var(--rule)}.speed-bar i{display:block;height:100%;border-radius:3px;background:var(--yellow)}
+@media(max-width:560px){.ride-row img{width:96px;height:64px}.ride-row .shop-buttons{width:100%}}

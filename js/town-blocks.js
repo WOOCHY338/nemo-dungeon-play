@@ -8,11 +8,15 @@ export const TOWN_TOP=20;
 const LOOKS={1:[0x464268,0,1],2:[0x566084,0,2],3:[0x705c66,1,2],4:[0x74849f,3,0],5:[0x47364e,1,2],6:[0x405f6e,0,1],7:[0x9a98b2,2,1]};
 const look=id=>{const [main,a,b]=LOOKS[id];return {main,neon:NEONS[a],neon2:NEONS[b]};};
 // 네 칸짜리 건물 [u, v, 높이, 큰길 쪽을 보는 방향, 창 무늬]. 자리는 첫 칸이다.
-const HOUSES=[[5,-8,16,RIBBON],[5,5,8,FLATS],[-8,-8,10,FINS],[-8,5,7,RIBBON]];
-const housesOf=region=>region===1?HOUSES.slice(0,2):HOUSES;
+// 다섯째 자리 (5,5)에는 탈것 가게가 있다.
+const HOUSES=[[5,-8,16,RIBBON],[-8,-8,10,FINS],[-8,5,7,RIBBON]];
+const housesOf=region=>region===1?HOUSES.slice(0,1):HOUSES;
 // 가게: a는 옆(-4~4), b는 안쪽으로 들어간 깊이(0~4). 앞은 계산대가 놓인 창구다.
 function shop(a,b,h){const A=Math.abs(a);if(b<0||b>4||A>4)return undefined;return h>8||A<=2&&b<=1&&h<=3&&!(h===1&&b===0)?AIR:BUILDING;}
+// 탈것 가게: u는 5~8, v는 5~8. 앞(u=5)은 계산대가 놓인 창구다.
+const dealer=(u,v,h)=>u<5||u>8||v<5||v>8?undefined:h>4||u<=6&&v>5&&v<8&&h<=3&&!(h===1&&u===5)?AIR:BUILDING;
 export function townBlock(u,v,h,region){
+  const d=dealer(u,v,h);if(d!==undefined)return d;
   const b=shop(u,-7-v,h)??shop(v,u-7,h);if(b!==undefined)return b;
   for(const [x,z,H]of housesOf(region))if(u>=x&&u<x+4&&v>=z&&v<z+4)return h<=H?BUILDING:AIR;
   return region!==1&&u===0&&v===0&&h===1?CITY_BRASS:undefined; // 가운데는 화로
@@ -27,6 +31,11 @@ export function shopsOf(town){
   const q={r:town.region/16,...look(town.region)};
   return town.shops.map(s=>shell=>{
     const c=town.at(s.u,s.v),smith=s.kind==='smith',neon=smith?q.neon:q.neon2,DARK=0x1a1c30,STEEL=0x59608c;shell.at(c.x,c.y,c.z,s.facing,{...q,neon});
+    if(s.kind==='rides'){ // 제트 모터스: 낮은 진열장. 지붕의 둥근 받침에서 팔고 있는 탈것이 돈다(keepers.js).
+      shell.tier(tier(0,3.7,2,.95,.3,{v:-2.5,kind:GLASSY})).tier(tier(3.6,4,2.15,2.1,.35,{v:-1.5,color:STEEL})).tier(tier(3.7,3.9,2.3,2.25,.45,{v:-1.5,color:q.neon,glow:.95}));
+      for(const e of[-1,1])shell.box(e*1.75,1.8,-.5,.5,3.6,1.9,0xf4f2ff).box(e*1.75,1.8,.48,.14,3.4,.08,q.neon2,{glow:.95});
+      shell.box(0,.5,0,3,1,.8,STEEL).box(0,1.03,.05,3.1,.1,1,0xf4f2ff).box(0,.55,.42,2.7,.1,.04,q.neon,{glow:.95}).tube(0,4.15,-1.5,1.7,.3,DARK,{sides:28}).hoop(0,4.3,-1.5,1.62,.07,q.neon2);return;
+    }
     for(const e of[-1,1])shell.tier(tier(0,4,1,2.5,.35,{u:e*3.5,v:-2})).box(e*2.62,2,.42,.14,3.4,.14,neon,{glow:.95});
     shell.tier(tier(0,4,2.6,1.5,.1,{v:-3,color:DARK})).tier(tier(4,8,4.5,2.5,.7,{v:-2,kind:GLASSY})).tier(tier(3.85,4.25,4.68,2.68,.8,{v:-2,color:neon,glow:.95})).tier(tier(8,8.5,4.65,2.65,.8,{v:-2,color:STEEL}));
     shell.box(0,.5,0,4.9,1,.8,STEEL).box(0,1.03,.05,5,.1,1,0xf4f2ff).box(0,.55,.42,4.4,.1,.04,neon,{glow:.95});

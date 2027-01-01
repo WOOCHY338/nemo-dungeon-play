@@ -12,7 +12,7 @@ import { isSolid } from './blocks.js';
 import { METAL } from './cyber.js';
 import { Metro,METRO_LINES } from './metro.js';
 import { OUTFIT_SHADE } from './player-style.js';
-import { CAR_CRASH } from '../shared/vehicles.js';
+import { carCrashAt,rideSpec } from '../shared/vehicles.js';
 import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape } from './rides.js';
 import { CARS,truckShape,alloyShape } from './car-models.js';
 
@@ -139,13 +139,13 @@ export class Traffic{
     c.roll+=(turn*(c.kind==='bike'?.22:c.kind==='car'?.08:.02)*Math.min(1,c.speed/6)-c.roll)*ease(dt,6);c.spin=(c.spin+c.speed/WHEEL*dt)%(Math.PI*2);
   }
   // 플레이어의 탈것이 차에 닿았으면 {car, hard: 사고가 날 만큼 세게 부딪혔는가}를 준다. 살짝 닿은 차는 옆으로 밀려나며 멈칫한다. 탈것은 앞뒤 두 동그라미로, 차는 네모로 본다.
-  hit({x,y,z,heading,speed,kind}){
+  hit({x,y,z,heading,speed,kind,grade}){
     const fx=-Math.sin(heading),fz=-Math.cos(heading),[long,r]=kind==='car'?[1.2,.85]:[.8,.38];
     for(const c of this.cars){const dx=x-c.x,dz=z-c.z;if(dx*dx+dz*dz>30||y-c.y>(c.kind==='truck'?2.9:1.5)||c.y-y>1.7||c.bumped>this.time)continue;const cx=-Math.sin(c.yaw),cz=-Math.cos(c.yaw);
       const L=KINDS[c.kind].half-.1,W=c.kind==='bike'?.3:.9;for(const s of[-1,1]){const px=dx+fx*long*s,pz=dz+fz*long*s,f=px*cx+pz*cz,v=px*-cz+pz*cx;if(Math.hypot(Math.max(0,Math.abs(f)-L),Math.max(0,Math.abs(v)-W))<r){
         // 두 차가 맞닿은 쪽으로 서로 얼마나 빨리 다가가고 있었는가
         let nx=clamp(f,-L,L)*cx-clamp(v,-W,W)*cz-px,nz=clamp(f,-L,L)*cz+clamp(v,-W,W)*cx-pz,l=Math.hypot(nx,nz);if(l<.05){nx=-dx;nz=-dz;l=Math.hypot(nx,nz)||1;}nx/=l;nz/=l;const force=(fx*speed-cx*c.speed)*nx+(fz*speed-cz*c.speed)*nz;if(force<1.5)continue;
-        const hard=force>=CAR_CRASH;c.hit=this.time+(hard?4:.7);c.bumped=this.time+(hard?0:.5);if(hard)c.speed=0;else{const k=Math.min(7,2+force*.3);c.px=nx*k;c.pz=nz*k;c.speed*=.5;}return {car:c,hard,force};}}}
+        const hard=force>=carCrashAt(rideSpec({ride:kind,grade}));c.hit=this.time+(hard?4:.7);c.bumped=this.time+(hard?0:.5);if(hard)c.speed=0;else{const k=Math.min(7,2+force*.3);c.px=nx*k;c.pz=nz*k;c.speed*=.5;}return {car:c,hard,force};}}}
     return null;
   }
   // ---------- 사람 ----------

@@ -70,7 +70,7 @@ class RegionView{
 }
 // 도시 안 건물에 매다는 간판. 머리에 걸리지 않게 높이 단다.
 function townSigns(id){
-  const t=TOWNS[id-1];return [[4.05,6.5,6.2,-1,0],[-4.6,-6,6.4,0,1],[5.6,-4.05,10.5,0,1]].filter(([u])=>!t.plaza||u>0).map(([u,v,h,a,b],i)=>{const p=t.at(u,v);return {x:p.x,y:p.y+h,z:p.z,f:[a*t.out[0]+b*t.side[0],a*t.out[1]+b*t.side[1]],text:id*5+i*3,size:.8};});
+  const t=TOWNS[id-1];return [[-4.6,-6,6.4,0,1],[5.6,-4.05,10.5,0,1]].filter(([u])=>!t.plaza||u>0).map(([u,v,h,a,b],i)=>{const p=t.at(u,v);return {x:p.x,y:p.y+h,z:p.z,f:[a*t.out[0]+b*t.side[0],a*t.out[1]+b*t.side[1]],text:id*5+i*3,size:.8};});
 }
 const SHOW=100,HIDE=125; // 구역 원의 가장자리까지 이만큼 가까우면 보이고, 이만큼 멀어지면 숨긴다.
 export class Places{

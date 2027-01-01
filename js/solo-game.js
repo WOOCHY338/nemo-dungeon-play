@@ -15,11 +15,11 @@ import { stats, damage, levelFor, xpRequired } from '../shared/stats.js';
 import { MODELS, monsterSpec } from '../shared/catalog.js';
 import { rawDamage } from '../shared/monster-balance.js';
 import { covers, forward, along, REACH_Y } from '../shared/attacks.js';
-import { RIDES as RIDE_SHOP, WEAPONS, WEAPON_PRICE, LOOT, LOOT_CHANCE, BOSS_LOOT, sellPrice, lootValue, owns } from '../shared/arms.js';
+import { WEAPONS, WEAPON_PRICE, LOOT, LOOT_CHANCE, BOSS_LOOT, sellPrice, lootValue, owns } from '../shared/arms.js';
 import { shopNear } from '../shared/towns.js';
 import { LIGHT, inLight } from '../shared/light-city.js';
 import { FARE } from '../shared/rail.js';
-import { RIDES, trainNear, board, alight, liftNear, turnstileNear, pass, passing } from '../shared/vehicles.js';
+import { RIDES, rideSpec, readRides, trainNear, board, alight, liftNear, turnstileNear, pass, passing } from '../shared/vehicles.js';
 import { TOWER_DUNGEON as TOWER, TOWER_GATE, gateAt } from '../shared/tower.js';
 import { CityRules } from './city-rules.js';
 import { readCity, ARENA, ARENA_GATE } from '../shared/city-life.js';
@@ -103,8 +103,8 @@ function readSave(raw) {
     xp: whole(s.xp, 0, 1e7, 0), gold: whole(s.gold, 0, 1e9, config.startingGold), potions: whole(s.potions, 0, config.potion.stock, config.potion.stock),
     kills: whole(s.kills, 0, 1e9, 0), cleared: done.filter(Boolean).length, done, found, region: town === LIGHT.id || found[town - 1] ? town : 1,
     weapon: WEAPONS.includes(s.weapon) && owns(owned, s.weapon) ? s.weapon : 'sword', owned, loot: LOOT.map((_, i) => whole(s.loot?.[i], 0, 9999, 0)), gear: Object.fromEntries(SLOTS.map(k => [k, WEAPONS.includes(k) && !owns(owned, k) ? 0 : whole(s.gear?.[k], 0, MAX_TIER, 0)])),
-    // 탈것을 사기 전의 저장에는 rides가 없다. seen은 본 이야기 수, zero는 제로를 이겼는가, ending은 고른 끝이다.
-    rides: { bike: !!s.rides?.bike, car: !!s.rides?.car }, seen: whole(s.seen, 0, SCENES.length, 0), zero: !!s.zero, ending: s.zero && ['forgive', 'leave'].includes(s.ending) ? s.ending : '',
+    // 탈것을 사기 전의 저장에는 rides가 없다. rides는 가진 등급의 번호들, pick은 부를 때 나오는 등급이다. seen은 본 이야기 수, zero는 제로를 이겼는가, ending은 고른 끝이다.
+    ...readRides(s.rides, s.pick), seen: whole(s.seen, 0, SCENES.length, 0), zero: !!s.zero, ending: s.zero && ['forgive', 'leave'].includes(s.ending) ? s.ending : '',
     appearance: validAppearance(s.appearance) ? s.appearance : null, city: readCity(s.city),
   };
 }
@@ -127,7 +127,7 @@ export class SoloGame {
     let used = 0; for (let i = 1; i < level; i++) used += xpRequired(i);
     // 화면은 progress가 새 객체로 바뀌었을 때만 보상과 레벨 상승을 보여 준다.
     this.progress = { level, xp: d.xp, xpInLevel: d.xp - used, nextXp: level < config.maxLevel ? xpRequired(level) : 0, gold: d.gold, potions: d.potions, kills: d.kills, cleared: d.cleared, done: [...d.done], found: [...d.found],
-      weapon: d.weapon, gear: { ...d.gear }, owned: { ...d.owned }, loot: [...d.loot], rides: { ...d.rides }, freeRides: this.freeRides, seen: d.seen, zero: d.zero, ending: d.ending, appearance: d.appearance, city: structuredClone(d.city), maxHp: s.maxHp, attack: s.attack, armor: s.armor, interval: s.interval };
+      weapon: d.weapon, gear: { ...d.gear }, owned: { ...d.owned }, loot: [...d.loot], rides: structuredClone(d.rides), pick: { ...d.pick }, freeRides: this.freeRides, seen: d.seen, zero: d.zero, ending: d.ending, appearance: d.appearance, city: structuredClone(d.city), maxHp: s.maxHp, attack: s.attack, armor: s.armor, interval: s.interval };
   }
   gain(xp, gold) {
     const level = this.progress.level; this.data.xp += Math.round(xp * (1 + this.city.mod('xp'))); this.data.gold += gold; this.refresh();
@@ -303,8 +303,9 @@ export class SoloGame {
         p.gold -= WEAPON_PRICE[value]; p.owned[value] = true; p.gear[value] = 0; p.weapon = value; break;
       }
       case 'buy-ride': {
-        alive(); this.at('smith'); if (!Object.hasOwn(RIDE_SHOP, value)) fail('없는 탈것이에요.'); if (this.freeRides || p.rides[value]) fail('이미 가지고 있어요.'); if (p.gold < RIDE_SHOP[value].price) fail('크레딧이 모자라요.');
-        p.gold -= RIDE_SHOP[value].price; p.rides[value] = true; break;
+        alive(); this.at('rides'); const [kind, i] = Array.isArray(value) ? value : [], r = Object.hasOwn(RIDES, kind) && RIDES[kind].grades[i]; if (!r) fail('없는 탈것이에요.');
+        if (!this.freeRides && !p.rides[kind].includes(i)) { if (p.gold < r.price) fail('크레딧이 모자라요.'); p.gold -= r.price; p.rides[kind].push(i); } // 이미 가진 것은 고르기만 한다
+        p.pick[kind] = i; break;
       }
       // 이야기 한 장면을 끝까지 봤다. value는 본 장면의 번호라서 두 번 보내도 건너뛰지 않는다.
       case 'story': { const s = pendingStory(this.progress); if (!s || s.choices || value !== p.seen) fail('지금 볼 이야기가 없어요.'); p.seen++; break; }
@@ -334,7 +335,7 @@ export class SoloGame {
       case 'travel': alive(); camp(); if (value !== LIGHT.id && (!Number.isInteger(value) || value < 1 || !p.found[value - 1])) fail('먼저 걸어서 찾아가야 하는 도시예요.'); this.toCamp(value); break;
       case 'ride': {
         alive(); const b = this.body; if (b.ride === 'train') fail('기차 안에서는 탈 수 없어요.'); if (passing(b.ride)) fail('다 지나간 뒤에 불러 주세요.'); if (!value) { b.halt(); break; }
-        if (!Object.hasOwn(RIDES, value)) fail('없는 탈것이에요.'); if (!this.freeRides && !p.rides[value]) fail('도시의 무기고에서 살 수 있어요.'); if (inside) fail('던전 안에서는 탈 수 없어요.'); if (!b.mount(value, this.terrain)) fail('여기는 좁아요. 넓은 곳에서 불러 주세요.'); this.ticket = false; this.charge = 0; this.combo = -1; break;
+        if (!Object.hasOwn(RIDES, value)) fail('없는 탈것이에요.'); if (!this.freeRides && !p.rides[value].length) fail('도시의 제트 모터스에서 살 수 있어요.'); if (inside) fail('던전 안에서는 탈 수 없어요.'); if (!b.mount(value, this.terrain, p.pick[value])) fail('여기는 좁아요. 넓은 곳에서 불러 주세요.'); this.ticket = false; this.charge = 0; this.combo = -1; break;
       }
       case 'bump': alive(); if (Object.hasOwn(RIDES, this.body.ride)) this.body.speed *= .55; break; // 다른 차에 살짝 닿아 느려진다
       case 'crash': alive(); if (!Object.hasOwn(RIDES, this.body.ride)) fail('타고 있지 않아요.'); this.wreck('car'); break; // 화면이 거리의 차와 부딪힌 것을 알린다

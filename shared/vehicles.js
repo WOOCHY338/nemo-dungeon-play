@@ -2,19 +2,31 @@
 // heading은 탈것이 향한 쪽이고 yaw는 보는 쪽이다. 탈것은 보는 쪽으로 정해진 빠르기만큼씩 돌아간다.
 import { isSolid } from '../js/blocks.js';
 import { trainAt, poseAt, insidePoint, solidInside, STATIONS, GATES, LIFT_B, stationPoint, TRAINS, TRAIN_HALF, CAR_HALF } from './rail.js';
+// 등급마다 빠르기(m/s)와 힘이 다르고, 크기는 같다. top은 그냥 달릴 때, boost는 Shift를 누를 때다. 빠르기 차이는 주로 boost에 두어 좁은 길에서도 몰 만하게 한다.
+// boost는 60(한 번에 한 칸)보다 작아야 벽을 뚫지 않는다. 등급의 순서는 저장에 들어가므로 바꾸지 않는다.
+const grades=(base,list)=>Object.freeze(list.map(g=>Object.freeze({...base,...g})));
 export const RIDES=Object.freeze({
- bike:{name:'오토바이',half:.5,tall:1.9,top:18,boost:27,back:5,gain:16,turn:3.4,jump:10.5},
- car:{name:'하늘 차',half:1.1,tall:1.7,top:22,boost:30,back:8,gain:18,turn:2.2,lift:13},
+ bike:{name:'오토바이',half:.5,tall:1.9,grades:grades({half:.5,tall:1.9,back:5},[
+  {name:'일반 오토바이',price:250,top:16,boost:23,gain:13,turn:3.3,jump:10},{name:'스포츠 오토바이',price:1200,top:18,boost:28,gain:17,turn:3.5,jump:10.5},
+  {name:'슈퍼 오토바이',price:4000,top:20,boost:35,gain:22,turn:3.7,jump:11.5},{name:'하이퍼 오토바이',price:10000,top:23,boost:44,gain:29,turn:3.9,jump:13}])},
+ car:{name:'하늘 차',half:1.1,tall:1.7,grades:grades({half:1.1,tall:1.7,back:8},[
+  {name:'일반 하늘 차',price:900,top:20,boost:27,gain:15,turn:2.1,lift:12},{name:'스포츠 하늘 차',price:2800,top:22,boost:33,gain:19,turn:2.3,lift:14},
+  {name:'슈퍼 하늘 차',price:7500,top:25,boost:42,gain:25,turn:2.45,lift:17},{name:'하이퍼 하늘 차',price:18000,top:28,boost:54,gain:34,turn:2.6,lift:21}])},
 });
-// 벽을 똑바로 이만큼(m/s)보다 빠르게 들이받으면 사고가 난다. 보통 속도(top)로는 나지 않고, 빠르게 달리다(boost) 정면으로 박을 때만 난다.
-export const CRASH=Object.freeze({bike:22,car:26});
-export const CAR_CRASH=24; // 다른 차와 마주 다가가는 빠르기가 이보다 크면 사고, 작으면 서로 밀리기만 한다
+export const rideSpec=b=>RIDES[b.ride]?.grades[b.grade]??RIDES[b.ride]?.grades[0];
+// 저장에서 읽은 탈것: 가진 등급의 번호들과 부를 때 나오는 것. 등급이 없던 때의 저장(true)은 그때와 모습과 빠르기가 같은 스포츠까지 준다.
+export function readRides(rides,pick){
+ const own={},use={};for(const k of Object.keys(RIDES)){const r=rides?.[k];own[k]=r===true?[0,1]:Array.isArray(r)?RIDES[k].grades.map((_,i)=>i).filter(i=>r.includes(i)):[];use[k]=own[k].includes(pick?.[k])?pick[k]:own[k].at(-1)??0;}return {rides:own,pick:use};
+}
+// 벽을 똑바로 이 빠르기(m/s)보다 빠르게 들이받으면 사고가 난다. 보통 속도(top)로는 나지 않고, 빠르게 달리다(boost) 정면으로 박을 때만 난다.
+export const crashAt=r=>r.top*1.2;
+export const carCrashAt=r=>r.top*1.33; // 다른 차와 마주 다가가는 빠르기가 이보다 크면 사고, 작으면 서로 밀리기만 한다
 export const SKY=182; // 하늘 차가 올라갈 수 있는 높이
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),near=(v,to,step)=>v<to?Math.min(to,v+step):Math.max(to,v-step);
 // 가려는 쪽 벽까지의 거리(없으면 Infinity). 벽과 나란할수록 멀어지므로, 모서리가 들쭉날쭉한 난간을 비스듬히 스쳤는지 똑바로 박았는지 가린다.
 function ahead(b,world,dx,dz){for(let q=0;q<=b.hw*4+.4;q+=.12)for(const v of[0,-.2,.2])for(const h of[.5,1.4])if(isSolid(world.getBlock(Math.floor(b.pos.x+dx*q-dz*v),Math.floor(b.pos.y+h),Math.floor(b.pos.z+dz*q+dx*v))))return Math.max(q,b.hw);return Infinity;}
 export function drive(b,dt,keys,world){
- const r=RIDES[b.ride],steer=(keys.left?1:0)-(keys.right?1:0),back=keys.back&&!keys.forward,car=b.ride==='car';
+ const r=rideSpec(b),steer=(keys.left?1:0)-(keys.right?1:0),back=keys.back&&!keys.forward,car=b.ride==='car';
  const off=wrap(b.yaw+steer*.9*(back?-1:1)-b.heading),grip=r.turn*Math.min(1,.35+Math.abs(b.speed)/9),step=Math.max(-grip*dt,Math.min(grip*dt,off));
  b.heading=wrap(b.heading+step);b.turn+=(step/(r.turn*dt)-b.turn)*Math.min(1,dt*9);b.boost=!!keys.sprint&&!!keys.forward;
  const want=keys.forward?b.boost?r.boost:r.top:back?-r.back:0;b.speed=near(b.speed,want,dt*(want*b.speed<0||!want?r.gain*1.5:r.gain));
@@ -23,7 +35,7 @@ export function drive(b,dt,keys,world){
  let hit=slide();
  // 달리다가 한 칸짜리 턱은 저절로 넘는다. 넘지 못하면 처음 부딪힌 세기로 사고를 따진다.
  const force=bang;if(hit&&(car||b.onGround)){const at={x:b.pos.x,z:b.pos.z};b.pos.x=x;b.pos.z=z;b.pos.y=y+1.01;const gone=()=>Math.hypot(b.pos.x-x,b.pos.z-z),far=Math.hypot(at.x-x,at.z-z);if(b.inside(world)||(slide(),gone()<=far+1e-4)){b.pos.x=at.x;b.pos.y=y;b.pos.z=at.z;}else hit=false;}
- if(hit&&force>=CRASH[b.ride]){const real=fast*Math.min(1,(b.hw+.12)/ahead(b,world,dx*Math.sign(fast),dz*Math.sign(fast)));if(real>=CRASH[b.ride])b.crash=real;}
+ if(hit&&force>=crashAt(r)){const real=fast*Math.min(1,(b.hw+.12)/ahead(b,world,dx*Math.sign(fast),dz*Math.sign(fast)));if(real>=crashAt(r))b.crash=real;}
  if(hit)b.speed=Math.sign(b.speed)*Math.min(Math.abs(b.speed),Math.hypot(b.pos.x-x,b.pos.z-z)/dt+1);
  if(car){b.vel.y=near(b.vel.y,((keys.jump?1:0)-(keys.dash?1:0))*r.lift,dt*34);if(b.pos.y>SKY&&b.vel.y>0)b.vel.y=0;}
  else{b.vel.y=Math.max(-55,b.vel.y-30*dt);if(keys.jump&&b.onGround&&!b.jumpHeld){b.vel.y=r.jump;b.onGround=false;}}
