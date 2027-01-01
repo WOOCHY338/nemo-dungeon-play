@@ -5,6 +5,8 @@ import { Kit,Paint,NEON,PODS,podShape,carShape } from './rides.js';
 import { Shell } from './buildings.js';
 import { STRIDE } from './model-library.js';
 import { MAKERS,NEONS } from './building-shapes.js';
+import { KOREAN,crown } from './korea-shapes.js';
+import { koreaPages } from './cinema-korea.js';
 import { reducedMotion } from './effects.js';
 const CY=0x26e2ff,PK=0xff2e92,YE=0xffdc1c,GR=0x7df0c8,INK=0x10122a,STEEL=0x59608c,WHITE=0xf4f6fa,RED=0xff2440,PI=Math.PI;
 const TOP=.085,BOLT={face:3,color:1},LIME={face:13,color:4},KID={face:12,color:5},CITIZEN={face:7,color:2};
@@ -28,8 +30,8 @@ const LIT={add:{transparent:true,depthWrite:false,blending:T.AdditiveBlending,si
 const PAGES={};
 // ---------- 세트 하나 ----------
 class Set3{
-  constructor(cinema,look){
-    this.c=cinema;this.look=look;this.scene=new T.Scene();this.scene.userData.gfx=cinema.gfx;this.scene.fog=new T.Fog(0,30,110);this.scene.background=new T.Color(0);this.camera=new T.PerspectiveCamera(40,16/9,.1,260);this.scene.add(this.camera);
+  constructor(cinema,look,ally=''){
+    this.c=cinema;this.look=look;this.ally=ally;this.scene=new T.Scene();this.scene.userData.gfx=cinema.gfx;this.scene.fog=new T.Fog(0,30,110);this.scene.background=new T.Color(0);this.camera=new T.PerspectiveCamera(40,16/9,.1,260);this.scene.add(this.camera);
     this.actors=[];this.own=[];this.time={value:0};this.scan={uScan:{value:1e6},uBrake:{value:.8},uHot:{value:.7}};this.paint=new Paint(cinema.gfx,this.scan,'body');this.meshes=[];this.light={dir:new T.Vector3(.5,.7,.6).normalize(),sun:new T.Color(1.1,1,1.25),sky:new T.Color(.5,.46,.78),ground:new T.Color(.36,.22,.5),side:new T.Color(.12,.05,.16),fog:new T.Color(0x5a2f86)};this.tones=[];
     const u=this.skyU={uTop:{value:new T.Color(0x14123c)},uLow:{value:new T.Color(0x9a3a92)},uGlow:{value:new T.Color(0,0,0)},uDisc:{value:new T.Vector4(0,1,0,2)},uDiscColor:{value:new T.Color(0xffffff)},uStars:{value:1},uTime:this.time};
     this.dome=this.keep(new T.Mesh(new T.SphereGeometry(200,40,20),new T.ShaderMaterial({uniforms:u,vertexShader:PASS,fragmentShader:SKY,side:T.BackSide,depthWrite:false,toneMapped:false})));this.dome.renderOrder=-10;
@@ -44,12 +46,12 @@ class Set3{
   floor(color=0x3b3563,line=0x2a2550,stripe=null,size=4,reach=60){return this.kit(k=>{k.box(0,-.3,0,reach*2.4,.5,reach*2.4,line);for(let i=-7;i<=7;i++)for(let j=-7;j<=7;j++)k.box(i*size,-.06,j*size,size-.07,.12,size-.07,new T.Color(color).multiplyScalar(.93+rand(i*9+j)*.14).getHex());if(stripe)for(let i=-12;i<=12;i++)k.box(i*2.4,.004,stripe.z??0,1.3,.012,.12,stripe.color,{g:NEON});});}
   // 건물: [모양, x, z, 반 너비, 높이, 색, 네온 번호, 창 무늬]
   city(list){
-    const shell=new Shell();for(const [kind,x,z,w,H,main,n=0,win=2,turn=0]of list){const spec={w,d:w*.9,H,main,neon:NEONS[n%4],neon2:NEONS[(n+1)%4],kind:win,r:rand(x*3+z),r2:rand(z*7+x)},b=MAKERS[kind](spec);shell.building({cx:x,cz:z,floor:66,face:[[0,1],[1,0],[0,-1],[-1,0]][turn],spec,tiers:b.tiers,bits:b.bits});}
+    const shell=new Shell();for(const [kind,x,z,w,H,main,n=0,win=2,turn=0]of list){const spec={w,d:w*.9,H,main,neon:NEONS[n%4],neon2:NEONS[(n+1)%4],kind:win,r:rand(x*3+z),r2:rand(z*7+x)},b=(MAKERS[kind]??KOREAN[kind])(spec);shell.building({cx:x,cz:z,floor:66,face:[[0,1],[1,0],[0,-1],[-1,0]][turn],spec,tiers:b.tiers,bits:b.bits});}
     const m=new T.Mesh(shell.build(),this.c.walls.basic);m.position.y=-67;m.frustumCulled=false;this.scene.add(m);this.own.push(m.geometry);this.walls=m;return m;
   }
   street(z=-13,seed=1){const C=[0x46528a,0xa8695c,0xa594b4,0x4a7c82,0x94566a,0x5a527f],K=['tower','stack','round','mall','slab','mega','port'];const list=[];for(let i=-5;i<=5;i++){const k=i+seed*7;list.push([K[Math.floor(rand(k)*7)],i*13+rand(k+2)*2,z-rand(k+4)*3-5,5.4,18+rand(k+5)*30,C[Math.floor(rand(k+6)*6)],Math.floor(rand(k+8)*4),1+Math.floor(rand(k+9)*4)]);if(i%2)list.push(['tower',i*14,z-30,7,46+rand(k+1)*24,C[(i+9)%6],i+6,3]);}return this.city(list);}
   person(look,x=0,z=0,turn=0,scale=1){
-    const lib=this.c.library,zero=look==='zero',model=zero?this.c.combat.zero():lib.actor('player');if(!zero){for(const m of model.meshes)if(m.name.startsWith('Base_Weapon')||m.name.startsWith('Equip_'))m.visible=false;lib.applyAppearance(model,look,{});for(let i=model.meshes.length;i--;)if(!model.meshes[i].visible){model.meshes[i].removeFromParent();model.meshes.splice(i,1);}}
+    const lib=this.c.library,zero=look==='zero',model=zero?this.c.combat.zero(!!this.ally):lib.actor('player');if(!zero){for(const m of model.meshes)if(m.name.startsWith('Base_Weapon')||m.name.startsWith('Equip_'))m.visible=false;lib.applyAppearance(model,look,{});for(let i=model.meshes.length;i--;)if(!model.meshes[i].visible){model.meshes[i].removeFromParent();model.meshes.splice(i,1);}}
     const {min,max}=model.entry.bounds;return this.stage(model,1.8*scale/(max[1]-min[1]),x,z,turn);
   }
   // 칼을 내려놓은 제로
@@ -195,10 +197,11 @@ Object.assign(PAGES,{
       shot([[-1.5,1.4,4.6],[1.2,2,-6],46],[[-.7,1.7,4],[5.5,10,-26],44],10,{act:(p,t)=>{fly.show(.5);zero.root.visible=false;me.root.visible=true;me.to(-.2,1,PI-.35).play('idle');me.head=[0,-.28*ease(t/3)];const k=clamp(t/9),e=k*k*(1.6-.6*k);jet.visible=true;car.position.set(mix(1.6,20,e),mix(.4,30,e)+Math.sin(t*2)*.05,mix(-4,-84,e));car.rotation.set(-e*-.3,-.24,-.1);},cue:[[.1,'ride'],[1.4,'dash']]})];
   },
 });
+Object.assign(PAGES,koreaPages({shot,hero,walkTo,lerpTurn,ease,mix,clamp,rand}));
 export class Cinema{
   constructor({gfx,library,combat,ink,buildings,world}){Object.assign(this,{gfx,library,combat,ink,world});this.walls=buildings;this.scale={value:600};this.set=null;this.low=.22;this.onCue=null;}
   get playing(){return !!this.set;}
-  play(art,look){this.stop();if(!PAGES[art]||!this.library.templates.has('player'))return false;this.set=new Set3(this,look);this.shots=PAGES[art](this.set);this.age=0;this.turn(0);return true;}
+  play(art,look,ally=''){this.stop();if(!PAGES[art]||!this.library.templates.has('player'))return false;this.set=new Set3(this,look,ally);this.shots=PAGES[art](this.set);this.age=0;this.turn(0);return true;}
   turn(page){const n=Math.min(page,this.shots.length-1);this.page=n;this.shot=this.shots[n];this.shotAge=0;this.cues=[...(this.shot.cue??[])];this.shot.before?.();}
   stop(){this.set?.dispose();this.set=null;}
   render(dt,aspect,height){
@@ -212,7 +215,8 @@ export class Cinema{
     if(c.fov!==wide||c.aspect!==aspect){c.fov=wide;c.aspect=aspect;c.updateProjectionMatrix();}this.scale.value=height/Math.tan(wide*PI/360)*.5;s.dome.position.copy(c.position);
     const high=this.gfx.quality==='high',tone=_t.copy(s.light.sky).multiplyScalar(.62).add(_u.copy(s.light.sun).multiplyScalar(.42));
     for(const a of s.actors){if(!a.root.visible)continue;const moved=a.was?Math.hypot(a.root.position.x-a.was[0],a.root.position.z-a.was[1]):0,foot=a.clip==='walk'&&a.model.entry.id==='player'&&moved>1e-5&&moved<dt*4; // 사람은 나아간 만큼만 발을 옮긴다
-      a.was=[a.root.position.x,a.root.position.z];if(!a.once)a.at=still&&a.clip!=='death'?.25:(a.at+(foot?moved/STRIDE:dt*a.speed))%1;a.model.glide(a.clip,a.at,dt);if(a.head&&a.bones.head)a.bones.head.quaternion.multiply(_q.setFromEuler(_e.set(a.head[1],a.head[0],0,'YXZ')));a.shade.visible=!(a.clip==='death'&&a.at>.4);a.model.updateMaterial(tone);if(high)a.model.root.traverse(o=>{if(o.isMesh)o.receiveShadow=false;});}
+      a.was=[a.root.position.x,a.root.position.z];if(!a.once)a.at=still&&a.clip!=='death'?.25:(a.at+(foot?moved/STRIDE:dt*a.speed))%1;if(a.bare&&a.bones.head)a.bones.head.quaternion.copy(a.bare); // 고개 돌림이 겹쳐 쌓이지 않게 되돌리고 시작한다
+      a.model.glide(a.clip,a.at,dt);if(a.bones.head)(a.bare??=new T.Quaternion()).copy(a.bones.head.quaternion);if(a.head&&a.bones.head)a.bones.head.quaternion.multiply(_q.setFromEuler(_e.set(a.head[1],a.head[0],0,'YXZ')));a.shade.visible=!(a.clip==='death'&&a.at>.4);a.model.updateMaterial(tone);if(high)a.model.root.traverse(o=>{if(o.isMesh)o.receiveShadow=false;});}
     for(const m of s.meshes)m.material=high?s.paint.high:s.paint.basic;s.paint.basic.color.copy(tone);if(s.walls)s.walls.material=high?this.walls.high:this.walls.basic;
     this.lit(s,()=>{const w=this.walls.basic.color,old=_w.copy(w);w.copy(tone);this.walls.uniforms.uCity.value=this.age;s.scene.matrixWorldAutoUpdate=true;this.ink.render(s.scene,c);w.copy(old);});
   }

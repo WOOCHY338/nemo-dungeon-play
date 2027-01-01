@@ -13,6 +13,7 @@ import { Hud, GEAR_NAMES, WEAPON_NOTES } from './hud.js';
 import { Effects,reducedMotion } from './effects.js';
 import { GameAudio } from './audio.js';
 import { Music, trackFor } from './music.js';
+import { guardian,dressed } from './guardians.js';
 import { GameWorldGen } from './game-worldgen.js';
 import { Places } from './places.js';
 import { Travel,objective,placeName,risky } from './travel.js';
@@ -384,7 +385,7 @@ function drawMonsters(dt){
 // 처음 그리는 물건이 있으면 그 순간 셰이더를 만드느라 화면이 멈칫한다. 불러오는 화면 뒤에서 숨은 것까지 모두 한 번 그려 둔다.
 function warm(){
   if(self?.place.k==='field'&&!places.warm)return false;const key=gfx.quality+(self?.place.k==='dungeon')+ink.on;if(key===warmed)return true;warmed=key;
-  const extra=[...library.templates.keys()].map(id=>{const a=library.actor(id);a.updateMaterial(world.matOpaque.color,true);scene.add(a.root);return a;}),back=[],water=new THREE.Mesh([...world.chunks.values()].find(c=>c.mesh)?.mesh.geometry,world.matTransparent);scene.add(water);
+  const extra=[...library.templates.keys()].map(id=>{const a=library.actor(id);a.updateMaterial(world.matOpaque.color,true);scene.add(a.root);return a;}),back=[],water=new THREE.Mesh([...world.chunks.values()].find(c=>c.mesh)?.mesh.geometry,world.matTransparent);scene.add(water);for(const a of[guardian(library,'beom'),dressed(library,'mine-slime','mine')]){a.updateMaterial(world.matOpaque.color,true);scene.add(a.root);extra.push(a);}
   scene.traverse(o=>{back.push([o,o.visible,o.frustumCulled,o.isInstancedMesh?o.count:null]);o.visible=true;o.frustumCulled=false;if(o.isInstancedMesh&&!o.count){o.count=1;o.setMatrixAt(0,new THREE.Matrix4().makeScale(0,0,0));if(!o.instanceColor&&Object.values(effects.spikeMeshes).includes(o))o.setColorAt(0,new THREE.Color(1,1,1));}});
   ink.render(scene,camera);for(const [o,v,f,n]of back){o.visible=v;o.frustumCulled=f;if(n!==null)o.count=n;}for(const a of extra)a.dispose();scene.remove(water);return true;
 }

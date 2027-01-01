@@ -16,7 +16,7 @@ class Pave{
   build(){const g=new T.BufferGeometry(),kind=new Float32Array(this.p.length/3*4);for(let i=0;i<kind.length;i+=4){kind[i+2]=this.g[i/4]?.9:.5;kind[i+3]=.6;}for(const [k,a,s]of[['position',this.p,3],['normal',this.n,3],['color',this.c,3],['aGlow',this.g,1],['nwKind',kind,4]])g.setAttribute(k,new T.Float32BufferAttribute(a,s));g.setIndex(this.i);g.computeBoundingBox();g.computeBoundingSphere();return g;}
 }
 function* draw(out,way,own,gen){
-  const high=HIGHWAYS.includes(way),city=way.from===7&&way.to===7,half=way.half,n=Math.ceil(way.length/STEP),pose=new Map(),at=i=>{let p=pose.get(i);if(!p){const s=way.length*i/n;p=alongWay(way,s);p.h=way.smooth(s)+1;const a=way.smooth(Math.max(0,s-.8)),b=way.smooth(Math.min(way.length,s+.8)),l=(b-a)/1.6;p.n=[Math.sin(p.yaw)*l,1,Math.cos(p.yaw)*l];p.c=Math.cos(p.yaw);p.s=Math.sin(p.yaw);pose.set(i,p);}return p;};
+  const high=HIGHWAYS.includes(way),city=way.from===way.to,half=way.half,n=Math.ceil(way.length/STEP),pose=new Map(),at=i=>{let p=pose.get(i);if(!p){const s=way.length*i/n;p=alongWay(way,s);p.h=way.smooth(s)+1;const a=way.smooth(Math.max(0,s-.8)),b=way.smooth(Math.min(way.length,s+.8)),l=(b-a)/1.6;p.n=[Math.sin(p.yaw)*l,1,Math.cos(p.yaw)*l];p.c=Math.cos(p.yaw);p.s=Math.sin(p.yaw);pose.set(i,p);}return p;};
   // 길 위 (i번째 토막의 k, 가운데에서 v)의 자리
   const spot=(i,k,v)=>{const a=at(i),b=at(Math.min(n,i+1)),c=a.c+(b.c-a.c)*k,s=a.s+(b.s-a.s)*k;return {x:a.x+(b.x-a.x)*k+c*v,z:a.z+(b.z-a.z)*k-s*v,h:a.h+(b.h-a.h)*k};};
   const top=(q,up)=>[q.x,(paved(q.x,q.z,q.h)?.h??q.h)+up,q.z];
@@ -30,7 +30,7 @@ function* draw(out,way,own,gen){
     if(e0)p.push(top(spot(i,e0[0],v0),up0),top(spot(i,e0[1],v0),up0));if(e1)p.push(top(spot(i,e1[1],v1),up1),top(spot(i,e1[0],v1),up1));if(p.length>2)out.poly(p,nn??normal(i),col,glow);
   };
   const side=(i,s,up=.35)=>{const p=at(i);return [p.c*s,up,-p.s*s];};
-  const nm=city?way.name.length:0,left=city?NEONS[nm%4]:GOLD,right=city?NEONS[(nm+1)%4]:GOLD,wet=(q)=>{const c=gen.columnInfo(Math.floor(q.x),Math.floor(q.z));return c.waterTop>c.h;};
+  const nm=city?way.name?.length??ROADS.indexOf(way):0,left=city?NEONS[nm%4]:GOLD,right=city?NEONS[(nm+1)%4]:GOLD,wet=(q)=>{const c=gen.columnInfo(Math.floor(q.x),Math.floor(q.z));return c.waterTop>c.h;};
   for(let i=0;i<n;i++){
     const m=spot(i,.5,0);if(!own(m.x,m.z)||skip(i))continue;if(i%3===0)yield;
     // 노면: 바퀴가 지나는 자리는 조금 더 닳아 어둡다

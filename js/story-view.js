@@ -18,7 +18,7 @@ export class StoryView{
   show(scene,name='',look=null){
     this.scene=scene;this.name=name;this.page=0;$('story-part').textContent=scene.part;$('story-title').textContent=scene.title;if(!this.open)this.dialog.showModal();
     $('story-choices').replaceChildren(...(scene.choices??[]).map(({id,label})=>{const b=Object.assign(document.createElement('button'),{type:'button',textContent:label});b.onclick=e=>{e.stopPropagation();if(!this.early(e))this.finish(()=>this.onChoose?.(id));};return b;}));
-    const card=$('story-card');card.style.animation='none';void card.offsetWidth;card.style.animation='';this.dialog.classList.toggle('flat',!this.cinema?.play(scene.art,look));this.turn();
+    const card=$('story-card');card.style.animation='none';void card.offsetWidth;card.style.animation='';this.dialog.classList.toggle('flat',!this.cinema?.play(scene.art,look,scene.ally));this.turn();
   }
   close(){this.cinema?.stop();if(this.open)this.dialog.close();}
   early(e){return !!e?.isTrusted&&performance.now()-this.since<WAIT;}

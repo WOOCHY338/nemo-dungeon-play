@@ -2,6 +2,6 @@
 import * as T from '../lib/three.module.js';
 import { islandGap } from '../shared/regions.js';
 export class FarSea{
-  constructor(scene){this.mesh=new T.Mesh(new T.RingGeometry(56,128,40,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffffff}));this.mesh.frustumCulled=false;this.mesh.visible=false;this.color=new T.Color(0x0f3aa6);scene.add(this.mesh);}
+  constructor(scene){this.mesh=new T.Mesh(new T.RingGeometry(56,128,40,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0xffffff}));this.mesh.frustumCulled=false;this.mesh.visible=false;this.color=new T.Color(0x061d66);scene.add(this.mesh);}
   update(camera,tint,on){const p=camera.position;this.mesh.visible=on&&islandGap(p)>330;if(!this.mesh.visible)return;this.mesh.position.set(p.x,62.7,p.z);this.mesh.material.color.copy(this.color).multiply(tint);}
 }
