@@ -10,6 +10,7 @@ import { REGIONS } from '../shared/regions.js';
 import { LIGHT,lightGap } from '../shared/light-city.js';
 import { isSolid } from './blocks.js';
 import { METAL } from './cyber.js';
+import { STRIDE } from './model-library.js';
 import { Metro,METRO_LINES } from './metro.js';
 import { OUTFIT_SHADE } from './player-style.js';
 import { carCrashAt,rideSpec } from '../shared/vehicles.js';
@@ -187,7 +188,7 @@ export class Traffic{
     }
     // 플레이어와 얼굴이 맞닿지 않게 살짝 물러선다.
     if(level&&d<1.5&&d>.01){const k=Math.min(1.5-d,2.2*dt)/d,x=w.x-px*k,z=w.z-pz*k,y=this.step(x,w.y,z,.6);if(y!==null){w.x=x;w.z=z;w.floor=y;}}
-    if(w.floor!==undefined)w.y+=(w.floor-w.y)*ease(dt,14);w.phase=(w.phase+dt*(w.speed>.15?w.speed/1.6:.4))%1;
+    if(w.floor!==undefined)w.y+=(w.floor-w.y)*ease(dt,14);w.phase=(w.phase+dt*(w.speed>.15?w.speed/STRIDE:.4))%1;
   }
   // ---------- 소리 ----------
   // 옆을 지나가는 차, 가까운 사람의 발소리, 여럿이 모인 곳의 웅성거림
@@ -219,7 +220,7 @@ export class Traffic{
       const b=w.body,dx=w.x-eye.position.x,dz=w.z-eye.position.z,d=Math.hypot(dx,dz),m=eye.matrixWorld.elements,level=Math.abs(w.y-eye.position.y)<3;
       // 등 뒤에 있거나 카메라와 겹치거나 먼 열차 안에 있는 사람은 그리지 않는다.
       const seen=!(d>4&&-(dx*m[8]+dz*m[10])<-3&&Math.abs(m[9])<.5)&&!(level&&d<.55)&&!(w.mode==='ride'&&d>46)&&!hidden(w.x,w.y+.9,w.z,1.8);b.root.visible=seen;if(!seen)continue;
-      const top=w.metro?w.y:lift(w.x,w.y,w.z);b.root.position.set(w.x,top,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();const said=(this.time-w.talked)/1.9;if(w.speed>.15)b.actor.sample('walk',w.phase);else if(said>=0&&said<1)b.actor.sample('talk',said);else b.actor.sample('idle',w.phase);}
+      const top=w.metro?w.y:lift(w.x,w.y,w.z);b.root.position.set(w.x,top,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();const said=(this.time-w.talked)/1.9,gone=Math.min(.1,this.time-(w.drawn??this.time));w.drawn=this.time;if(w.speed>.15)b.actor.glide('walk',w.phase,gone);else if(said>=0&&said<1)b.actor.glide('talk',said,gone);else b.actor.glide('idle',w.phase,gone);}
       if(b.quality!==high){b.quality=high;for(const [m,p]of b.parts)m.material=high?p.high:p.basic;}
       if(w.mode!=='ride'&&w.mode!=='in')put(M.blob,_w.makeTranslation(w.x,(w.metro?w.floor??w.y:top)+.05,w.z));
     }

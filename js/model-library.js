@@ -57,6 +57,7 @@ function motions(gltf,data){
     tracks.push(new T.VectorKeyframeTrack(bones.root+'.position',times,Float32Array.from(c.p)));const clip=new T.AnimationClip(name,c.t,tracks),at=gltf.animations.findIndex(a=>a.name===name);if(at<0)gltf.animations.push(clip);else gltf.animations[at]=clip;
   }
 }
+export const STRIDE=1.2; // 걷기 한 번(두 걸음)에 나아가는 거리(m). 이만큼 가야 디딘 발이 미끄러지지 않는다
 export class ModelLibrary {
   constructor(gfx) { this.gfx=gfx;this.templates=new Map();this.materials=new Set();this.shared=new Map();this.pool=new Map();this.geometries=new Map();this.textures=new Map();this.high=gfx.quality==='high';this.promise=null;this.weapons=new WeaponModels(gfx);this.metal=new MetalMaterials(gfx); }
   async load(report=()=>{}) {
@@ -99,10 +100,12 @@ export class ModelLibrary {
     const own=new Map(),from=skinned(template.scene);skinned(root).forEach((m,i)=>{const s=from[i].skeleton;if(own.has(s))m.skeleton=own.get(s);else own.set(s,m.skeleton);});
     root.traverse(o=>{if(o.isMesh){o.frustumCulled=false;o.castShadow=false;o.receiveShadow=true;meshes.push(o);}});
     const actions=new Map(template.animations.map(c=>[c.name,mixer.clipAction(c)]));
-    let current=null,dressed=null,quality=null;
+    let current=null,dressed=null,quality=null,turn=null;
     const dress=pair=>{if(quality===this.high&&dressed===pair)return;quality=this.high;dressed=pair;for(const m of meshes){const p=clothPair&&m.name.startsWith('Tint_')?clothPair:pair;m.material=quality?p.high:p.basic;}};
     const actor={root,mixer,kit:null,outfit:null,pair:plain,clothPair,clothColor:new T.Color(),meshes,entry:template.entry,clip:'idle',
       sample:(name,time)=>{const action=actions.get(name)||actions.get('idle');if(action!==current){current?.stop();current=action;current.reset().play();current.paused=true;}current.time=Math.min(current.getClip().duration-.00001,Math.max(0,time)*current.getClip().duration);mixer.update(0);actor.clip=name;},
+      // 동작이 바뀔 때 앞 자세에서 새 자세로 부드럽게 넘어간다
+      glide:(name,time,dt)=>{const g=turn??={bones:[],from:[],left:0};if(!g.bones.length)root.traverse(o=>{if(o.isBone){g.bones.push(o);g.from.push(o.quaternion.clone());}});if(name!==actor.clip){g.bones.forEach((b,i)=>g.from[i].copy(b.quaternion));g.left=1;}actor.sample(name,time);if(g.left<=0)return;g.left-=dt/.2;const k=Math.max(0,g.left),w=k*k*(3-2*k);if(w>0)g.bones.forEach((b,i)=>b.quaternion.slerp(g.from[i],w));},
       updateMaterial:(brightness=1,hit=false)=>{const pair=hit?flash:plain;dress(pair);const kit=actor.kit;if(actor.outfit){actor.outfit.shade(this.high,hit);this.tint(hit?this.outfitPairs.flash:this.outfitPairs.plain,brightness,hit);}if(kit){for(const m of kit.parts)m.material=this.metal.current;kit.key.rotation.z=performance.now()*.002;if(typeof brightness!=='number')this.metal.basic.color.copy(brightness);}this.tint(pair,brightness,hit);if(clothPair){this.tint(clothPair,brightness,hit);clothPair.basic.color.multiply(actor.clothColor);clothPair.high.color.multiply(actor.clothColor);}},
       dispose:()=>{
         root.removeFromParent();if(id!=='player'){let list=this.pool.get(id);if(!list)this.pool.set(id,list=[]);if(list.length<POOL){list.push(actor);return;}}

@@ -1,4 +1,5 @@
 import { ViewModel,gripOf } from './viewmodel.js';
+import { STRIDE } from './model-library.js';
 import { lift } from '../shared/pavement.js';
 import * as T from '../lib/three.module.js';
 import { MODELS, monsterSpec } from '../shared/catalog.js';
@@ -256,9 +257,9 @@ export class RemoteModels {
       else if(attack<.45){clip='attack';t=attack/.45;}
       else if(hit<.22){clip='hit';t=hit/.22;}
       else if(p.onGround===false){clip=p.vy>0?'jump':'fall';t=.5;}
-      else if(speed>.1){clip=speed>5?'run':'walk';t=this.time/(speed>5?.8:1.2)%1;}
+      else if(speed>.1){clip=speed>2.6?'run':'walk';t=a.pace=((a.pace??0)+speed*dt/(clip==='run'?2.7:STRIDE))%1;} // 나아간 거리만큼 발을 옮긴다
       // Capture the bind pose before attaching catalog pieces; thereafter reuse it.
-      this.equipment(a);a.model.sample(clip,t);a.model.updateMaterial(bright(this.world),hit<.12);this.library.tint(a.itemPair,bright(this.world));this.library.tint(this.library.weapons.pair,bright(this.world));if(a.held)this.library.weapons.update(a.held,this.library.high,this.time);
+      this.equipment(a);a.model.glide(clip,t,dt);a.model.updateMaterial(bright(this.world),hit<.12);this.library.tint(a.itemPair,bright(this.world));this.library.tint(this.library.weapons.pair,bright(this.world));if(a.held)this.library.weapons.update(a.held,this.library.high,this.time);
       for(const m of a.gearMeshes)m.traverse(o=>{if(o.isMesh)o.material=this.library.high?a.itemPair.high:a.itemPair.basic;});
       const head=a.bones.get('head');if(head&&Number.isFinite(p.pitch))head.rotation.x-=p.pitch;
       const ground=this.world.floorBelow(a.position.x,a.position.y+.1,a.position.z),height=ground==null?4:a.position.y-ground;a.blob.visible=this.library.high&&height<4&&p.hp>0;a.blob.position.y=(ground??a.position.y)-a.position.y+.02;a.blob.scale.setScalar(Math.max(0,1-height/4));

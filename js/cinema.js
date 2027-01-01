@@ -3,6 +3,7 @@
 import * as T from '../lib/three.module.js';
 import { Kit,Paint,NEON,PODS,podShape,carShape } from './rides.js';
 import { Shell } from './buildings.js';
+import { STRIDE } from './model-library.js';
 import { MAKERS,NEONS } from './building-shapes.js';
 import { reducedMotion } from './effects.js';
 const CY=0x26e2ff,PK=0xff2e92,YE=0xffdc1c,GR=0x7df0c8,INK=0x10122a,STEEL=0x59608c,WHITE=0xf4f6fa,RED=0xff2440,PI=Math.PI;
@@ -210,7 +211,8 @@ export class Cinema{
     const fov=mix(q.from[2],q.to[2],k),seen=Math.max(.5,1-this.low-TOP),wide=2*Math.atan(Math.tan(fov*PI/360)*Math.max(1/seen**.8,1.5/aspect))*180/PI;c.rotateX(-Math.atan(Math.tan(wide*PI/360)*(this.low-TOP))); // 자막 띠를 뺀 자리의 가운데에 오게 한다
     if(c.fov!==wide||c.aspect!==aspect){c.fov=wide;c.aspect=aspect;c.updateProjectionMatrix();}this.scale.value=height/Math.tan(wide*PI/360)*.5;s.dome.position.copy(c.position);
     const high=this.gfx.quality==='high',tone=_t.copy(s.light.sky).multiplyScalar(.62).add(_u.copy(s.light.sun).multiplyScalar(.42));
-    for(const a of s.actors){if(!a.root.visible)continue;if(!a.once)a.at=still&&a.clip!=='death'?.25:(a.at+dt*a.speed)%1;a.model.sample(a.clip,a.at);if(a.head&&a.bones.head)a.bones.head.quaternion.multiply(_q.setFromEuler(_e.set(a.head[1],a.head[0],0,'YXZ')));a.shade.visible=!(a.clip==='death'&&a.at>.4);a.model.updateMaterial(tone);if(high)a.model.root.traverse(o=>{if(o.isMesh)o.receiveShadow=false;});}
+    for(const a of s.actors){if(!a.root.visible)continue;const moved=a.was?Math.hypot(a.root.position.x-a.was[0],a.root.position.z-a.was[1]):0,foot=a.clip==='walk'&&a.model.entry.id==='player'&&moved>1e-5&&moved<dt*4; // 사람은 나아간 만큼만 발을 옮긴다
+      a.was=[a.root.position.x,a.root.position.z];if(!a.once)a.at=still&&a.clip!=='death'?.25:(a.at+(foot?moved/STRIDE:dt*a.speed))%1;a.model.glide(a.clip,a.at,dt);if(a.head&&a.bones.head)a.bones.head.quaternion.multiply(_q.setFromEuler(_e.set(a.head[1],a.head[0],0,'YXZ')));a.shade.visible=!(a.clip==='death'&&a.at>.4);a.model.updateMaterial(tone);if(high)a.model.root.traverse(o=>{if(o.isMesh)o.receiveShadow=false;});}
     for(const m of s.meshes)m.material=high?s.paint.high:s.paint.basic;s.paint.basic.color.copy(tone);if(s.walls)s.walls.material=high?this.walls.high:this.walls.basic;
     this.lit(s,()=>{const w=this.walls.basic.color,old=_w.copy(w);w.copy(tone);this.walls.uniforms.uCity.value=this.age;s.scene.matrixWorldAutoUpdate=true;this.ink.render(s.scene,c);w.copy(old);});
   }
