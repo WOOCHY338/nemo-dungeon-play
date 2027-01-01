@@ -20,14 +20,17 @@ void main(){
   float l=inv(vUv-x),r=inv(vUv+x),u=inv(vUv+y),d=inv(vUv-y);
   float bend=max(abs(l+r-2.0*w),abs(u+d-2.0*w))/w;
   // 비스듬히 누운 면(언덕, 길)은 한 점 사이의 거리 차이가 커서 윤곽처럼 보인다. 앞뒤 면의 기울기를 넘어 뚝 끊긴 곳만 윤곽으로 본다.
-  float a=abs(l-w),b=abs(r-w),c=abs(u-w),e=abs(d-w);
-  float cut=max(max(a-1.6*max(b,abs(inv(vUv-x*2.0)-l)),b-1.6*max(a,abs(inv(vUv+x*2.0)-r))),max(c-1.6*max(e,abs(inv(vUv+y*2.0)-u)),e-1.6*max(c,abs(inv(vUv-y*2.0)-d))))/w;
-  float line=smoothstep(.014,.045,cut),crease=smoothstep(1.3,2.2,bend/uAngle)*.1*(1.0-smoothstep(.006,.016,max(max(a,b),max(c,e))/w));
+  float a=abs(l-w),b=abs(r-w),c=abs(u-w),e=abs(d-w),k=0.0,wide=max(max(a,b),max(c,e))/w;
   // 가까운 쪽이 이웃이면 그 거리로 옅어진다. 하늘과 맞닿은 윤곽도 물체의 거리를 따른다.
-  float z=1.0/max(w,max(max(l,r),max(u,d))),fade=1.0-smoothstep(uFogNear,uFogFar*.96,z);
-  float k=max(line*.34*(1.0-smoothstep(14.0,55.0,z)),crease*(1.0-smoothstep(10.0,32.0,z)))*fade*uLine; // 먼 곳의 선은 뭉쳐서 까맣게 보이므로 지운다
-  // 풀잎(meadow.js가 알파로 표시한다)에는 선을 긋지 않는다
-  if(k>.01)k*=step(.7,min(own.a,min(min(texture2D(uColor,vUv-x).a,texture2D(uColor,vUv+x).a),min(texture2D(uColor,vUv-y).a,texture2D(uColor,vUv+y).a))));
+  float z=1.0/max(w,max(max(l,r),max(u,d)));
+  // 선이 생길 수 없는 점(화면의 대부분)은 더 읽지 않는다
+  if(z<55.0&&(wide>.014||bend>1.3*uAngle)){
+    float cut=max(max(a-1.6*max(b,abs(inv(vUv-x*2.0)-l)),b-1.6*max(a,abs(inv(vUv+x*2.0)-r))),max(c-1.6*max(e,abs(inv(vUv+y*2.0)-u)),e-1.6*max(c,abs(inv(vUv-y*2.0)-d))))/w;
+    float line=smoothstep(.014,.045,cut),crease=smoothstep(1.3,2.2,bend/uAngle)*.1*(1.0-smoothstep(.006,.016,wide)),fade=1.0-smoothstep(uFogNear,uFogFar*.96,z);
+    k=max(line*.34*(1.0-smoothstep(14.0,55.0,z)),crease*(1.0-smoothstep(10.0,32.0,z)))*fade*uLine; // 먼 곳의 선은 뭉쳐서 까맣게 보이므로 지운다
+    // 풀잎(meadow.js가 알파로 표시한다)에는 선을 긋지 않는다
+    if(k>.01)k*=step(.7,min(own.a,min(min(texture2D(uColor,vUv-x).a,texture2D(uColor,vUv+x).a),min(texture2D(uColor,vUv-y).a,texture2D(uColor,vUv+y).a))));
+  }
   #ifdef FULL
   vec4 low=lowAt(1.0/w);float top=max(col.r,max(col.g,col.b));
   col*=mix(low.r,1.0,max(smoothstep(.62,.95,top),own.a<.7?.7:0.0)); // 스스로 빛나는 것은 그늘지지 않는다

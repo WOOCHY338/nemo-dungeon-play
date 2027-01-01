@@ -1,5 +1,6 @@
 // world.js — 복셀 월드: 청크 저장 · 면 컬링 메싱(+AO) · 청크 스트리밍.
 // 지형/바이옴/동굴/나무 생성은 순수 모듈 worldgen.js로 분리(THREE 비의존·node 테스트 가능).
+import { unpack } from './pack.js';
 import { lift } from '../shared/pavement.js';
 import { WorldGen, CHUNK, HEIGHT, SEA } from './worldgen.js';
 import { isPlazaProtected } from './plaza.js';
@@ -17,9 +18,9 @@ const li = (x, y, z) => x + z * CHUNK + y * CHUNK * CHUNK; // 청크 로컬 인�
 const key = (cx, cz) => cx + ',' + cz;
 
 class Chunk {
-  constructor(cx, cz) {
+  constructor(cx, cz, data = new Uint8Array(VOL)) {
     this.cx = cx; this.cz = cz;
-    this.data = new Uint8Array(VOL);
+    this.data = data;    // 일꾼이 만들어 줄 청크는 받을 때까지 null이다
     this.generated = false;
     this.dirty = true;
     this.version = 0;
@@ -363,6 +364,7 @@ export class World {
   }
 
   *_generateSteps(ch) {
+    ch.data ??= new Uint8Array(VOL);
     yield* this.gen.generateSteps(ch);
     // 변경분 오버레이(멀티플레이 서버 저장분·내 편집) 적용 — base 지형/나무보다 우선
     const ov = this.overlay.get(key(ch.cx, ch.cz));
@@ -518,7 +520,9 @@ export class World {
   _commit(oldMesh, a, material, T, castShadow) {
     if (oldMesh) this._drop(oldMesh);
     if (a.ni === 0) return null;
-    this.meshVersion++;
+    return this._show(this._geometry(a, T, castShadow), material, T, castShadow);
+  }
+  _geometry(a, T, castShadow) {
     const g = new T.BufferGeometry(), n = a.n;
     g.setAttribute('position', new T.BufferAttribute(a.pos.slice(0, n * 3), 3));
     g.setAttribute('normal', new T.BufferAttribute(a.norm.slice(0, n * 4), 4, true)); // 법선은 여섯 방향뿐이라 한 바이트씩이면 된다
@@ -530,6 +534,10 @@ export class World {
     g.setIndex(new T.BufferAttribute(n > 65535 ? idx.slice() : Uint16Array.from(idx), 1));
     g.computeBoundingBox();
     g.computeBoundingSphere();
+    return g;
+  }
+  _show(g, material, T, castShadow) {
+    this.meshVersion++;
     const m = new T.Mesh(g, material);
     m.matrixAutoUpdate = false;
     m.frustumCulled = true;
@@ -565,6 +573,8 @@ export class World {
     const cx0 = this.pcx, cz0 = this.pcz, here = cx0 + ',' + cz0 + ',' + this.renderDistance;
     // 자리가 그대로이고 다 만들었으면 후보를 다시 훑지 않는다.
     if (here !== this._sweep) this._idle = false; else if (this._idle) return;
+    // 일꾼이 준비되면 땅 만들기를 맡긴다. 하던 일이 있으면 그것부터 여기서 마친다.
+    const away = !!this.builder?.ready && !this.overlay.size; if (away && !this._genJob && !this._meshJob) { this._tickAway(maxMesh, here); return; }
     const deadline = this._now() + Math.max(0, budgetMs);
     let generated = 0, meshed = 0;
     const inRange = c => Math.max(Math.abs(c.cx - cx0), Math.abs(c.cz - cz0)) <= this.renderDistance;
@@ -598,7 +608,7 @@ export class World {
     while (this._now() < deadline) {
       let progressed = false;
       if (meshed < maxMesh && !meshUnavailable) {
-        this._meshJob ??= selectMesh();
+        this._meshJob ??= away ? null : selectMesh();
         if (this._meshJob) {
           progressed = true;
           if (this._meshJob.steps.next().done) {
@@ -615,7 +625,7 @@ export class World {
       }
       if (this._now() >= deadline) break;
       if (generated < maxGen && !genUnavailable) {
-        this._genJob ??= selectGen();
+        this._genJob ??= away ? null : selectGen();
         if (this._genJob) {
           progressed = true;
           if (this._genJob.steps.next().done) {
@@ -627,8 +637,40 @@ export class World {
           }
         } else genUnavailable = true;
       }
-      if (!progressed) { this._idle = meshUnavailable && genUnavailable; break; }
+      if (!progressed) { this._idle = !away && meshUnavailable && genUnavailable; break; }
     }
+    this._tidy(here);
+  }
+  // 일꾼에게 시키고, 다 된 것을 받아 놓는다. 한 프레임에 메시 maxMesh개까지만 올린다.
+  _tickAway(maxMesh, here) {
+    const b = this.builder, T = this.THREE, cx0 = this.pcx, cz0 = this.pcz, far = c => Math.max(Math.abs(c.cx - cx0), Math.abs(c.cz - cz0));
+    let meshed = 0;
+    for (let i = 0; i < b.done.length;) {
+      const m = b.done[i], k = key(m.cx, m.cz), ch = this.chunks.get(k);
+      if (m.kind === 'mesh' && meshed >= maxMesh) { i++; continue; }
+      b.done.splice(i, 1); b.asked.delete(m.kind + k);
+      if (!ch) continue;
+      if (m.kind === 'gen') { if (!ch.generated) { ch.data = m.data; ch.top = m.top; ch.generated = ch.dirty = true; } continue; }
+      if (!ch.dirty) continue;
+      if (ch.mesh) this._drop(ch.mesh); if (ch.tmesh) this._drop(ch.tmesh);
+      ch.mesh = m.solid && this._show(unpack(T, m.solid), this.matOpaque, T, true); ch.tmesh = m.clear && this._show(unpack(T, m.clear), this.matTransparent, T, false);
+      ch.pool = m.pool; ch.dirty = false; meshed++;
+    }
+    if (b.asked.size < b.most) {
+      let left = b.most - b.asked.size;
+      for (const o of this.offsets) {
+        const k = key(cx0 + o[0], cz0 + o[1]); let c = this.chunks.get(k);
+        if (!c) { c = new Chunk(cx0 + o[0], cz0 + o[1], null); this.chunks.set(k, c); }
+        const kind = !c.generated ? 'gen' : c.dirty && far(c) <= this.renderDistance && this._neighbors8(c.cx, c.cz) ? 'mesh' : '';
+        if (!kind || b.asked.has(kind + k)) continue;
+        b.asked.add(kind + k); b.ask({ kind, cx: c.cx, cz: c.cz }); if (!--left) break;
+      }
+      this._idle = !b.asked.size;
+    }
+    this._tidy(here);
+  }
+  _tidy(here) {
+    const cx0 = this.pcx, cz0 = this.pcz;
     // 멀리 떠난 청크 언로드. 자리가 바뀌었을 때만 살핀다.
     if (here === this._sweep) return;
     this._sweep = here;

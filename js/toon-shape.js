@@ -50,11 +50,16 @@ export function puff(geometry,{n=4,power=4,grow=1.07}={}){
 // 도트 그림 → 색면 그림: 비슷한 이웃끼리 색을 고르게 펴서 점무늬를 없애고, 대각선을 이어 가며 두 배씩 세 번 키운다.
 export function toonTexture(map,{vivid=1.25}={}){
   const {width:w,height:h}=map.image,cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d',{willReadFrequently:true});c.drawImage(map.image,0,0);let d=c.getImageData(0,0,w,h).data,W=w,H=h;
-  const gap=(a,i,b,j)=>Math.abs(a[i]-b[j])+Math.abs(a[i+1]-b[j+1])+Math.abs(a[i+2]-b[j+2]);
-  for(let pass=0;pass<4;pass++){const o=new Uint8ClampedArray(d);for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;let r=0,g=0,b=0,n=0;for(let v=-1;v<=1;v++)for(let u=-1;u<=1;u++){const X=x+u,Y=y+v;if(X<0||Y<0||X>=W||Y>=H||X>>4!==x>>4||Y>>4!==y>>4)continue;const j=(Y*W+X)*4;if(d[j+3]!==d[i+3]||gap(d,i,d,j)>74)continue;r+=d[j];g+=d[j+1];b+=d[j+2];n++;}o[i]=r/n;o[i+1]=g/n;o[i+2]=b/n;}d=o;}
+  // 16칸짜리 그림 한 칸 안에서만 이웃을 본다. 색이 모두 같은 곳이 많아 먼저 걸러낸다.
+  for(let pass=0;pass<4;pass++){const o=new Uint8ClampedArray(d),p=new Uint32Array(d.buffer,d.byteOffset,W*H);for(let y=0;y<H;y++){const y0=y&15?y-1:y,y1=(y&15)===15||y===H-1?y:y+1;for(let x=0;x<W;x++){
+    const x0=x&15?x-1:x,x1=(x&15)===15||x===W-1?x:x+1,at=y*W+x,own=p[at],i=at*4,R=d[i],G=d[i+1],B=d[i+2],A=d[i+3];let r=0,g=0,b=0,n=0,flat=true;
+    for(let Y=y0;Y<=y1;Y++)for(let X=x0;X<=x1;X++){const k=Y*W+X;if(p[k]===own){r+=R;g+=G;b+=B;n++;continue;}flat=false;const j=k*4,r2=d[j],g2=d[j+1],b2=d[j+2];if(d[j+3]!==A||Math.abs(R-r2)+Math.abs(G-g2)+Math.abs(B-b2)>74)continue;r+=r2;g+=g2;b+=b2;n++;}
+    if(flat)continue;o[i]=r/n;o[i+1]=g/n;o[i+2]=b/n;}}d=o;}
   for(let i=0;i<d.length;i+=4){const l=.3*d[i]+.59*d[i+1]+.11*d[i+2];for(let k=0;k<3;k++)d[i+k]=Math.round((l+(d[i+k]-l)*vivid)/6)*6;}
-  for(let pass=0;pass<2;pass++){const o=new Uint8ClampedArray(W*H*16),P=(x,y)=>(Math.max(0,Math.min(H-1,y))*W+Math.max(0,Math.min(W-1,x)))*4,same=(i,j)=>gap(d,i,d,j)<40;
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const e=P(x,y),b=P(x,y-1),a=P(x-1,y),f=P(x+1,y),g=P(x,y+1),q=[same(a,b)&&!same(a,g)&&!same(b,f)?a:e,same(b,f)&&!same(a,b)&&!same(f,g)?f:e,same(a,g)&&!same(a,b)&&!same(g,f)?a:e,same(g,f)&&!same(a,g)&&!same(b,f)?f:e];q.forEach((s,k)=>{const t=((y*2+(k>>1))*W*2+x*2+(k&1))*4;for(let z=0;z<4;z++)o[t+z]=d[s+z];});}
+  for(let pass=0;pass<2;pass++){const o=new Uint8ClampedArray(W*H*16),p=new Uint32Array(d.buffer,d.byteOffset,W*H),q=new Uint32Array(o.buffer),W2=W*2,same=(i,j)=>p[i]===p[j]||(i*=4,j*=4,Math.abs(d[i]-d[j])+Math.abs(d[i+1]-d[j+1])+Math.abs(d[i+2]-d[j+2])<40);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){const e=y*W+x,b=y?e-W:e,a=x?e-1:e,f=x<W-1?e+1:e,g=y<H-1?e+W:e,t=y*2*W2+x*2,v=p[e];
+      if(p[a]===v&&p[b]===v&&p[f]===v&&p[g]===v){q[t]=q[t+1]=q[t+W2]=q[t+W2+1]=v;continue;}
+      const ab=same(a,b),ag=same(a,g),bf=same(b,f),fg=same(g,f);q[t]=ab&&!ag&&!bf?p[a]:v;q[t+1]=bf&&!ab&&!fg?p[f]:v;q[t+W2]=ag&&!ab&&!fg?p[a]:v;q[t+W2+1]=fg&&!ag&&!bf?p[f]:v;}
     d=o;W*=2;H*=2;}
   cv.width=W;cv.height=H;c.putImageData(new ImageData(d,W,H),0,0);
   const out=new T.CanvasTexture(cv);out.flipY=map.flipY;out.colorSpace=map.colorSpace;out.wrapS=map.wrapS;out.wrapT=map.wrapT;out.magFilter=T.LinearFilter;out.minFilter=T.LinearFilter;out.generateMipmaps=false;map.dispose();return out;

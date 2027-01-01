@@ -14,6 +14,7 @@ import { Effects,reducedMotion } from './effects.js';
 import { GameAudio } from './audio.js';
 import { Music, trackFor } from './music.js';
 import { guardian,dressed } from './guardians.js';
+import { Builder } from './builder.js';
 import { GameWorldGen } from './game-worldgen.js';
 import { Places } from './places.js';
 import { Travel,objective,placeName,risky } from './travel.js';
@@ -62,6 +63,7 @@ const canvas=renderer.domElement,scene=new THREE.Scene(),camera=new THREE.Perspe
 scene.fog=new THREE.Fog(0x1c2160,36,92);
 const atlas=buildAtlas(THREE),world=new World(THREE,{scene,atlas,seed:SEED,renderDistance:6}),gfx=new Graphics({scene,atlas,renderer}),library=new ModelLibrary(gfx),avatars=new RemoteModels(scene,library,world),player=new Player();
 world.gen=new GameWorldGen(SEED); // 도시와 던전까지 있는 이 게임의 지형. 첫 청크를 만들기 전에 바꾼다.
+world.builder=new Builder(world,SEED);
 gfx.attach(world);const spawn=world.findSpawn();player.setPosition(spawn.x,spawn.y,spawn.z);world.setCenter(spawn.x,spawn.z);
 const visuals=new CombatModels({scene,camera,world,library});
 const audio=new GameAudio({store:(()=>{try{return localStorage;}catch{return null;}})()}),effects=new Effects({scene,camera,layer:$('floats'),vignette:$('hurt-edge'),banner:$('banner')});

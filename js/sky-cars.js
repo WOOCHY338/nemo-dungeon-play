@@ -20,8 +20,10 @@ export class SkyCars{
     g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(c,3));this.trail=many(g,new T.MeshBasicMaterial({vertexColors:true,blending:T.AdditiveBlending,transparent:true,depthWrite:false,side:T.DoubleSide,fog:false,toneMapped:false}),FLYERS);this.trail.renderOrder=5;
     this.lanes=[];this.cars=[...Array(FLYERS)].map((_,i)=>({lane:i%lanes.length,k:(i/lanes.length|0)%MIX.length,at:(i/lanes.length|0)/(FLYERS/lanes.length)+((i*37)%11)*.002,off:2.1+((i*13)%7)*.16,lift:0,up:((i*29)%9)*.18,x:0,y:-99,z:0}));
   }
-  // 하늘 길은 한 프레임에 하나씩 찾는다
-  routes(){if(this.lanes.length<this.plans.length)this.lanes.push(lane(this.world.gen,this.plans[this.lanes.length],this.city));}
+  // 하늘 길은 일꾼이 찾는다. 일꾼이 없으면 한 프레임에 하나씩 직접 찾는다.
+  routes(){
+    const b=this.world.builder;if(b?.ready&&this.lanes.length<this.plans.length){const k=this.city?'beom':'light',got=b.lanes.get(k);if(got)this.lanes=got;else if(!this.sent){this.sent=true;b.ask({kind:'lanes',city:k});}return;}
+    if(this.lanes.length<this.plans.length)this.lanes.push(lane(this.world.gen,this.plans[this.lanes.length],this.city));}
   // 하늘 길의 차와 부딪혔는가
   hit({x,y,z}){return this.cars.some(p=>Math.abs(p.y-.4-y-.6)<1.5&&Math.hypot(p.x-x,p.z-z)<1.7)||false;}
   update(time,t,camera,eye){

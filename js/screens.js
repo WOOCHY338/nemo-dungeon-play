@@ -49,12 +49,16 @@ function board(){
   const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.magFilter=map.minFilter=T.LinearFilter;map.generateMipmaps=false;
   shared={c,map,at:-1,material:fadeAway(new T.MeshBasicMaterial({map,toneMapped:false,side:T.DoubleSide}))};paint(0);return shared;
 }
-function paint(t){
-  const {c,map}=shared;for(let i=0;i<N;i++){c.save();c.translate(i*W,0);c.beginPath();c.rect(0,0,W,H);c.clip();CHANNELS[i](c,t+i*3.7);
+// 그림 그리기는 일꾼(build-worker.js)에게 맡길 수 있다. away(t)가 true면 맡은 것이고, 다 그리면 showScreens로 돌려받는다.
+let away=null;export const screenSize=[W*N*FINE,H*FINE,FINE];
+export function paintAway(f){away=f;}
+export function showScreens(image){if(!shared){image.close();return;}const old=shared.map.image;shared.map.image=image;shared.map.flipY=false;shared.map.needsUpdate=true;old?.close?.();}
+function paint(t){if(away?.(t,calm))return;const {c,map}=shared;if(map.image!==c.canvas){map.image.close?.();map.image=c.canvas;map.flipY=true;}paintScreens(c,t,calm);map.needsUpdate=true;}
+export function paintScreens(c,t,calm){
+  for(let i=0;i<N;i++){c.save();c.translate(i*W,0);c.beginPath();c.rect(0,0,W,H);c.clip();CHANNELS[i](c,t+i*3.7);
     c.fillStyle='#07081720';for(let y=0;y<H;y+=3)c.fillRect(0,y,W,1);c.strokeStyle=[PK,CY,YE,PK][i];c.lineWidth=4;c.strokeRect(1,1,W-2,H-2);c.restore();
     // 가끔 신호가 튀어 한 줄이 옆으로 밀린다
     if(!calm&&(t+i*1.9)%6<.18){const y=30+(i*23)%60;c.drawImage(c.canvas,(i*W+4)*FINE,y*FINE,(W-14)*FINE,8*FINE,i*W+10,y,W-14,8);}}
-  map.needsUpdate=true;
 }
 // 화면에 전광판이 하나도 없으면 새로 그리지 않는다.
 export function updateScreens(time){if(!shared||!shared.seen)return;const k=Math.floor(time*(calm?4:10));if(k===shared.at)return;shared.at=k;shared.seen=false;paint(calm?k/8:k/10);}
