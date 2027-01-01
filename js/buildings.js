@@ -10,6 +10,7 @@ import { LAMPS,alongWay,roadHits,VERGE } from '../shared/roads.js';
 import { HIGHWAYS,RING_HALF,RAMP_HALF,highwayGap,highwayHits } from '../shared/highway.js';
 import { LIGHT,lightGap } from '../shared/light-city.js';
 import { PROPS,WIRES,ARCHES,drawWire,drawArch } from './light-props.js';
+import { drawBridge } from './light-bridge.js';
 import { roomInside } from './venue-rooms.js';
 import { paveTile,roadMaterials } from './road-mesh.js';
 import { softBox } from './toon-shape.js';
@@ -148,19 +149,20 @@ export class Buildings{
     for(const t of TOWNS){const c=t.at(0,0);if(!own(c.x,c.z))continue;for(const b of townHouses(t)){yield;shell.building(b);}for(const s of shopsOf(t)){yield;s(shell);}}
     for(const l of LAMPS){if(!own(l.x,l.z))continue;const q=this.world.gen.columnInfo(l.x,l.z);if(q.waterTop>q.h&&lightGap(l.x,l.z)>0||highwayGap(l.x+.5,l.z+.5)<=1.5)continue;const n=(l.x*7+l.z*3)&3;shell.at(l.x+.5,l.y+1,l.z+.5,l.out,{r:.5,neon:NEONS[n%2],main:0x4a5284}).lamp(NEONS[n%2]);}
     for(const [n,w]of HIGHWAYS.entries())for(const side of[-1,1]){yield;shell.rail(w,n,side,own);}
+    yield*drawBridge(shell,own);
     // 라이트 시티의 거리: 멀리서는 보이지 않는 작은 것들이라 따로 모아 가까울 때만 그린다.
     if(lightGap(x0+TILE/2,z0+TILE/2)<TILE){for(const p of PROPS)if(own(p.x,p.z)){near.at(p.x,LIGHT.floor+1,p.z,p.face,p.q);p.draw(near,p.q);if(near.p.length%5<1)yield;}yield;for(const w of WIRES)if(own(w.x,w.z)){drawWire(near,w);yield;}for(const p of ARCHES)if(own(p.x,p.z))drawArch(shell,p);}
     const road=yield*paveTile(this.world.gen,own);
     if(!shell.p.length&&!near.p.length&&!road)return null;yield;const mesh=new T.Mesh(shell.build(),this.basic);mesh.receiveShadow=true;mesh.matrixAutoUpdate=false;this.root.add(mesh);const board=signs.length?boardMesh(signs):null;if(board){board.matrixAutoUpdate=false;this.root.add(board);}yield;let detail=null;if(near.p.length){detail=new T.Mesh(near.build(),this.basic);detail.receiveShadow=true;detail.matrixAutoUpdate=false;this.root.add(detail);}let pave=null;if(road){pave=new T.Mesh(road,this.road.basic);pave.receiveShadow=true;pave.matrixAutoUpdate=false;this.root.add(pave);}return {mesh,board,detail,pave};
   }
-  // 멈칫하지 않게 한 프레임에 조금씩(1.5ms, 처음 몇 칸은 8ms) 나눠 만든다.
+  // 멈칫하지 않게 한 프레임에 조금씩(1.5ms, 가까운 칸은 2.6ms, 처음 몇 칸은 8ms) 나눠 만든다.
   // 순간이동한 뒤 불러오는 화면에서 기다릴 일: 둘레 건물이 다 만들어졌는가. 기다리는 동안에는 rush로 더 빨리 만든다.
   built(p){if(!this.visible)return true;this.rush=true;const i=Math.floor(p.x/TILE),j=Math.floor(p.z/TILE);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(!this.tiles.has((i+a)+','+(j+b)))return false;return true;}
   update(time,eye,on){
     this.visible=on;if(!on)return;this.uniforms.uCity.value=time;this.basic.color.copy(this.world.matOpaque.color);this.road.basic.color.copy(this.world.matOpaque.color);const high=this.gfx.quality==='high',material=high?this.high:this.basic,ci=Math.floor(eye.x/TILE),cj=Math.floor(eye.z/TILE),n=Math.ceil(REACH/TILE);let best=null,near=Infinity;
     for(let i=ci-n;i<=ci+n;i++)for(let j=cj-n;j<=cj+n;j++){const key=i+','+j,d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);if(!this.tiles.has(key)&&d<REACH&&d<near){near=d;best=[i,j,key];}}
     if(!this.job&&best)this.job={key:best[2],steps:this.make(best[0],best[1])};
-    if(this.job){const end=performance.now()+(this.rush?16:this.tiles.size<9?8:1.5);this.rush=false;let step;do step=this.job.steps.next();while(!step.done&&performance.now()<end);if(step.done){const t=step.value;this.tiles.set(this.job.key,t);if(t)this.world._note?.(t.mesh);this.job=null;}}
+    if(this.job){const end=performance.now()+(this.rush?16:this.tiles.size<9?8:near<170?2.6:1.5);this.rush=false;let step;do step=this.job.steps.next();while(!step.done&&performance.now()<end);if(step.done){const t=step.value;this.tiles.set(this.job.key,t);if(t)this.world._note?.(t.mesh);this.job=null;}}
     for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.visible=d<REACH+TILE*.7;t.mesh.material=material;t.mesh.castShadow=high&&d<TILE*1.6;t.mesh.renderOrder=1+Math.round(d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}if(t.detail){t.detail.visible=d<NEAR;t.detail.material=material;t.detail.castShadow=high&&d<TILE;t.detail.renderOrder=t.mesh.renderOrder;}}
   }
 }

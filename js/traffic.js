@@ -17,7 +17,7 @@ import { carCrashAt,rideSpec } from '../shared/vehicles.js';
 import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape } from './rides.js';
 import { CARS,truckShape,alloyShape } from './car-models.js';
 
-const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=30,STREET=[11,18],CROWD=[17,28],MAX_WALKERS=46,TOWN_WALK=9.5;
+const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=36,STREET=[11,18],CROWD=[20,36],MAX_WALKERS=54,TOWN_WALK=9.5;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),any=list=>list[Math.random()*list.length|0],mod=(a,m)=>((a%m)+m)%m;
 // top: 큰길에서의 빠르기(m/s). 고속도로에서는 1.5배로 달린다.
 const KINDS={bike:{top:12,half:1.4,wide:.9,turn:3},car:{top:10.5,half:2.1,wide:1.4,turn:2.6},truck:{top:8,half:3,wide:1.6,turn:2.2}};

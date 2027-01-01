@@ -9,10 +9,11 @@ import { protectedDistance } from './plaza.js';
 import { buildingsIn } from './city.js';
 import { townBlock,townFloor,TOWN_TOP } from './town-blocks.js';
 import { roadsIn,roadDistance,roadHits,lampAt,alongWay,ROAD_HALF,VERGE } from '../shared/roads.js';
-import { highwaysIn,highwayHits,highwayGap,RING_HALF,RAMP_HALF } from '../shared/highway.js';
+import { highwaysIn,highwayHits,highwayGap,RING_HALF,RAMP_HALF,BRIDGE } from '../shared/highway.js';
 import { bed } from '../shared/pavement.js';
 import { TOWNS } from '../shared/towns.js';
 import { LIGHT,lightGap,LIGHT_PARK } from '../shared/light-city.js';
+import { BRIDGE_CELLS,SPAN } from './light-bridge.js';
 import { PROP_CELLS } from './light-props.js';
 import { stationBlock,stationCell,stationsNear,inHall,HALL_TOP,CANOPY,APRON,pylonsNear,pylonBlock,isTree } from './station-blocks.js';
 import { stationOf,LINES,poseAt,FOOT } from '../shared/rail.js';
@@ -51,7 +52,7 @@ function gateBlock(a,b,h,[main,trim]){
 export class GameWorldGen extends WorldGen{
  *generateSteps(chunk){
   if(chunk.cz*CHUNK>=DUNGEON_Z){yield* this.dungeonSteps(chunk);return;}
-  yield* super.generateSteps(chunk);yield* this.siteSteps(chunk);yield* this.lightSteps(chunk);yield* this.roadSteps(chunk);yield* this.citySteps(chunk);yield* this.towerSteps(chunk);yield* this.highwaySteps(chunk);yield* this.railSteps(chunk);
+  yield* super.generateSteps(chunk);yield* this.siteSteps(chunk);yield* this.lightSteps(chunk);yield* this.roadSteps(chunk);yield* this.citySteps(chunk);yield* this.towerSteps(chunk);yield* this.highwaySteps(chunk);yield* this.bridgeSteps(chunk);yield* this.railSteps(chunk);
  }
  *dungeonSteps(chunk){
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,d=dungeonNear(x0,z0)??dungeonNear(x0+CHUNK-1,z0);if(!d)return;
@@ -100,13 +101,18 @@ export class GameWorldGen extends WorldGen{
     if(d>edge&&!open){data[idx(x,y+1,z)]=BUILDING;data[idx(x,y+2,z)]=BUILDING;} // 난간의 겉모습은 buildings.js의 sweep이 그린다
     if(y-ground<=5&&!wet&&!roads.some(r=>r.d<=VERGE)){for(let k=ground+1;k<y;k++)data[idx(x,k,z)]=STONE_BRICKS;continue;}
     // 24칸마다 받침 기둥. 아래로 다른 길이 지나가거나 역, 도시, 던전 문이 있으면 세우지 않는다.
-    const q=s%24;if(q<2&&y-3>ground&&o===on[0]){
+    const q=s%24;if(q<2&&y-3>ground&&o===on[0]&&!(o.way===BRIDGE&&s>SPAN[0]&&s<SPAN[1])){
      if(y-2>ground&&d<edge)data[idx(x,y-2,z)]=BASALT;
      const c=alongWay(o.way,s-q+1,_c);if(d>1.6||roadDistance(c.x,c.z)<VERGE+2||highwayHits(c.x,c.z,8).some(p=>p.n!==n&&p.y<y-2)||SITES.some(t=>Math.hypot(c.x-t.x,c.z-t.z)<t.radius+4)||protectedDistance(Math.floor(c.x),Math.floor(c.z))<3)continue;
      for(let k=ground+1;k<y-2;k++)data[idx(x,k,z)]=k%9===0?n?CITY_GREEN:CITY_PURPLE:STONE_BRICKS;
     }
    }
   }
+ }
+ // 라이트 대교의 주탑과 스카이웨이의 다릿발
+ *bridgeSteps(chunk){
+  const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,data=chunk.data;if(!highwaysIn(x0,z0)||lightGap(x0+CHUNK/2,z0+CHUNK/2)>130)return;yield;
+  for(let z=0;z<CHUNK;z++)for(let x=0;x<CHUNK;x++){const list=BRIDGE_CELLS.get((x0+x)+','+(z0+z));if(list)for(const [lo,hi]of list)for(let y=lo;y<=Math.min(HEIGHT-2,hi);y++){const b=data[idx(x,y,z)];if(b===AIR||b===WATER)data[idx(x,y,z)]=BUILDING;}}
  }
  // 라이트 시티의 땅. 둥그스름한 터를 평평하게 고르고 바다 쪽은 부두로 메운다. 바깥 14칸은 한 칸씩 이어지는 비탈이다.
  *lightSteps(chunk){

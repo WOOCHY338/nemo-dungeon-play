@@ -6,6 +6,7 @@ import { ROADS,alongWay,roadDistance,LAMPS } from '../shared/roads.js';
 import { VENUES } from '../shared/light-venues.js';
 import { NEONS,LED,GLASSY } from './building-shapes.js';
 import { LIGHT_BUILDINGS,lightBuilt } from './city.js';
+import { PORTALS } from './light-bridge.js';
 const DARK=0x1a1c30,STEEL=0x59608c,PALE=0xe4e2f4,WOOD=0x8a5a3c,LEAF=0x2f8f6a,[CY,PK,YE,VI]=NEONS;
 let seed=20261231;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;},pick=l=>l[rnd()*l.length|0];
 const legs=(b,w,d,h,c=STEEL)=>{for(const s of[-1,1])for(const e of[-1,1])b.box(s*w,h/2,e*d,.12,h,.12,c);};
@@ -40,7 +41,7 @@ const KINDS={
   container:{r:1.75,h:3,draw(b,q){b.box(0,1.35,-.3,3.3,2.7,1.8,q.c);for(let i=-7;i<=7;i++)b.box(i*.22,1.35,-1.22,.09,2.5,.06,DARK);b.box(0,1.35,.62,2.3,1.3,.06,0xffc27a,{glow:.8}).box(0,.68,.75,2.5,.1,.5,PALE).box(0,2.32,.95,2.6,.08,.8,q.n2,{rx:.25}).box(0,2.95,.3,2.6,.5,.12,DARK).box(0,2.95,.38,2.4,.34,.04,q.n,{glow:.95});for(let i=0;i<5;i++)b.box(-.8+i*.4,.95,.66,.22,.3,.1,[PK,CY,YE,VI,PALE][i]);b.ball(-1.5,2.5,.75,.13,YE,1).ball(1.5,2.5,.75,.13,YE,1);}},
 };
 export const PROPS=[];
-const spots=[],busy=(x,z,r)=>spots.some(p=>Math.hypot(p.x-x,p.z-z)<p.r+r+.35);
+const spots=PORTALS.flatMap(p=>[p.a,p.b].map(v=>({x:p.x+p.c*v,z:p.z+p.n*v,r:1}))),busy=(x,z,r)=>spots.some(p=>Math.hypot(p.x-x,p.z-z)<p.r+r+.35);
 function put(kind,x,z,face,o={}){
   const k=KINDS[kind],r=k.r;if(busy(x,z,r)||lightGap(x,z)>-1.5-r||roadDistance(x,z)<6.55+r*.55||lightBuilt(x,z,r*.75)||LAMPS.some(l=>Math.hypot(l.x+.5-x,l.z+.5-z)<r+.9)||VENUES.some(v=>{const [a,b]=v.local(x,z);return Math.abs(a)<3.4&&b>0&&b<v.d+7;}))return false;
   const n=pick(NEONS),p={kind,x,z,r,h:k.h,face,q:{r:rnd(),neon:n,main:DARK,n,n2:pick(NEONS.filter(c=>c!==n)),c:pick([0x4a4f86,0x8c2f58,0x2f6a80,0xc9c4e0,0x9a5548,0x5d4a8c,0xd8b13a]),k:rnd()*7|0},draw:k.draw,...o};PROPS.push(p);spots.push(p);return true;
@@ -51,11 +52,11 @@ for(const p of ARCHES)for(const s of[-1,1])spots.push({x:p.x+p.f[1]*s*6.9,z:p.z-
 {
   const at={x:0,y:0,z:0,yaw:0},streets=ROADS.filter(w=>w.from===7&&w.to===7),WALK=['stall','vending','totem','planter','bins','booth','scooter','power','statue','table','container','barrel','stall','vending','totem'];
   // 갓길 바깥: 길을 따라 촘촘히. 길 쪽을 본다
-  for(const way of streets)for(const side of[1,-1])for(let s=3+rnd()*3;s<way.length-3;s+=way.name==='광장 로터리'&&side<0?9+rnd()*5:2.6+rnd()*2.6){alongWay(way,s,at);const kind=pick(WALK),r=KINDS[kind].r,rx=Math.cos(at.yaw)*side,rz=-Math.sin(at.yaw)*side,v=6.75+r*.62+rnd()*.5;put(kind,at.x+rx*v,at.z+rz*v,[-rx,-rz]);}
+  for(const way of streets)for(const side of[1,-1])for(let s=3+rnd()*3;s<way.length-3;s+=way.name==='광장 로터리'&&side<0?7+rnd()*4:2+rnd()*1.8){alongWay(way,s,at);const kind=pick(WALK),r=KINDS[kind].r,rx=Math.cos(at.yaw)*side,rz=-Math.sin(at.yaw)*side,v=6.75+r*.62+rnd()*.5;put(kind,at.x+rx*v,at.z+rz*v,[-rx,-rz]);}
   // 골목과 빈터: 건물 벽에 등을 대고 선다
-  for(let i=0;i<4200;i++){const a=rnd()*6.283,d=Math.sqrt(rnd())*LIGHT.reach,x=LIGHT.x+Math.cos(a)*d,z=LIGHT.z+Math.sin(a)*d;if(d<33||lightGap(x,z)>-3||Math.hypot(x-LIGHT_PARK.x,z-LIGHT_PARK.z)<LIGHT_PARK.radius+2||Math.hypot(x-LIGHT_WHEEL.x,z-LIGHT_WHEEL.z)<9)continue;
+  for(let i=0;i<9000;i++){const a=rnd()*6.283,d=Math.sqrt(rnd())*LIGHT.reach,x=LIGHT.x+Math.cos(a)*d,z=LIGHT.z+Math.sin(a)*d;if(d<33||lightGap(x,z)>-3||Math.hypot(x-LIGHT_PARK.x,z-LIGHT_PARK.z)<LIGHT_PARK.radius+2||Math.hypot(x-LIGHT_WHEEL.x,z-LIGHT_WHEEL.z)<9)continue;
     const near=LIGHT_BUILDINGS.reduce((m,b)=>{if(b.hang)return m;const q=Math.hypot(b.cx-x,b.cz-z);return q<m[0]?[q,b]:m;},[1e9,null])[1],f=Math.hypot(x-near.cx,z-near.cz),open=!lightBuilt(x,z,3.4),kind=pick(open?['parked','table','container','stall','statue','planter','scooter','parked','table']:['bins','barrel','power','vending','scooter','booth']);
-    if(!open&&rnd()<.45)continue;put(kind,x,z,[(x-near.cx)/f,(z-near.cz)/f]);if(PROPS.length>740)break;}
+    if(!open&&rnd()<.45)continue;put(kind,x,z,[(x-near.cx)/f,(z-near.cz)/f]);if(PROPS.length>1150)break;}
   // 산책길을 따라 선 화분과 식탁
   for(let i=0;i<54;i++){const a=i/54*6.283,k=lightGap(LIGHT.x+Math.cos(a)*120,LIGHT.z+Math.sin(a)*120),d=120-k-4.4;put(pick(['planter','table','statue','planter','stall']),LIGHT.x+Math.cos(a)*d,LIGHT.z+Math.sin(a)*d,[Math.cos(a),Math.sin(a)]);}
 }
@@ -64,7 +65,7 @@ for(const p of ARCHES)for(const s of[-1,1])spots.push({x:p.x+p.f[1]*s*6.9,z:p.z-
 export const WIRES=[];
 {
   const list=LIGHT_BUILDINGS.filter(b=>!b.hang&&b.kind!=='light');let n=0;
-  for(const [i,a]of list.entries())for(const b of list.slice(i+1)){const dx=b.cx-a.cx,dz=b.cz-a.cz,l=Math.hypot(dx,dz);if(l>31||l<9||n>150)continue;const ra=Math.min(a.spec.w,a.spec.d)*.95,rb=Math.min(b.spec.w,b.spec.d)*.95,ux=dx/l,uz=dz/l,top=Math.min(a.H,b.H)-1;if(l-ra-rb<2||top<7)continue;
+  for(const [i,a]of list.entries())for(const b of list.slice(i+1)){const dx=b.cx-a.cx,dz=b.cz-a.cz,l=Math.hypot(dx,dz);if(l>33||l<7||n>300)continue;const ra=Math.min(a.spec.w,a.spec.d)*.95,rb=Math.min(b.spec.w,b.spec.d)*.95,ux=dx/l,uz=dz/l,top=Math.min(a.H,b.H)-1;if(l-ra-rb<2||top<7)continue;
     const across=roadDistance((a.cx+b.cx)/2,(a.cz+b.cz)/2)<7,lo=across?8.5:6,mx=(a.cx+b.cx)/2,mz=(a.cz+b.cz)/2;if(lightBuilt(mx,mz,.5))continue;
     for(let k=0;k<(across?2:1);k++){const y=lo+rnd()*Math.min(9,top-lo);if(y>top)continue;WIRES.push({a:[a.cx+ux*ra,y,a.cz+uz*ra],b:[b.cx-ux*rb,y+rnd()*2-1,b.cz-uz*rb],kind:n%3,neon:pick(NEONS),x:mx,z:mz});n++;}}
 }
