@@ -9,7 +9,7 @@ import { josa,toward } from './words.js';
 const $=id=>document.getElementById(id),won=n=>n.toLocaleString('ko-KR')+'크레딧';
 const el=(tag,props={},...children)=>{const e=Object.assign(document.createElement(tag),props);e.append(...children);return e;};
 const HELLO={smith:'도끼, 창, 망치 다 있어. 쓰던 무기는 들인 돈의 절반을 줄게.',store:'몬스터가 떨어뜨린 부품은 내가 다 사. 회복약은 세 개까지 들고 다닐 수 있어.',rides:'비쌀수록 빨라. 처음이면 일반부터 몰아 봐. 산 탈것은 언제든 다시 골라 탈 수 있어.'};
-const RIDE_NOTES={bike:'땅과 물 위를 달려요. V를 눌러 타요.',car:'하늘을 날고, 타는 동안 몬스터에게 맞지 않아요. G를 눌러 타요.'},KMH=9; // 화면의 속도계와 같은 곱
+const RIDE_NOTES={bike:'땅과 물 위를 달려요. V를 눌러 타요.',car:'하늘을 날고, 타는 동안 몬스터에게 맞지 않아요. G를 눌러 타요. 먼바다에서는 포도 쏠 수 있어요.',boat:'물 위를 달리며 바다 몬스터에게 포를 쏴요. 물가에서 B를 눌러 타요.',sub:'물속을 다녀서 위에서 오는 공격을 피하기 쉬워요. 물가에서 N을 눌러 타요.'},RIDE_KEYS={bike:'V를',car:'G를',boat:'물가에서 B를',sub:'물가에서 N을'},KMH=9; // 화면의 속도계와 같은 곱
 const TOP=Math.max(...Object.values(RIDES).flatMap(r=>r.grades.map(g=>g.boost)));
 export class Shop{
   constructor({action,onClose}){this.action=action;this.shop=null;this.key='';this.sure=null;$('shop').addEventListener('close',()=>{this.shop?.stop?.();this.shop=null;onClose();});$('close-shop').onclick=()=>this.close();}
@@ -38,7 +38,7 @@ export class Shop{
   // 시험 모드(freeRides)에서는 사지 않아도 탈 수 있어서 값을 보여 주지 않는다.
   rides(p){return Object.entries(RIDES).flatMap(([kind,{name,grades}])=>[el('h3',{textContent:name}),el('p',{className:'help',textContent:RIDE_NOTES[kind]}),...grades.map((g,i)=>{
     const mine=p.freeRides||p.rides[kind].includes(i),on=mine&&p.pick[kind]===i&&(p.freeRides||p.rides[kind].length),speed=Math.round(g.boost*KMH),bar=el('div',{className:'speed-bar'},el('i',{style:`width:${Math.round(g.boost/TOP*100)}%`}));
-    const row=this.row(g.name,[`최고 시속 ${speed}km`],this.button(`ride-${kind}-${i}`,on?'지금 타는 탈것':mine?'이걸로 바꾸기':`${won(g.price)}에 사기`,g.name,!on&&(mine||p.gold>=g.price),()=>this.action('buy-ride',[kind,i],mine?`${toward(g.name)} 바꿨어요.`:`${josa(g.name,'을','를')} 샀어요. ${kind==='bike'?'V':'G'}를 누르면 타요.`,mine?'switch':'buy')));
+    const row=this.row(g.name,[`최고 시속 ${speed}km`],this.button(`ride-${kind}-${i}`,on?'지금 타는 탈것':mine?'이걸로 바꾸기':`${won(g.price)}에 사기`,g.name,!on&&(mine||p.gold>=g.price),()=>this.action('buy-ride',[kind,i],mine?`${toward(g.name)} 바꿨어요.`:`${josa(g.name,'을','를')} 샀어요. ${RIDE_KEYS[kind]} 누르면 타요.`,mine?'switch':'buy')));
     row.firstChild.append(bar);row.classList.add('ride-row');row.prepend(el('img',{src:`assets/rides/${kind}-${i}.png`,alt:'',width:132,height:88}));return row;})]);}
   goods(p){
     const total=lootValue(p.loot),room=config.potion.stock-p.potions,count=Math.min(room,Math.floor(p.gold/config.potion.price)),rows=[el('h3',{textContent:'부품 팔기'})];

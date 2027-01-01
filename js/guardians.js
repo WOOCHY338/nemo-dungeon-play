@@ -44,14 +44,21 @@ function shark(){
   r.bone('tail','body',0,.78,-.7).lump(0,.78,-1.05,.5,.52,.9,A,{power:2.6}).box(0,.78,-1.05,.52,.04,.5,N,{g:NEON});r.bone('fin','tail',0,.8,-1.4).geo(new T.ConeGeometry(.3,1.1,4),A,{y:1.2,z:-1.7,rx:-.6,sx:.25}).geo(new T.ConeGeometry(.24,.8,4),A,{y:.45,z:-1.66,rx:PI+.7,sx:.25}).tube(0,.8,-1.5,.2,.24,0x59608c,{rx:PI/2,sides:12}).tube(0,.8,-1.63,.14,.04,N,{rx:PI/2,sides:12,g:NEON});return r.make();
 }
 const LINKS=17;
-function dragon(){
-  const r=new Rig(),A=0x1f8f78,B=0xf2e2a8,N=0x58ffd0,R=0xd83a34;r.bone('head','root',0,0,0);
-  r.lump(0,.1,.3,1.3,.96,1.5,A,{power:3}).lump(0,-.02,1.2,.86,.6,1.2,A,{power:3}).lump(0,-.06,1.3,.7,.4,1.2,B,{power:3}).lump(0,.24,1.72,.56,.2,.3,A,{power:2.4});
-  for(const s of[-1,1]){r.lump(s*.42,.42,.78,.34,.28,.3,INK,{power:2.6}).lump(s*.46,.44,.88,.2,.18,.18,0xff3040,{g:NEON,power:2.4}).tube(s*.38,1,-.1,.08,1.1,B,{rx:-.7,rz:-s*.25,top:.05,sides:7}).tube(s*.5,1.32,-.55,.05,.5,B,{rx:.5,rz:-s*.5,top:.02,sides:6}).tube(s*.62,-.02,1.4,.03,1.5,GOLD,{rx:1.2,rz:-s*.7,sides:5}).lump(s*.62,.1,-.1,.18,.7,.9,R,{power:2.6,ry:s*.3});for(let i=0;i<3;i++)r.geo(new T.ConeGeometry(.06,.18,4),0xffffff,{x:s*(.3-i*.05),y:-.3,z:1.1+i*.24,rx:PI});}
-  r.bone('jaw','head',0,-.3,.5).lump(0,-.4,1.1,.66,.2,1.1,B,{power:3}).lump(0,-.56,.9,.2,.4,.3,R,{power:2.4});
-  for(let i=0;i<LINKS;i++){const w=1.06*(1-i/LINKS*.62);r.bone('link'+i,'root',0,0,0).lump(0,0,0,w,w*.98,1.12,i%2?0x1a7c68:A,{power:3,seg:3}).lump(0,-w*.16,0,w*.8,w*.74,1.13,B,{power:3.4,seg:3}).geo(new T.ConeGeometry(.16,.5,4),R,{y:w*.62,z:0,rx:-.4,sx:.4}).box(w*.49,.06,0,.04,.07,.5,N,{g:NEON}).box(-w*.49,.06,0,.04,.07,.5,N,{g:NEON});}
-  r.geo(new T.ConeGeometry(.4,1.2,4),R,{z:-.9,rx:-PI/2,sx:.3});return r.make();
+const DA=0x1f8f78,DB=0xf2e2a8,DN=0x58ffd0,DR=0xd83a34;
+function dragonHead(r){
+  r.lump(0,.1,.3,1.3,.96,1.5,DA,{power:3}).lump(0,-.02,1.2,.86,.6,1.2,DA,{power:3}).lump(0,-.06,1.3,.7,.4,1.2,DB,{power:3}).lump(0,.24,1.72,.56,.2,.3,DA,{power:2.4});
+  for(const s of[-1,1]){r.lump(s*.42,.42,.78,.34,.28,.3,INK,{power:2.6}).lump(s*.46,.44,.88,.2,.18,.18,0xff3040,{g:NEON,power:2.4}).tube(s*.38,1,-.1,.08,1.1,DB,{rx:-.7,rz:-s*.25,top:.05,sides:7}).tube(s*.5,1.32,-.55,.05,.5,DB,{rx:.5,rz:-s*.5,top:.02,sides:6}).tube(s*.62,-.02,1.4,.03,1.5,GOLD,{rx:1.2,rz:-s*.7,sides:5}).lump(s*.62,.1,-.1,.18,.7,.9,DR,{power:2.6,ry:s*.3});for(let i=0;i<3;i++)r.geo(new T.ConeGeometry(.06,.18,4),0xffffff,{x:s*(.3-i*.05),y:-.3,z:1.1+i*.24,rx:PI});}return r;
 }
+const dragonJaw=r=>r.lump(0,-.4,1.1,.66,.2,1.1,DB,{power:3}).lump(0,-.56,.9,.2,.4,.3,DR,{power:2.4});
+const dragonLink=(r,w,c)=>r.lump(0,0,0,w,w*.98,1.12,c,{power:3,seg:3}).lump(0,-w*.16,0,w*.8,w*.74,1.13,DB,{power:3.4,seg:3}).geo(new T.ConeGeometry(.16,.5,4),DR,{y:w*.62,z:0,rx:-.4,sx:.4}).box(w*.49,.06,0,.04,.07,.5,DN,{g:NEON}).box(-w*.49,.06,0,.04,.07,.5,DN,{g:NEON});
+function dragon(){
+  const r=new Rig();dragonHead(r.bone('head','root',0,0,0));dragonJaw(r.bone('jaw','head',0,-.3,.5));
+  for(let i=0;i<LINKS;i++)dragonLink(r.bone('link'+i,'root',0,0,0),1.06*(1-i/LINKS*.62),i%2?0x1a7c68:DA);
+  r.geo(new T.ConeGeometry(.4,1.2,4),DR,{z:-.9,rx:-PI/2,sx:.3});return r.make();
+}
+// 범 타워를 감고 도는 용의 머리와 몸 마디(beom-view.js)
+export const dragonParts=()=>{const h=new Rig(),l=new Rig();dragonJaw(dragonHead(h));dragonLink(l,1.06,DA);return {head:h.build(),link:l.build()};};
+export const guardPaint=gfx=>paintsOf(gfx)[0];
 // 자세. b(이름)은 그 뼈이고 회전은 제자리에서 잰다.
 const POSE={
   tiger(b,clip,k){

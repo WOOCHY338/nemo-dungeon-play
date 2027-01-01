@@ -4,6 +4,7 @@ import * as T from '../lib/three.module.js';
 import { screenMesh,fadeAway } from './screens.js';
 import { reducedMotion } from './effects.js';
 import { softBox } from './toon-shape.js';
+import { islandGap } from '../shared/regions.js';
 
 export const METAL={brass:0x5a6688,light:0x9fb4d8,dark:0x1b1e30,copper:0xff2e88,iron:0x3c4258,patina:0x2c5f7a,leather:0x191b2b,green:0x26e2ff,purple:0xff2ea6,amber:0xfade34};
 const SHADE={base:.82,y:.18,z:.06}; // 기본 화질에 굽는 면 음영. 고화질은 litMaterial이 이 값을 나눠 낸다.
@@ -111,7 +112,8 @@ class Skyline{
       a+=w*(.85+r()*.35);}
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));return g;
   }
-  update(camera,visible){this.root.visible=visible;if(!visible)return;const s=camera.far*.88,{x,y,z}=camera.position;this.root.scale.setScalar(s);this.root.position.set(x,y-Math.max(-.06,(y-GROUND)/AWAY)*s,z);this.layers.forEach((m,k)=>m.material.color.copy(this.gfx.background).multiplyScalar(SHADOW_TONE[k]));}
+  // 먼바다로 나가면 수평선 아래로 가라앉고, 물속에서는 보이지 않는다.
+  update(camera,visible){const off=Math.max(0,Math.min(1,(islandGap(camera.position)-400)/110));this.root.visible=visible=visible&&off<1&&!this.gfx.indoor;if(!visible)return;const s=camera.far*.88,{x,y,z}=camera.position;this.root.scale.setScalar(s);this.root.position.set(x,y-(Math.max(-.06,(y-GROUND)/AWAY)+off*off*.62)*s,z);this.layers.forEach((m,k)=>m.material.color.copy(this.gfx.background).multiplyScalar(SHADOW_TONE[k]));}
 }
 const SHADOW_TONE=[.42,.6];
 

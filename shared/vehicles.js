@@ -61,7 +61,7 @@ export function drive(b,dt,keys,world){
  const fast=b.speed;let bang=0;b.crash=0;const slide=()=>{bang=0;b.vel.x=dx*b.speed;b.vel.z=dz*b.speed;b.pos.x+=b.vel.x*dt;const hitX=b._resolveX(world);b.pos.z+=b.vel.z*dt;const hitZ=b._resolveZ(world);bang=Math.hypot(hitX?dx*fast:0,hitZ?dz*fast:0);return hitX||hitZ;};
  let hit=slide();
  // 달리다가 한 칸짜리 턱은 저절로 넘는다. 넘지 못하면 처음 부딪힌 세기로 사고를 따진다.
- const force=wet?0:bang;if(hit&&!wet&&(car||b.onGround)){const at={x:b.pos.x,z:b.pos.z};b.pos.x=x;b.pos.z=z;b.pos.y=y+1.01;const gone=()=>Math.hypot(b.pos.x-x,b.pos.z-z),far=Math.hypot(at.x-x,at.z-z);if(b.inside(world)||(slide(),gone()<=far+1e-4)){b.pos.x=at.x;b.pos.y=y;b.pos.z=at.z;}else hit=false;}
+ const force=wet?0:bang;if(hit&&(b.ride==='sub'||!wet&&(car||b.onGround))){const at={x:b.pos.x,z:b.pos.z};b.pos.x=x;b.pos.z=z;b.pos.y=y+1.01;const gone=()=>Math.hypot(b.pos.x-x,b.pos.z-z),far=Math.hypot(at.x-x,at.z-z);if(b.inside(world)||(slide(),gone()<=far+1e-4)){b.pos.x=at.x;b.pos.y=y;b.pos.z=at.z;}else hit=false;}
  if(hit&&force>=crashAt(r)){const real=fast*Math.min(1,(b.hw+.12)/ahead(b,world,dx*Math.sign(fast),dz*Math.sign(fast)));if(real>=crashAt(r))b.crash=real;}
  if(hit)b.speed=Math.sign(b.speed)*Math.min(Math.abs(b.speed),Math.hypot(b.pos.x-x,b.pos.z-z)/dt+1);
  if(wet)float(b,dt,keys,world,r);

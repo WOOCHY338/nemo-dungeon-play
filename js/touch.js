@@ -47,7 +47,7 @@ export class Touch{
   release(){for(const drop of this.drops)drop();}
   // 타고 있는 것에 따라 단추 이름이 바뀐다
   update(ride,charge,wait){
-    if(ride!==this.ride){this.ride=ride;this.root.dataset.ride=ride;this.buttons.jump.firstChild.textContent=ride==='car'?'위로':'뛰기';this.buttons.dash.firstChild.textContent=ride==='car'?'아래로':'대시';}
+    if(ride!==this.ride){this.ride=ride;this.root.dataset.ride=ride;const fly=ride==='car'||ride==='sub';this.buttons.jump.firstChild.textContent=fly?'위로':'뛰기';this.buttons.dash.firstChild.textContent=fly?'아래로':'대시';this.buttons.attack.firstChild.textContent=ride==='boat'||ride==='sub'?'포':'공격';}
     this.buttons.charge.style.setProperty('--fill',charge.toFixed(2));this.buttons.dash.style.setProperty('--fill',ride?0:wait.toFixed(2));
   }
 }

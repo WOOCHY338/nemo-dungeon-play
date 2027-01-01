@@ -49,10 +49,10 @@ export class SeaRules{
       if(!q.hit){const p=along(q.part,me);if(Math.abs(p.side)<=q.part.w/2+.6&&p.at<=at+2&&p.at>=at-3&&Math.abs(me.y-m.ty)<REACH_Y+.6){q.hit=true;this.bite(m);}}
       if(q.at>=q.part.len)this.finish(m);return;}
     if(m.phase==='recovery'){if(m.time<m.recovery)return;if(m.left>0){m.left--;this.attack(m,m.again);return;}g.phase(m,'idle');}
-    const lead={x:me.x+b.vel.x*1.1,z:me.z+b.vel.z*1.1},d=flat(m,me),still=m.spec.base==='mine-puffer',close=m.big?30:still?10:22;
+    const soon=m.big?1.9:1.1,lead={x:me.x+b.vel.x*soon,z:me.z+b.vel.z*soon},d=flat(m,me),still=m.spec.base==='mine-puffer',close=m.big?30:still?10:22;
     if(m.cool<=0&&d<close){this.choose(m);return;}
     if(!still){ // 앞길로 헤엄쳐 온다. 부스트로 달리면 따돌릴 수 있다
-      const r=rideSpec(b),want=face(m,lead),pace=Math.max(12,Math.min(r.top*1.12,Math.abs(b.speed)+5))*STEP,gap=flat(m,lead);m.yaw+=clamp(turn(want,m.yaw),-.06,.06);
+      const r=rideSpec(b),want=face(m,lead),pace=Math.max(12,Math.min(r.top*(m.big?1.45:1.12),Math.abs(b.speed)+(m.big?11:5)))*STEP,gap=flat(m,lead);m.yaw+=clamp(turn(want,m.yaw),-.06,.06);
       if(gap>(m.big?16:9)){const f=forward(m.yaw);m.x+=f.x*pace;m.z+=f.z*pace;}g.phase(m,'walk');
     }else{m.yaw+=.01;g.phase(m,'idle');}
     const y=this.height(m,me.y+(m.big?-1:0));m.y+=clamp(y-m.y,-.14,.14);

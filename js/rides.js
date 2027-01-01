@@ -8,6 +8,7 @@ import { OUTFIT_SHADE } from './player-style.js';
 import { reducedMotion } from './effects.js';
 import { softBox } from './toon-shape.js';
 import { bikeOf,carOf,wheelOf,LIGHTS } from './ride-models.js';
+import { boatOf,subOf,propShape,PROPS,WATER_LIGHTS,BUBBLE } from './water-models.js';
 
 const SHADE={base:.82,y:.18,z:.06}; // cyber.js가 굽는 면 음영과 같은 값
 const {green:CYAN,copper:PINK,amber:YELLOW}=METAL,DARK=0x191c2c,COAL=0x0e101b,STEEL=0x4a5474,PALE=0xa9bbdc,RED=0xff2038,WHITE=0xf2fbff,SHELL=0x272d48;
@@ -184,6 +185,9 @@ const bikeGlow=fire=>{const g=new Glow().pool(CYAN,0,1.15,2.1).pool(PINK,-.5,.7,
 const carGlow=fire=>{const g=new Glow().pool(CYAN,0,1.9,2.9).pool(PINK,-1.2,1.3,1.4).pool(0xbfeaff,5,2.2,3.4);for(const s of[-1,1]){g.beam(BEAM,0xd8f4ff,s*.3,.5,2.01,.08,1,5.6,-.7);if(!fire)g.beam(FLAME,0x4fd8ff,s*.2,.55,-1.9,.13,.04,-2.4);}flames(g,fire);for(const q of PODS)g.jet(CYAN,[q[0],q[1]-.12,q[2]],.21,.42);
   const l=DOME.map(([x,y,f])=>[-x,y,f]),r=DOME,ice=0x7fe4ff;for(let i=0;i<3;i++)g.glass(ice,l[i],r[i],r[i+1],l[i+1]);for(const m of[l,r])g.quad(GLASS,ice,[m[0],m[1],m[2],m[3]]);return g.build();};
 
+// 배와 잠수정: 전조등, 분사, 잠수정의 둥근 유리
+const waterGlow=(l,sub)=>{const g=new Glow();for(const [x,y,f]of l.head)g.beam(BEAM,0xd8f4ff,x,y,f,.08,sub?1.5:1.1,sub?11:7,sub?-.3:-.6);flames(g,l);
+  if(sub){const n=8,at=(i,j)=>{const [w,y,f]=BUBBLE[i],a=j/n*Math.PI;return [Math.cos(a)*w*1.12,.98+Math.sin(a)**.8*Math.max(.02,y-.98),f];};for(let i=0;i<BUBBLE.length-1;i++)for(let j=0;j<n;j++)g.quad(GLASS,0x9fe8ff,[at(i,j),at(i,j+1),at(i+1,j+1),at(i+1,j)]);}return g.build();};
 // ---------- 뒤에 남는 빛 띠 ----------
 const TRAIL_VERT='attribute vec2 aBorn;attribute float aSide;attribute vec3 aColor;uniform float uTime;varying vec3 vC;varying float vA,vS;void main(){vC=aColor;vS=aSide;vA=max(0.0,1.0-(uTime-aBorn.x)/0.6)*aBorn.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}';
 const TRAIL_FRAG=`uniform float uShow;varying vec3 vC;varying float vA,vS;void main(){float s=1.0-vS*vS,a=vA*vA*s*uShow;if(a<.003)discard;gl_FragColor=vec4(mix(vC,vec3(1.0),s*s*s*vA*.55),a*.7);
@@ -236,6 +240,8 @@ export class Paint{
 const POSES={
   bike:{hip:[0,.96,-.42],lean:.82,head:-.6,hand:[.385,1.08,.4],elbow:[.8,-.45,-.5],foot:[.255,.43,-.3],knee:[.35,.45,1],toe:.25},
   car:{hip:[0,.6,-.3],lean:-.06,head:.04,hand:[.2,.96,.27],elbow:[.75,-.8,-.2],foot:[.13,.5,.5],knee:[.18,1,.5],toe:-.35},
+  boat:{hip:[0,.84,-.3],lean:.04,head:.02,hand:[.17,1.02,.27],elbow:[.8,-.7,-.2],foot:[.15,.66,.36],knee:[.2,1,.5],toe:-.1},
+  sub:{hip:[0,.6,-.32],lean:-.04,head:.04,hand:[.18,.92,.27],elbow:[.75,-.8,-.2],foot:[.13,.46,.42],knee:[.18,1,.5],toe:-.3},
   // 전철 의자. phone은 손에 든 것을 내려다본다.
   seat:{hip:[0,.6,0],lean:-.05,head:.05,hand:[.15,.72,.3],elbow:[.8,-.5,-.4],foot:[.13,.1,.36],knee:[.1,1,.6],toe:0},
   phone:{hip:[0,.6,0],lean:.04,head:.42,hand:[.09,.98,.32],elbow:[.7,-.8,-.1],foot:[.13,.1,.36],knee:[.1,1,.6],toe:0},
@@ -288,7 +294,7 @@ export class Rider{
 }
 
 // ---------- 탈것 ----------
-const _e=new T.Euler(0,0,0,'YXZ'),_q=new T.Quaternion(),_v=new T.Vector3(),_m=new T.Matrix4(),_one=new T.Vector3(1,1,1);
+const _e=new T.Euler(0,0,0,'YXZ'),_q=new T.Quaternion(),_v=new T.Vector3(),_m=new T.Matrix4(),_one=new T.Vector3(1,1,1),_s=new T.Vector3();
 class Vehicle{
   // 터보 차고의 도색: 몸에서 가장 넓은 또렷한 색을 고른 색으로 바꾸고 명암은 남긴다.
   repaint(hex){
@@ -320,8 +326,8 @@ export class Rides{
   }
   // 한 등급의 탈것. 처음 쓸 때 만든다.
   of(kind,grade=0){
-    const key=kind+grade;let v=this.fleet.get(key);if(v)return v;const l=LIGHTS[kind][grade];
-    v=kind==='bike'?new Vehicle(this,key,bikeOf(grade),wheelOf(grade),2,bikeGlow(l),l?.strands??[[PINK,[-.2,1.15,-1.34],[-.07,1.09,-1.34]],[PINK,[.2,1.15,-1.34],[.07,1.09,-1.34]],[CYAN,[-.13,.05,-1.15],[.13,.05,-1.15]]])
+    const key=kind+grade;let v=this.fleet.get(key);if(v)return v;const wet=kind==='boat'||kind==='sub',l=(wet?WATER_LIGHTS:LIGHTS)[kind][grade];
+    v=wet?new Vehicle(this,key,(kind==='boat'?boatOf:subOf)(grade),propShape(),PROPS[kind][grade].length,waterGlow(l,kind==='sub'),l.strands):kind==='bike'?new Vehicle(this,key,bikeOf(grade),wheelOf(grade),2,bikeGlow(l),l?.strands??[[PINK,[-.2,1.15,-1.34],[-.07,1.09,-1.34]],[PINK,[.2,1.15,-1.34],[.07,1.09,-1.34]],[CYAN,[-.13,.05,-1.15],[.13,.05,-1.15]]])
       :new Vehicle(this,key,carOf(grade),podShape(),4,carGlow(l),l?.strands??[[PINK,[-.61,1.36,-1.9],[-.49,1.31,-1.9]],[PINK,[.61,1.36,-1.9],[.49,1.31,-1.9]],[CYAN,[-.93,.38,-1.4],[-.83,.35,-1.4]],[CYAN,[.93,.38,-1.4],[.83,.35,-1.4]]]);
     v.kind=kind;v.grade=grade;this.coat(v);this.fleet.set(key,v);return v;
   }
@@ -346,7 +352,7 @@ export class Rides{
     // 타지 않을 때도 사람과 재질을 준비해 두어, 처음 탈 때 멈칫하지 않게 한다.
     const high=this.gfx.quality==='high';if(!this.rider&&this.library.templates.has('player')){this.rider=new Rider(this.library,this.scan);this.of('bike',s.pick?.bike).frame.add(this.rider.root);}
     if(this.high!==high){this.high=high;for(const v of this.fleet.values())this.coat(v);}
-    if(s.pick&&!s.kind)for(const k in s.pick)if(!this.fleet.has(k+s.pick[k])){this.of(k,s.pick[k]);break;} // 부르기 전에 미리 만든다
+    if(s.pick&&!s.kind)for(const k in s.pick)if((k==='bike'||k==='car'||s.shore)&&!this.fleet.has(k+s.pick[k])){this.of(k,s.pick[k]);break;} // 부르기 전에 미리 만든다
     if(this.rider&&(s.kind||!this.rider.actor)){this.rider.dress(s.appearance);this.rider.sit(s.kind||'bike');this.rider.update(high,this.world.matOpaque.color,0,0,this.time);}
     if(this.crash&&!s.kind){}else if(s.kind!==this.kind){this.kind=s.kind;if(s.kind)this.mount(s);else if(this.now){this.leaving=this.time;if(this.rider)this.rider.root.visible=false;}}
     const v=this.now;if(!v)return;if(this.crash){this.paint.basic.color.copy(this.world.matOpaque.color);this.tumble(dt);return;}this.paint.basic.color.copy(this.world.matOpaque.color);this.moving.basic.color.copy(this.world.matOpaque.color);
@@ -357,7 +363,18 @@ export class Rides{
   mount(s){this.clear();this.kind=s.kind;const v=this.now=this.of(s.kind,s.grade);v.visible=true;v.trail.reset();this.speed=s.speed;this.yaw=s.heading;this.px=s.x;this.pz=s.z;this.py=s.y;if(this.rider){v.frame.add(this.rider.root);this.rider.root.visible=true;}}
   // 내리면 위에서 아래로 흩어진다.
   fade(v){const k=(this.time-this.leaving)/FADE;if(k>=1){this.clear();return;}this.scan.uScan.value=this.py+2.3-k*2.5;v.uniforms.uShow.value=v.tail.value=1-k;}
+  // 배는 물결을 타고 뱃머리를 들며, 잠수정은 가는 쪽으로 몸을 기울인다.
+  sail(dt,s,v){
+    const boat=s.kind==='boat',calm=this.calm.value,speed=s.speed||0,turn=clamp(s.turn||0,-1,1),fast=clamp(Math.abs(speed)/24,0,1),t=this.time,{root,tilt,frame,spin}=v;if(Math.hypot(s.x-this.px,s.y-this.py,s.z-this.pz)>10)v.trail.reset();this.px=s.x;this.py=s.y;this.pz=s.z;
+    const pull=dt>0?clamp((speed-this.speed)/dt/22,-1,1):0;this.speed=speed;this.push+=(pull-this.push)*ease(dt,5);this.boost+=((s.boost?1:0)-this.boost)*ease(dt,s.boost?9:5);this.brake+=((pull*Math.sign(speed||1)<-.12?1:0)-this.brake)*ease(dt,14);this.climb+=((s.climb||0)-this.climb)*ease(dt,8);
+    const swell=calm?0:boat?Math.sin(t*1.5+s.x*.12+s.z*.09)*.07+Math.sin(t*2.7+s.z*.2)*.03+fast*Math.sin(t*9)*.025:Math.sin(t*1.1)*.05,slope=Math.atan2(this.climb,Math.max(5,Math.abs(speed)))*Math.sign(speed||1);
+    this.roll+=((boat?turn*.3*(.3+.7*fast):turn*.4)-this.roll)*ease(dt,5);this.pitch+=((boat?fast*.11+this.push*.1+this.boost*.05:slope*.7+this.push*.05)-this.pitch)*ease(dt,4);
+    root.position.set(s.x,s.y+swell+(boat?fast*.12:0),s.z);root.rotation.y=s.heading;tilt.rotation.set(this.pitch+(calm?0:Math.sin(t*1.3+1)*.02*(1-fast)),0,this.roll+(calm?0:Math.sin(t*1.1)*.03*(1-fast*.7)));this.spun=(this.spun+(6+Math.abs(speed)*1.3)*Math.sign(speed||1)*dt)%(Math.PI*2);
+    PROPS[s.kind][v.grade].forEach(([x,y,f,r],i)=>{_e.set(0,0,this.spun*(i?-1:1));spin.setMatrixAt(i,_m.compose(_v.set(x,y,-f),_q.setFromEuler(_e),_s.setScalar(r)));});spin.instanceMatrix.needsUpdate=true;v.uniforms.uLow.value=0;v.uniforms.uBoost.value=this.boost*(calm?.7:1);this.scan.uBrake.value=.55+this.brake*.95;this.scan.uHot.value=.55+this.boost*.6;
+    v.root.updateMatrixWorld(true);v.trail.push(v.frame.matrixWorld,this.time,clamp((Math.abs(speed)-1.5)/9,0,1)*(1+this.boost*.35));v.tail.value=calm?.65:1;this.rider?.update(this.high,this.world.matOpaque.color,turn,-this.roll,this.time);
+  }
   move(dt,s,v){
+    if(s.kind==='boat'||s.kind==='sub'){this.sail(dt,s,v);return;}
     const bike=s.kind==='bike',calm=this.calm.value,speed=s.speed||0,turn=clamp(s.turn||0,-1,1),fast=clamp(Math.abs(speed)/(bike?16:24),0,1),climb=s.climb||0;
     if(Math.hypot(s.x-this.px,s.y-this.py,s.z-this.pz)>10)v.trail.reset();this.px=s.x;this.py=s.y;this.pz=s.z;
     // 앞뒤 힘은 조금 뒤늦게 따라온다. 빨라지면 뒤로, 멈추면 앞으로 쏠린다.
@@ -391,12 +408,12 @@ export class Rides{
 }
 
 // 가게 지붕에서 도는 진열품. 구역마다 다른 탈것이다.
-const ON_SHOW=[['bike',1],['car',0],['bike',2],['car',1],['bike',3],['car',2],['car',3]];
+const ON_SHOW=[['bike',1],['car',0],['bike',2],['car',1],['bike',3],['car',2],['car',3],['bike',0],['boat',1],['boat',0],['sub',0],['sub',1],['boat',3]];
 export class Showcase{
   constructor(gfx,region){
-    const [kind,i]=ON_SHOW[(region-1)%ON_SHOW.length],bike=kind==='bike',u={uScan:{value:1e6},uBrake:{value:.6},uHot:{value:.7}},spots=bike?[[0,WHEEL,AXLE],[0,WHEEL,-AXLE]]:PODS,part=bike?wheelOf(i):podShape();
-    this.paint=new Paint(gfx,u,'body');this.shapes=[bike?bikeOf(i):carOf(i),part];this.root=new T.Group();this.turn=new T.Group();this.turn.scale.setScalar(bike?1.05:.82);this.root.add(this.turn);
-    this.meshes=[this.shapes[0],...spots.map(()=>part)].map((g,k)=>{const m=new T.Mesh(g,this.paint.basic);if(k){const [x,y,f]=spots[k-1];m.position.set(x,y,-f);}this.turn.add(m);return m;});
+    const [kind,i]=ON_SHOW[(region-1)%ON_SHOW.length],bike=kind==='bike',wet=kind==='boat'||kind==='sub',u={uScan:{value:1e6},uBrake:{value:.6},uHot:{value:.7}},spots=wet?PROPS[kind][i]:bike?[[0,WHEEL,AXLE],[0,WHEEL,-AXLE]]:PODS,part=wet?propShape():bike?wheelOf(i):podShape();
+    this.paint=new Paint(gfx,u,'body');this.shapes=[kind==='boat'?boatOf(i):kind==='sub'?subOf(i):bike?bikeOf(i):carOf(i),part];this.root=new T.Group();this.turn=new T.Group();this.turn.scale.setScalar(bike?1.05:wet?.62:.82);this.root.add(this.turn);
+    this.meshes=[this.shapes[0],...spots.map(()=>part)].map((g,k)=>{const m=new T.Mesh(g,this.paint.basic);if(k){const [x,y,f,size=1]=spots[k-1];m.position.set(x,y,-f);if(wet)m.scale.setScalar(size);}this.turn.add(m);return m;});
   }
   update(time,light,high){this.turn.rotation.y=time*.5;const m=high?this.paint.high:this.paint.basic;this.paint.basic.color.copy(light);for(const q of this.meshes)q.material=m;}
   dispose(){for(const g of this.shapes)g.dispose();this.paint.basic.dispose();this.paint.high.dispose();}

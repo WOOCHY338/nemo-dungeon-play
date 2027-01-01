@@ -102,6 +102,11 @@ const ENGINES={
   // 으르렁거리는 엔진: 어긋난 톱니파 둘과 저음, 잘게 떠는 크기, 얇은 휘파람. bark는 폰 스피커에서도 들리는 가운데 음이다.
   bike(a){const out=a.level(0),low=a.filter('lowpass',700,out,2),mid=a.level(.5,out),bark=a.filter('bandpass',900,mid,.9),shake=a.level(.8);shake.connect(low);shake.connect(bark);const one=a.drone('sawtooth',62,shake,.4),two=a.drone('square',62.6,shake,.3),sub=a.drone('sine',31,out,.4),growl=a.drone('sine',13,shake.gain,.3),whine=a.drone('triangle',420,out,0);
     return {out,run(k,b,to,shift=1){const f=(62+k*120+b*34)*shift;to(one.freq,f);to(two.freq,f*1.012);to(sub.freq,f/2);to(growl.freq,12+k*26);to(growl.gain,.32-k*.16);to(low.frequency,600+k*1500+b*800);to(bark.frequency,700+k*900+b*400);to(mid.gain,.6+k*.5+b*.3);to(whine.freq,(380+k*900+b*260)*shift,.14);to(whine.gain,.02+k*.045+b*.02);to(out.gain,.07+k*.045+b*.02,.12);}};},
+  // 배: 통통거리는 낮은 엔진과 물을 가르는 소리. 잠수정: 웅웅거리는 모터와 느린 물소리
+  boat(a){const out=a.level(0),low=a.filter('lowpass',520,out,1.4),shake=a.level(.7,low),one=a.drone('sawtooth',50,shake,.45),two=a.drone('square',75,shake,.2),chug=a.drone('square',8,shake.gain,.35),wash=a.filter('bandpass',1100,out,.45),spray=a.level(.1,wash);a.loop(spray);
+    return {out,run(k,b,to,shift=1){const f=(50+k*64+b*18)*shift;to(one.freq,f);to(two.freq,f*1.5);to(chug.freq,7+k*17);to(low.frequency,480+k*900);to(spray.gain,.08+k*.55+b*.25);to(wash.frequency,800+k*900);to(out.gain,.09+k*.05,.12);}};},
+  sub(a){const out=a.level(0),low=a.filter('lowpass',420,out,2),one=a.drone('triangle',58,low,.6),two=a.drone('sine',87,low,.35),sway=a.drone('sine',.6,low.frequency,90),wash=a.filter('lowpass',360,out,1),flow=a.level(.3,wash);a.loop(flow);
+    return {out,run(k,b,to,shift=1){const f=(58+k*46+b*18)*shift;to(one.freq,f);to(two.freq,f*1.5);to(low.frequency,380+k*360);to(flow.gain,.25+k*.6);to(out.gain,.13+k*.05,.15);}};},
   // 트럭: 느리고 굵게 털털거리는 엔진
   truck(a){const out=a.level(0),low=a.filter('lowpass',650,out,1.5),shake=a.level(.7,low),one=a.drone('sawtooth',44,shake,.5),two=a.drone('square',66,shake,.25),knock=a.drone('square',9,shake.gain,.3),air=a.filter('bandpass',500,out,.5);a.loop(a.level(.35,air));
     return {out,run(k,b,to,shift=1){const f=(44+k*38)*shift;to(one.freq,f);to(two.freq,f*1.51);to(knock.freq,8+k*12);to(low.frequency,550+k*600);to(out.gain,.1+k*.05,.12);}};},
@@ -182,6 +187,7 @@ export const SOUNDS={
   flame:a=>{a.hiss(480,.55,{gain:.32,q:.5,rise:.06});a.synth(92,.5,{gain:.08,to:60});},
   vines:a=>{a.glitch(7,.04,{gain:.04,freq:300});a.tone(88,170,.25,{type:'triangle',gain:.34});a.hiss(850,.25,{gain:.18,q:.6});},
   ice:a=>{[1319,1568,1976].forEach((f,i)=>a.tone(f,f*.98,.3,{type:'triangle',gain:.06,delay:i*.045}));a.tone(80,40,.35,{gain:.42});a.hiss(3200,.3,{gain:.08,rise:.03});},
+  gun:a=>{a.zip(900,140,.16,{gain:.16});a.hiss(1400,.09,{gain:.16});a.synth(70,.16,{gain:.16,type:'sine',open:4});},
   zap:a=>{a.glitch(6,.034,{gain:.06,freq:700});a.synth(110,.26,{gain:.13,type:'square',open:12});},
   splash:a=>{a.hiss(700,.42,{gain:.32,q:.5});a.tone(120,48,.3,{gain:.4});},
   slam:a=>{a.thump({gain:.8,freq:56});a.synth(73,.5,{gain:.16,to:36});a.hiss(200,.35,{gain:.4,type:'lowpass'});},

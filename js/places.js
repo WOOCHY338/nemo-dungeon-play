@@ -1,16 +1,17 @@
 // places.js — 장소를 알아보게 하는 표시: 세상 끝의 경계, 던전 문의 빛, 화로, 던전 횃불, 방 사이 쇠창살, 나가는 문.
 // 게임 규칙은 서버가 정하고 여기서는 self.place에 맞춰 보여 주기만 한다.
 import * as T from '../lib/three.module.js';
-import { REGIONS,WORLD } from '../shared/regions.js';
+import { AREAS,WORLD } from '../shared/regions.js';
 import { dungeonOf } from '../shared/dungeons.js';
 import { TOWER_GATE,TOWER_DUNGEON } from '../shared/tower.js';
 import { CityDecor } from './cyber.js';
 import { wallsNear } from './city.js';
 import { updateScreens } from './screens.js';
-import { TOWNS } from '../shared/towns.js';
+import { townOf } from '../shared/towns.js';
 import { Keepers } from './keepers.js';
 import { Buildings } from './buildings.js';
 import { LightCity } from './light-view.js';
+import { BeomCity } from './beom-view.js';
 import { Telegraph } from './telegraph.js';
 const rgb=c=>new T.Color(Math.min(1,c[0]),Math.min(1,c[1]),Math.min(1,c[2]));
 // 빛나는 면: 가운데로 감겨 들어가는 빛의 소용돌이
@@ -36,33 +37,32 @@ export function sign(lines,{width=512,scale=4.4}={}){
 }
 const portalMesh=(color,w,h)=>new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({uniforms:{uTime:{value:0},uColor:{value:color},uCells:{value:new T.Vector2(w*4,h*4)},uAlpha:{value:.94}},vertexShader:UV_VERT,fragmentShader:PORTAL_FRAG,transparent:true,side:T.DoubleSide,toneMapped:false}));
 const BOX=new T.BoxGeometry(1,1,1),_o=new T.Object3D(),_c=new T.Color();
+// 큰 건물의 입구. 닫혀 있으면 붉은 레이저가 막고, 열리면 빛나는 문만 남는다.
+function grandGate(root,{x,y,z,facing:[fx,fz]},id,why){
+  const d=dungeonOf(id),g=new T.Group(),glow=portalMesh(new T.Color(),3,5),bars=new T.Group(),steel=new T.MeshBasicMaterial({color:0xff3b5c,toneMapped:false});g.position.set(x,y,z);g.rotation.y=Math.atan2(fx,fz);root.add(g);glow.position.set(0,2.5,-1.8);g.add(glow);
+  for(const h of[.6,1.6,2.6,3.6,4.6]){const b=new T.Mesh(BOX,steel);b.scale.set(3,.14,.14);b.position.set(0,h,-1.45);bars.add(b);}g.add(bars);
+  const name=text=>{const s=sign([d.name,text],{width:640,scale:7});s.position.set(0,6.6,-.6);g.add(s);return s;},open=name('권장 레벨 '+d.recommend),shut=name(why),set=on=>{bars.visible=shut.visible=!on;open.visible=on;glow.material.uniforms.uColor.value.setHex(on?d.colors.portal:0x3a0a1c);};
+  set(false);return {set,update(time){glow.material.uniforms.uTime.value=time;}};
+}
 // 구역 하나의 표시: 던전 문의 빛과 이름, 홀로그램, 간판, 김, 가게 주인. 들판에 처음 들어올 때 한 번 만들고, 멀어지면 숨긴다.
 class RegionView{
   constructor({scene,world,gfx,library,metal},r){
     this.r=r;this.root=new T.Group();scene.add(this.root);this.flames=null;
-    this.decor=new CityDecor({scene,world,gfx,metal});const {signs,screens}=wallsNear(world.gen,r,26),town=TOWNS[r.id-1],face=town.at(4.2,-6.5);this.decor.field(r,{signs:[...townSigns(r.id),...signs],screens:[{x:face.x,y:face.y+9.6,z:face.z,f:[-town.out[0],-town.out[1]],w:1.95,h:2.9,channel:r.id},...screens]});
+    this.decor=new CityDecor({scene,world,gfx,metal});const {signs,screens}=wallsNear(world.gen,r,26),town=townOf(r.id),face=town.at(4.2,-6.5);this.decor.field(r,{signs:[...townSigns(r.id),...signs],screens:[{x:face.x,y:face.y+9.6,z:face.z,f:[-town.out[0],-town.out[1]],w:1.95,h:2.9,channel:r.id},...screens]});
     this.keepers=new Keepers({scene,world,library,sign,metal});this.keepers.show(r.id);
     const d=dungeonOf(r.id),[fx,fz]=r.gate.facing,p=this.portal=portalMesh(new T.Color(d.colors.portal),3,5);p.position.set(r.gate.x-fx*1.8,r.gate.y+2.5,r.gate.z-fz*1.8);p.rotation.y=Math.atan2(fx,fz);this.root.add(p);
     const s=sign([d.name,'권장 레벨 '+d.recommend]);s.position.set(r.gate.x-fx*1,r.gate.y+10,r.gate.z-fz*1);this.root.add(s);
-    this.tower=null;if(r.id===1)this.buildTower();
+    this.tower=null;if(r.id===1)this.tower=grandGate(this.root,TOWER_GATE,TOWER_DUNGEON,'던전 여섯 곳을 깨면 열려요');
     if(r.camp.radius)this.fire(r.camp.x,r.camp.y+.9,r.camp.z);
   }
-  // 가장 높은 건물의 입구. 닫혀 있으면 붉은 레이저가 막고, 열리면 빛나는 문만 남는다.
-  buildTower(){
-    const {x,y,z,facing:[fx,fz]}=TOWER_GATE,d=dungeonOf(TOWER_DUNGEON),g=new T.Group();g.position.set(x,y,z);g.rotation.y=Math.atan2(fx,fz);this.root.add(g);
-    const glow=portalMesh(new T.Color(),3,5);glow.position.set(0,2.5,-1.8);g.add(glow);
-    const bars=new T.Group(),steel=new T.MeshBasicMaterial({color:0xff3b5c,toneMapped:false});for(const h of[.6,1.6,2.6,3.6,4.6]){const b=new T.Mesh(BOX,steel);b.scale.set(3,.14,.14);b.position.set(0,h,-1.45);bars.add(b);}g.add(bars);
-    const name=(text,on)=>{const s=sign([d.name,text],{width:640,scale:7});s.position.set(0,6.6,-.6);s.visible=on;g.add(s);return s;};
-    this.tower={glow,bars,open:name('권장 레벨 '+d.recommend,false),shut:name('던전 여섯 곳을 깨면 열려요',true)};this.setTower(false);
-  }
-  setTower(on){const t=this.tower;if(!t)return;t.bars.visible=t.shut.visible=!on;t.open.visible=on;t.glow.material.uniforms.uColor.value.setHex(on?dungeonOf(TOWER_DUNGEON).colors.portal:0x3a0a1c);}
+  setTower(on){this.tower?.set(on);}
   // 홀로그램 조각: 올라가며 하늘색에서 분홍으로 바뀌고 작아진다.
   fire(x,y,z){
     const m=this.flames=new T.InstancedMesh(new T.OctahedronGeometry(.62,0),new T.MeshBasicMaterial({toneMapped:false}),12);m.position.set(x,y,z);m.setColorAt(0,_c.set(0xffffff));m.boundingSphere=new T.Sphere(new T.Vector3(0,.7,0),1.5);this.root.add(m);
   }
   set visible(on){if(this.shown===on)return;this.shown=on;this.root.visible=this.root.matrixWorldAutoUpdate=this.keepers.visible=this.decor.visible=on;}
   update(time,camera,eye){
-    this.decor.update(time,camera);this.keepers.update(time,eye);this.portal.material.uniforms.uTime.value=time;if(this.tower)this.tower.glow.material.uniforms.uTime.value=time;
+    this.decor.update(time,camera);this.keepers.update(time,eye);this.portal.material.uniforms.uTime.value=time;this.tower?.update(time);
     const m=this.flames;if(!m)return;
     for(let i=0;i<12;i++){const turn=i*2.4,k=(time*.75+i/12)%1,r=.3*(1-k*.75),s=.42*(1-k)+.06;_o.position.set(Math.cos(turn+k*2)*r,k*1.35,Math.sin(turn+k*2)*r);_o.scale.setScalar(s);_o.rotation.y=turn+k*3;_o.updateMatrix();m.setMatrixAt(i,_o.matrix);m.setColorAt(i,_c.setHSL(.52+.38*k,.95,.62-.1*k));}
     m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true;
@@ -70,15 +70,16 @@ class RegionView{
 }
 // 도시 안 건물에 매다는 간판. 머리에 걸리지 않게 높이 단다.
 function townSigns(id){
-  const t=TOWNS[id-1];return [[-4.6,-6,6.4,0,1],[5.6,-4.05,10.5,0,1]].filter(([u])=>!t.plaza||u>0).map(([u,v,h,a,b],i)=>{const p=t.at(u,v);return {x:p.x,y:p.y+h,z:p.z,f:[a*t.out[0]+b*t.side[0],a*t.out[1]+b*t.side[1]],text:id*5+i*3,size:.8};});
+  const t=townOf(id);return [[-4.6,-6,6.4,0,1],[5.6,-4.05,10.5,0,1]].filter(([u])=>!t.plaza||u>0).map(([u,v,h,a,b],i)=>{const p=t.at(u,v);return {x:p.x,y:p.y+h,z:p.z,f:[a*t.out[0]+b*t.side[0],a*t.out[1]+b*t.side[1]],text:id*5+i*3,size:.8};});
 }
 const SHOW=100,HIDE=125; // 구역 원의 가장자리까지 이만큼 가까우면 보이고, 이만큼 멀어지면 숨긴다.
 export class Places{
   constructor({scene,world,gfx,camera,library}){
-    Object.assign(this,{scene,world,gfx,camera,library});this.decor=new CityDecor({scene,world,gfx});this.root=new T.Group();scene.add(this.root);this.time=0;this.key='';this.bars=[];this.portals=[];this.exit=null;this.edge=null;this.views=new Map();this.towerOpen=false;this.buildings=new Buildings({scene,world,gfx});this.light=null;
+    Object.assign(this,{scene,world,gfx,camera,library});this.decor=new CityDecor({scene,world,gfx});this.root=new T.Group();scene.add(this.root);this.time=0;this.key='';this.bars=[];this.portals=[];this.exit=null;this.edge=null;this.views=new Map();this.towerOpen=false;this.buildings=new Buildings({scene,world,gfx});this.light=this.beom=null;this.hqOpen=false;
   }
   // 마지막 던전의 문을 열거나 닫은 모습으로 바꾼다. 구역 표시가 아직 없으면 기억했다가 만들 때 쓴다.
   setTower(open){if(this.towerOpen===!!open)return;this.towerOpen=!!open;this.views.get(1)?.setTower(this.towerOpen);}
+  setHq(open){if(this.hqOpen===!!open)return;this.hqOpen=!!open;this.beom?.setHq(this.hqOpen);}
   portal(color,w,h){const m=portalMesh(color,w,h);this.portals.push(m);return m;}
   clear(){this.root.traverse(o=>{if(o.geometry&&o.geometry!==BOX&&!o.isSprite)o.geometry.dispose();if(o.material){o.material.map?.dispose();o.material.dispose();}o.dispose?.();});this.root.clear();this.bars=[];this.portals=[];this.exit=null;this.edge=null;for(const v of this.views.values())v.visible=false;}
   // 들판과 던전을 오갈 때 한 번 만든다. 들판은 어디나 이어져 있어서 구역이 바뀌어도 그대로다.
@@ -88,8 +89,12 @@ export class Places{
   }
   field(){
     this.decor.outdoor();
-    this.edge=new T.Mesh(new T.CylinderGeometry(WORLD.radius+.4,WORLD.radius+.4,60,360,1,true),new T.ShaderMaterial({uniforms:{uTime:{value:0},uEye:{value:new T.Vector3()},uTurns:{value:WORLD.radius*2}},vertexShader:EDGE_VERT,fragmentShader:EDGE_FRAG,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}));
-    this.edge.position.set(WORLD.x,64,WORLD.z);this.root.add(this.edge);
+    // 두 섬을 함께 두르는 긴 고리. 둥근 통을 반으로 갈라 사이를 곧게 잇는다.
+    const R=WORLD.radius+.4,L=WORLD.x1-WORLD.x0,all=Math.PI*2*R+2*L,g=new T.BufferGeometry(),p=[],u=[],idx=[],at=(x,z,s)=>{for(const y of[-30,30]){p.push(x,y,z);u.push(s/all,y>0?1:0);}};
+    for(let i=0;i<=180;i++){const a=-Math.PI/2+i/180*Math.PI;at(WORLD.x1+Math.cos(a)*R,Math.sin(a)*R,R*(a+Math.PI/2));}for(let i=0;i<=180;i++){const a=Math.PI/2+i/180*Math.PI;at(WORLD.x0+Math.cos(a)*R,Math.sin(a)*R,R*(a+Math.PI/2)+L);}at(WORLD.x1,-R,all);
+    for(let i=0;i<p.length/6-1;i++){const k=i*2;idx.push(k,k+1,k+2,k+2,k+1,k+3);}g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));g.setIndex(idx);
+    this.edge=new T.Mesh(g,new T.ShaderMaterial({uniforms:{uTime:{value:0},uEye:{value:new T.Vector3()},uTurns:{value:Math.round(all/3.14)}},vertexShader:EDGE_VERT,fragmentShader:EDGE_FRAG,transparent:true,side:T.DoubleSide,depthWrite:false,toneMapped:false}));this.edge.frustumCulled=false;
+    this.edge.position.set(0,64,WORLD.z);this.root.add(this.edge);
   }
   dungeon(d){
     this.decor.dungeon(d);
@@ -113,18 +118,20 @@ export class Places{
     return ()=>{for(const o of culled)o.frustumCulled=true;this.scene.remove(mark.root);a.dispose();};
   }
   // 탈것이 하늘을 나는 차에 부딪혔는가
-  hit(p){if(this.light?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<1.7)return true;}return false;}
+  hit(p){if(this.light?.hit(p)||this.beom?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<1.7)return true;}return false;}
   update(dt,place,eye){
-    this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.camera.updateMatrixWorld();this.buildings.update(this.time,eye,!!this.edge,this.camera);if(this.light)this.light.visible=!!this.edge&&this.light.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
+    this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.camera.updateMatrixWorld();this.buildings.update(this.time,eye,!!this.edge,this.camera);for(const c of[this.light,this.beom])if(c)c.visible=!!this.edge&&c.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
     if(this.edge){
       this.edge.material.uniforms.uTime.value=this.time;this.edge.material.uniforms.uEye.value.copy(eye);this.edge.position.y=eye.y;let made=false;
       // 돌아다니다 만들면 화면이 멈칫하므로, 불러오는 화면이 떠 있는 첫 몇 프레임에 하나씩 모두 만들어 둔다.
-      for(const r of REGIONS){
+      for(const r of AREAS){
         const d=Math.hypot(eye.x-r.center.x,eye.z-r.center.z)-r.radius;let v=this.views.get(r.id);
         if(!v&&!made){made=true;v=new RegionView({scene:this.scene,world:this.world,gfx:this.gfx,library:this.library,metal:this.decor.metal},r);v.setTower(this.towerOpen);this.views.set(r.id,v);}
         if(!v)continue;v.visible=d<(v.shown?HIDE:SHOW);if(v.shown)v.update(this.time,this.camera,eye);
       }
       if(!made&&!this.light&&this.library.templates.size){made=true;this.light=new LightCity({scene:this.scene,world:this.world,gfx:this.gfx,library:this.library,metal:this.decor.metal,sign,townSigns});}
+      if(!made&&!this.beom&&this.library.templates.size){made=true;this.beom=new BeomCity({scene:this.scene,world:this.world,gfx:this.gfx,library:this.library,metal:this.decor.metal,sign,townSigns,grandGate});this.beom.setHq(this.hqOpen);}
+      if(this.beom?.shown)this.beom.update(this.time,this.camera,eye);
       if(this.light?.shown)this.light.update(this.time,this.camera,eye);
       if(!made&&!this.warm){this.warm=true;this.cool=this.warmUp();}
     }

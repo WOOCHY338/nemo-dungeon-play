@@ -7,7 +7,8 @@ import { mergeGeometries } from '../lib/addons/utils/BufferGeometryUtils.js';
 import { paved,lift } from '../shared/pavement.js';
 import { ROADS,alongWay,roadHits,postAt } from '../shared/roads.js';
 import { HIGHWAYS,RING,highwayHits } from '../shared/highway.js';
-import { REGIONS } from '../shared/regions.js';
+import { AREAS } from '../shared/regions.js';
+import { BEOM,beomGap } from '../shared/beom-city.js';
 import { LIGHT,lightGap } from '../shared/light-city.js';
 import { isSolid } from './blocks.js';
 import { METAL } from './cyber.js';
@@ -17,6 +18,7 @@ import { OUTFIT_SHADE } from './player-style.js';
 import { carCrashAt,rideSpec } from '../shared/vehicles.js';
 import { Kit,Paint,Rider,NEON,BRAKE,WHEEL,AXLE,bikeShape,wheelShape } from './rides.js';
 import { CARS,truckShape,alloyShape } from './car-models.js';
+const CAMPS=[...AREAS,LIGHT,BEOM].map(r=>r.camp);
 
 const WAYS=[...ROADS,...HIGHWAYS],MAX_CARS=36,STREET=[11,18],CROWD=[20,36],MAX_WALKERS=54,TOWN_WALK=9.5;
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=(dt,k)=>1-Math.exp(-dt*k),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),any=list=>list[Math.random()*list.length|0],mod=(a,m)=>((a%m)+m)%m;
@@ -91,7 +93,7 @@ export class Traffic{
   // s: {on: 필드에 있는가, run: 시간이 흐르는가, pos, riding: 탈것에 탔는가, train: 탄 열차 번호나 -1, clock: 열차 시각, eye: 카메라}
   update(dt,{on,run,pos,riding,train=-1,clock=0,eye}){
     if(!this.meshes){if(!this.library.templates.has('player'))return;this.build();}
-    const high=this.gfx.quality==='high',busy=this.busy=lightGap(pos.x,pos.z)<30,bodies=(busy?CROWD:STREET)[high?1:0];if(this.count<(high?MAX_WALKERS:28))this.makeBody();
+    const high=this.gfx.quality==='high',busy=this.busy=lightGap(pos.x,pos.z)<30||beomGap(pos.x,pos.z)<30,bodies=(busy?CROWD:STREET)[high?1:0];if(this.count<(high?MAX_WALKERS:28))this.makeBody();
     this.near={};if(!on){if(this.at||this.cars.length)this.clear();return;}
     this.visible=true;this.metro.read(clock);this.riding=riding;if(!run&&this.at)dt=0;this.time+=dt;
     // 순간 이동했으면 새 자리에서 처음부터 채운다.
@@ -112,7 +114,7 @@ export class Traffic{
       const roll=Math.random(),kind=roll<.45?'bike':roll<.82?'car':'truck',fast=kind!=='truck'&&Math.random()<.5,lane=laneOf(way,fast)*dir;alongWay(way,p.s,_p);const yaw=dir>0?_p.yaw:wrap(_p.yaw+Math.PI);
       const top=KINDS[kind].top*(.85+Math.random()*.3);this.cars.push({id:Math.random(),kind,way,dir,fast,s:p.s,x:_p.x+Math.cos(_p.yaw)*lane,z:_p.z-Math.sin(_p.yaw)*lane,y:smoothY(way,p.s),yaw,roll:0,pitch:0,spin:0,speed:top*.8,top,tint:any(TINTS),crew:Math.random()*6|0,stuck:0,wait:0});
     }
-    const camp=[...REGIONS,LIGHT].map(r=>r.camp).find(c=>Math.hypot(c.x-x,c.z-z)<far*.8),inTown=this.walkers.filter(w=>w.camp).length,townies=camp?Math.ceil(bodies*.55):0;
+    const camp=CAMPS.find(c=>Math.hypot(c.x-x,c.z-z)<far*.8),inTown=this.walkers.filter(w=>w.camp).length,townies=camp?Math.ceil(bodies*.55):0;
     for(let tries=fresh?200:12,town=inTown;tries--&&this.idle.length&&this.walkers.filter(w=>!w.metro).length<bodies;){
       const w={x:0,y:0,z:0,yaw:Math.random()*6.28,speed:0,pace:1.15+Math.random()*.6,phase:Math.random(),camp:null,goal:null,pause:0,talked:-99,blocked:0,lost:false};
       if(town<townies&&(fresh||tries%3===0)){const a=Math.random()*6.28,d=3+Math.random()*6;w.x=camp.x+Math.cos(a)*d;w.z=camp.z+Math.sin(a)*d;w.y=camp.y;w.camp=camp;}
