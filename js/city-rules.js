@@ -1,7 +1,9 @@
 // city-rules.js — 라이트 시티에서만 하는 일의 규칙: 네온칩, 의체, 음료, 오락, 배달, 현상금, 레이스, 데이터 조각, 투기장 상금. solo-game.js가 부르고 저장은 data.city에 들어간다.
-import { REGIONS,zoneOf } from '../shared/regions.js';
+import { AREAS,regionOf,zoneOf } from '../shared/regions.js';
 import { VENUES,venueOf,spotNear } from '../shared/light-venues.js';
 import { IMPLANTS,IMPLANT_COST,IMPLANT_MAX,TREATS,REST,PETS,PAINTS,PAINT_COST,GOLD_PAINT,RACE,GAMES,GAME_MAX,SHARD_CHIPS,MILESTONES,inCityLimits } from '../shared/city-life.js';
+import { RIDE_KINDS } from '../shared/vehicles.js';
+import { orbs } from '../shared/tower.js';
 import { SHARDS } from './light-props.js';
 const flat=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z),fail=text=>{throw Error(text);},SEC=60;
 export class CityRules{
@@ -11,7 +13,8 @@ export class CityRules{
   tell(title,text,sound='found'){this.news={n:++this.count,title,text,sound};}
   mod(kind){return this.buff?.mod[kind]??0;}
   // 의체와 음료로 바뀐 능력치
-  shape(s){const m=this.data.implants,up=k=>m[k]*IMPLANTS[k].gain;this.game.body.swift=up('legs')+this.mod('speed');return {...s,maxHp:Math.round(s.maxHp*(1+up('heart')+this.mod('hp'))),attack:s.attack*(1+up('arms')+this.mod('attack')),armor:s.armor*(1+up('skin')+this.mod('armor'))};}
+  shape(s){const m=this.data.implants,up=k=>m[k]*IMPLANTS[k].gain,orb=orbs(this.game.data.done)*.06; // 수호 구슬은 하나마다 체력과 공격을 6% 올린다
+    this.game.body.swift=up('legs')+this.mod('speed');return {...s,maxHp:Math.round(s.maxHp*(1+up('heart')+orb+this.mod('hp'))),attack:s.attack*(1+up('arms')+orb+this.mod('attack')),armor:s.armor*(1+up('skin')+this.mod('armor'))};}
   drink(name,time,mod){this.buff=time?{name,mod,until:this.game.tick+time*SEC}:this.buff;}
   pay(n){if(this.data.chips<n)fail('네온칩이 모자라요. 오락실, 배달, 레이스로 모을 수 있어요.');this.data.chips-=n;}
   cash(n){if(this.game.data.gold<n)fail('크레딧이 모자라요.');this.game.data.gold-=n;}
@@ -49,10 +52,10 @@ export class CityRules{
       case 'sleep':need('hotel','sleep');this.cash(REST.price);this.drink('푹 쉼',REST.time,REST.mod);g.refresh();g.hp=g.progress.maxHp;break;
       case 'buy-pet':need('arcade','shop');if(!Object.hasOwn(PETS,id))fail('없는 상품이에요.');if(!d.pets.includes(id)){this.pay(PETS[id].price);d.pets.push(id);}d.pet=id;break;
       case 'pet':if(!d.pets.includes(id))fail('아직 없는 친구예요.');d.pet=id;break;
-      case 'paint':{need('garage','shop');const [ride,i]=Array.isArray(id)?id:[];if(!['bike','car'].includes(ride)||!PAINTS[i])fail('없는 색이에요.');if(!d.paints[i]){if(i===GOLD_PAINT)fail('데이터 조각을 모두 찾으면 열려요.');this.pay(PAINT_COST);d.paints[i]=true;}d.paint[ride]=i;break;}
+      case 'paint':{need('garage','shop');const [ride,i]=Array.isArray(id)?id:[];if(!RIDE_KINDS.includes(ride)||!PAINTS[i])fail('없는 색이에요.');if(!d.paints[i]){if(i===GOLD_PAINT)fail('데이터 조각을 모두 찾으면 열려요.');this.pay(PAINT_COST);d.paints[i]=true;}d.paint[ride]=i;break;}
       case 'score':{if(!s||s.act!=='game'||s.game!==id||!Number.isFinite(score))fail('오락기 앞으로 가 주세요.');score=Math.max(0,Math.floor(score));const best=score>d.best[id],pay=Math.min(GAME_MAX,Math.floor(score/GAMES[id].per))+(best&&score?3:0);if(best)d.best[id]=score;d.chips+=pay;g.refresh();return {pay,best};}
       case 'bounty':{
-        need('bar','bounty');if(this.event)fail('하던 일을 먼저 끝내 주세요.');const level=g.progress.level,open=REGIONS.filter(r=>g.data.found[r.id-1]),r=open.reduce((a,b)=>Math.abs((b.levels[0]+b.levels[1])/2-level)<Math.abs((a.levels[0]+a.levels[1])/2-level)?b:a),n=6+Math.floor(g.random()*4);
+        need('bar','bounty');if(this.event)fail('하던 일을 먼저 끝내 주세요.');const level=g.progress.level,open=AREAS.filter(r=>g.data.found[r.id-1]),r=open.reduce((a,b)=>Math.abs((b.levels[0]+b.levels[1])/2-level)<Math.abs((a.levels[0]+a.levels[1])/2-level)?b:a),n=6+Math.floor(g.random()*4);
         this.event={kind:'bounty',zone:r.id,left:n,total:n,pay:n*5};break;}
       case 'delivery':{
         need('ramen','delivery');if(this.event)fail('하던 일을 먼저 끝내 주세요.');const to=VENUES.filter(v=>v.id!=='ramen'&&flat(v.door,g.body.pos)>45),v=to[Math.floor(g.random()*to.length)],far=flat(v.door,g.body.pos);
@@ -66,7 +69,7 @@ export class CityRules{
     const e=this.event,tick=this.game.tick;let goal=null;
     if(e?.kind==='race')goal={text:e.at?`레이스 ${((tick-e.from)/SEC).toFixed(0)}초, 문 ${e.at}/${RACE.gates.length}`:'첫 번째 문을 지나면 시작해요',target:RACE.gates[e.at]};
     else if(e?.kind==='delivery')goal={text:`${e.name}에 라면 배달, ${Math.max(0,Math.ceil((e.until-tick)/SEC))}초 남음`,target:e.target};
-    else if(e?.kind==='bounty'){const r=REGIONS[e.zone-1];goal={text:`현상금: ${r.name}에서 몬스터 ${e.left}마리`,target:this.game.place.region===e.zone?null:r.camp,zone:e.zone};}
+    else if(e?.kind==='bounty'){const r=regionOf(e.zone);goal={text:`현상금: ${r.name}에서 몬스터 ${e.left}마리`,target:this.game.place.region===e.zone?null:r.camp,zone:e.zone};}
     else if(this.mark>=0&&!this.data.found[this.mark])goal={text:'망원경으로 본 데이터 조각',target:SHARDS[this.mark]};
     return {goal,event:e?.kind??'',gate:e?.kind==='race'?e.at:-1,mark:this.mark,news:this.news,buff:this.buff?{name:this.buff.name,left:Math.ceil((this.buff.until-tick)/SEC)}:null};
   }

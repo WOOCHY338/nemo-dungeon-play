@@ -4,7 +4,7 @@ import { townOf } from '../shared/towns.js';
 import { WEAPONS } from '../shared/arms.js';
 import { shape,METAL } from './cyber.js';
 import { Showcase } from './rides.js';
-const SIGNS={smith:'무기 사고팔기',store:'부품, 회복약',rides:'오토바이, 하늘 차'};
+const SIGNS={smith:'무기 사고팔기',store:'부품, 회복약',rides:'오토바이, 하늘 차, 배'};
 const bottles=()=>shape('bottles',p=>{[[-1.4,METAL.green],[-.95,METAL.purple],[-.5,METAL.amber],[.95,METAL.green],[1.4,METAL.purple]].forEach(([x,c],i)=>p.tube(x,.16,(i%2)*.16,.13,.3,c).tube(x,.38,(i%2)*.16,.05,.16,METAL.brass));});
 const tools=()=>shape('tools',p=>p.box(-1.2,.2,0,.5,.34,.3,METAL.iron).box(-1.2,.42,0,.78,.14,.34,METAL.iron).ring(1.2,.4,0,.28,.12));
 export class Keepers{

@@ -1,4 +1,4 @@
-// dungeons.js — 던전 일곱 개와 투기장의 모양·몬스터·우두머리·불빛. 서버 충돌, 클라이언트 화면, 시험이 같은 자료를 쓴다.
+// dungeons.js — 던전 열두 개와 투기장의 모양·몬스터·우두머리·불빛. 서버 충돌, 클라이언트 화면, 시험이 같은 자료를 쓴다.
 // 섬에서 보이지 않는 남쪽 바다 밖(z >= DUNGEON_Z)에 두고, 입구에서 +z 쪽으로 방이 이어진다. 같은 좌표를 여러 일행이 쓰고 서버가 일행을 나눈다.
 import {AIR,GRASS,DIRT,STONE,COBBLE,LOG,LEAVES,PLANKS,BRICK,SNOW,GRAVEL,STONE_BRICKS,CUT_SANDSTONE,GOLD,ICE,SAND,COAL_ORE,IRON_ORE,GOLD_ORE,DIAMOND_ORE,BASALT,MAGMA,SEA_BRICKS,CORAL,GLASS,CITY_WINDOW,CITY_ROOF,CITY_BRASS,CITY_GEAR,CITY_GREEN,CITY_PURPLE} from '../js/blocks.js';
 import {monsterSpec} from './catalog.js';
@@ -24,6 +24,15 @@ const THEMES={
   lamp:[1,.56,.26],ambient:[.42,.34,.33],fog:0x241009,portal:0xe8381c},
  temple:{wall:[[SEA_BRICKS,.8],[CUT_SANDSTONE,.1],[CORAL,.06],[COBBLE,.04]],floor:[[SAND,.62],[SEA_BRICKS,.38]],path:[[CUT_SANDSTONE,1]],pillar:CUT_SANDSTONE,beam:SEA_BRICKS,edge:SAND,rubble:CORAL,
   lamp:[.62,.95,.82],ambient:[.34,.43,.46],fog:0x0d2b31,portal:0x1fc4a4},
+ // 코리아 아일랜드: 잠긴 용궁, 대숲 아래의 도깨비 굴, 백호의 얼음굴, 무너진 궁궐
+ sunken:{wall:[[SEA_BRICKS,.6],[CUT_SANDSTONE,.14],[CORAL,.2],[GOLD,.06]],floor:[[SAND,.5],[SEA_BRICKS,.5]],path:[[GOLD,.3],[CUT_SANDSTONE,.7]],pillar:BRICK,beam:BRICK,edge:CORAL,rubble:CORAL,
+  lamp:[.5,.9,1],ambient:[.3,.42,.52],fog:0x0a2340,portal:0x35c8ff},
+ grove:{wall:[[DIRT,.3],[COBBLE,.2],[LEAVES,.3],[LOG,.2]],floor:[[GRASS,.5],[DIRT,.3],[COBBLE,.2]],path:[[PLANKS,1]],pillar:LOG,beam:LOG,edge:LEAVES,
+  lamp:[.5,1,.6],ambient:[.3,.42,.36],fog:0x0c2016,portal:0x54ff9c},
+ den:{wall:[[ICE,.3],[SNOW,.34],[STONE,.3],[CUT_SANDSTONE,.06]],floor:[[SNOW,.6],[STONE,.4]],path:[[CUT_SANDSTONE,1]],pillar:BRICK,beam:SNOW,edge:ICE,rubble:ICE,
+  lamp:[1,.7,.42],ambient:[.38,.43,.54],fog:0x1a2638,portal:0xffffff},
+ palace:{wall:[[BRICK,.6],[PLANKS,.2],[STONE_BRICKS,.2]],bands:{0:CITY_GREEN,6:CITY_BRASS},floor:[[STONE_BRICKS,.7],[CUT_SANDSTONE,.3]],path:[[BRICK,1]],pillar:BRICK,beam:CITY_GREEN,rubble:STONE_BRICKS,
+  lamp:[1,.72,.36],ambient:[.42,.35,.34],fog:0x241016,portal:0xffb02e},
  // bands: 벽을 일곱 칸마다 가로지르는 띠
  holo:{wall:[[BASALT,1]],bands:{1:CITY_BRASS,4:CITY_PURPLE,5:CITY_PURPLE},floor:[[BASALT,1]],path:[[CITY_BRASS,1]],pillar:CITY_BRASS,beam:CITY_PURPLE,edge:CITY_BRASS,rubble:CITY_GEAR,
   lamp:[1,.56,.86],ambient:[.42,.36,.52],fog:0x1c0a26,portal:0xff2e92},
@@ -62,6 +71,24 @@ const PLANS=[
  {id:8,name:'홀로 투기장',theme:'holo',x:480,recommend:1,shift:[0,0,0],rooms:[['mine-slime','cave-bat','acorn-ram','cave-bat'],['tunnel-archer','tunnel-archer','stone-guard','crystal-crab']],levels:[1,1],
   boss:{model:'stone-captain',name:'홀로 챔피언',level:1,hp:900,scale:1.9,minion:'cave-bat',order:['sweep','ring','slam','hop','sweep','vines','rush'],
    hint:'고리를 세울 때는 바로 곁에 붙으세요'},reward:{xp:40,first:0,gold:60}},
+ // 9~13: 코리아 아일랜드. 10, 11, 12의 우두머리가 수호 구슬을 하나씩 가지고 있고, 셋을 모으면 13이 열린다.
+ {id:9,name:'잠긴 용궁',theme:'sunken',x:600,recommend:31,shift:[-5,6,-5,0],rooms:[['net-crab','net-crab','lantern-jelly','lantern-jelly'],['iron-turtle','iron-turtle','net-crab','net-crab','lantern-jelly'],['tide-puffer','tide-puffer','iron-turtle','lantern-jelly','lantern-jelly']],levels:[30,30,31],
+  boss:{model:'iron-turtle',name:'용궁 거북장군',level:32,hp:4200,scale:2.9,minion:'lantern-jelly',order:['sweep','flames','slam','arms','leap','flames'],
+   hint:'물대포를 좌우로 뿜으니 반대쪽으로 피하세요'},reward:{xp:260,first:4200,gold:2800}},
+ {id:10,name:'도깨비 굴',theme:'grove',x:720,recommend:33,shift:[6,-5,6,0],rooms:[['ghost-flame','ghost-flame','dokkaebi','dokkaebi'],['bamboo-boar','bamboo-boar','ghost-flame','ghost-flame','mask-dancer'],['mask-dancer','mask-dancer','dokkaebi','dokkaebi','bamboo-boar']],levels:[32,33,33],
+  boss:{model:'dokkaebi',name:'도깨비 대장',level:34,hp:4700,scale:2.1,minion:'ghost-flame',order:['sweep','hop','slam','rain','sweep','hop'],
+   hint:'요술 방망이를 하늘에서 떨어뜨리니 계속 움직이세요'},reward:{xp:290,first:4600,gold:3100}},
+ {id:11,name:'백호의 얼음굴',theme:'den',x:840,recommend:36,shift:[-6,5,-6,0],rooms:[['moon-hare','moon-hare','snow-ram','snow-ram'],['stone-elder','stone-elder','moon-hare','moon-hare','snow-ram'],['tiger-cub','tiger-cub','stone-elder','snow-ram','snow-ram']],levels:[35,36,36],
+  boss:{model:'guard-tiger',look:'whitetiger',name:'백호',level:37,hp:5300,scale:1.5,minion:'tiger-cub',order:['sweep','rush','ring','sweep','leap','rush','vines'],
+   hint:'달려든 뒤에 오래 쉬니 그때 때리세요'},reward:{xp:320,first:5000,gold:3400}},
+ {id:12,name:'무너진 근정전',theme:'palace',x:960,recommend:39,shift:[5,-6,5,0],rooms:[['palace-guard','palace-guard','palace-archer','palace-archer'],['egg-ghost','egg-ghost','palace-guard','palace-archer','palace-archer'],['fire-haetae','fire-haetae','palace-guard','palace-guard','egg-ghost']],levels:[38,39,39],
+  boss:{model:'palace-guard',name:'그림자 대장군',level:40,hp:6000,scale:2,minion:'palace-archer',order:['sweep','rush','slam','vines','sweep','rain','ring'],
+   hint:'하늘에서 창이 떨어지면 붉은 자국 사이로 피하세요'},reward:{xp:350,first:5400,gold:3800}},
+ // 두 번째 방의 중간 우두머리가 빼앗긴 수호 호랑이 범이다. 쓰러지면 기억을 되찾는다(shared/story.js의 memory 장면).
+ {id:13,name:'기억 회사 본사',theme:'lab',x:1080,recommend:41,shift:[5,-5,0],rooms:[['palace-guard','palace-guard','palace-archer','palace-archer','fire-haetae'],['egg-ghost','egg-ghost']],levels:[40,40],
+  mid:{room:1,model:'guard-tiger',look:'beom',name:'기억을 잃은 범',level:41,hp:4200,scale:1.8,order:['sweep','rush','leap','sweep','ring','flames']},
+  boss:{model:'chairman',look:'chairman',name:'회장',level:42,hp:7600,scale:1.15,minion:'egg-ghost',order:['sweep','rain','rush','slam','hop','flames','ring','rain','arms','vines'],
+   hint:'범과 함께 싸우니 체력이 떨어지면 잠깐 물러나세요'},reward:{xp:420,first:7000,gold:7000}},
 ];
 // 던전 몬스터는 필드와 같은 종이라도 방 레벨에 맞춘다. 같은 레벨 필드 몬스터와 체력·경험치가 비슷하다.
 const hpAt=level=>30+6*level+.42*level*level,BODY={fast:.9,normal:1,heavy:1.15};
@@ -87,6 +114,8 @@ export const BOSS_ATTACKS=Object.freeze({
  flames:{range:9.5,half:.85,offset:.8,windup:64,recovery:110,power:1.1,times:3,pause:10,near:6},
  // 메가 문어: 다리를 여섯 방향으로 뻗고 다시 겨눠 한 번 더 뻗는다. 다리 사이가 안전하다.
  arms:{len:15,w:2,count:6,windup:80,recovery:110,power:1.3,times:2,pause:14,near:8},
+ // 코리아 아일랜드의 우두머리: 겨눈 사람과 그 둘레에 하늘에서 떨어진다. 자국 사이가 안전하다.
+ rain:{range:2.2,out:4.6,count:5,windup:86,recovery:80,power:1.4,times:2,pause:12},
 });
 // 방에 아무도 없어 우두머리가 제자리로 돌아갈 때 되찾는 체력의 비율
 export const BOSS_REST=.2;

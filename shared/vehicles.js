@@ -1,6 +1,6 @@
 // vehicles.js — 오토바이, 하늘 차, 기차를 탔을 때의 움직임. 서버 몫과 화면이 똑같이 부른다(Player.update가 부른다).
 // heading은 탈것이 향한 쪽이고 yaw는 보는 쪽이다. 탈것은 보는 쪽으로 정해진 빠르기만큼씩 돌아간다.
-import { isSolid } from '../js/blocks.js';
+import { isSolid, isLiquid, waterHeight } from '../js/blocks.js';
 import { trainAt, poseAt, insidePoint, solidInside, STATIONS, GATES, LIFT_B, stationPoint, TRAINS, TRAIN_HALF, CAR_HALF } from './rail.js';
 // 등급마다 빠르기(m/s)와 힘이 다르고, 크기는 같다. top은 그냥 달릴 때, boost는 Shift를 누를 때다. 빠르기 차이는 주로 boost에 두어 좁은 길에서도 몰 만하게 한다.
 // boost는 60(한 번에 한 칸)보다 작아야 벽을 뚫지 않는다. 등급의 순서는 저장에 들어가므로 바꾸지 않는다.
@@ -12,7 +12,26 @@ export const RIDES=Object.freeze({
  car:{name:'하늘 차',half:1.1,tall:1.7,grades:grades({half:1.1,tall:1.7,back:8},[
   {name:'일반 하늘 차',price:900,top:20,boost:27,gain:15,turn:2.1,lift:12},{name:'스포츠 하늘 차',price:2800,top:22,boost:33,gain:19,turn:2.3,lift:14},
   {name:'슈퍼 하늘 차',price:7500,top:25,boost:42,gain:25,turn:2.45,lift:17},{name:'하이퍼 하늘 차',price:18000,top:28,boost:54,gain:34,turn:2.6,lift:21}])},
+ boat:{name:'배',half:1.1,tall:1.9,grades:grades({half:1.1,tall:1.9,back:7},[
+  {name:'통통배',price:500,top:19,boost:27,gain:12,turn:1.9},{name:'스포츠 보트',price:2000,top:21,boost:33,gain:17,turn:2.1},
+  {name:'슈퍼 보트',price:6000,top:24,boost:42,gain:23,turn:2.3},{name:'하이퍼 거북선',price:15000,top:27,boost:52,gain:31,turn:2.45}])},
+ sub:{name:'잠수정',half:1.1,tall:1.7,grades:grades({half:1.1,tall:1.7,back:7},[
+  {name:'꼬마 잠수정',price:1200,top:17,boost:24,gain:12,turn:2,lift:8},{name:'스포츠 잠수정',price:3600,top:19,boost:30,gain:16,turn:2.2,lift:10},
+  {name:'슈퍼 잠수정',price:8500,top:22,boost:39,gain:22,turn:2.35,lift:12},{name:'하이퍼 고래',price:19000,top:25,boost:49,gain:30,turn:2.5,lift:15}])},
 });
+export const RIDE_KINDS=Object.freeze(Object.keys(RIDES));
+export const WATERCRAFT=Object.freeze(['boat','sub']);
+// 물에서 부르면 배를 타는 자리의 물높이. 발밑이나 앞 몇 칸 안에 배를 띄울 물이 있으면 그 자리를 준다. 없으면 null.
+export function waterNear(b,world,deep=2){
+ const y0=Math.floor(b.pos.y),fx=-Math.sin(b.yaw),fz=-Math.cos(b.yaw);
+ for(const d of[0,2,4,6,8,10])for(const a of[0,.5,-.5,1,-1,1.6,-1.6,2.4,-2.4,Math.PI]){
+  const c=Math.cos(a),s=Math.sin(a),x=b.pos.x+(fx*c-fz*s)*d,z=b.pos.z+(fz*c+fx*s)*d;let top=null;
+  for(let y=y0+2;y>=y0-7&&top===null;y--)if(isLiquid(world.getBlock(Math.floor(x),y,Math.floor(z)))&&!isLiquid(world.getBlock(Math.floor(x),y+1,Math.floor(z))))top=y+waterHeight(world.getBlock(Math.floor(x),y,Math.floor(z)));
+  if(top===null)continue;const wet=(q,w)=>{for(let h=0;h<2;h++)if(isSolid(world.getBlock(Math.floor(x+q),Math.floor(top+.1)+h,Math.floor(z+w))))return false;for(let k=1;k<=deep;k++)if(!isLiquid(world.getBlock(Math.floor(x+q),Math.floor(top-.5)-k+1,Math.floor(z+w))))return false;return true;};
+  if([[0,0],[1.3,1.3],[-1.3,1.3],[1.3,-1.3],[-1.3,-1.3]].every(([q,w])=>wet(q,w)))return {x,y:top,z};if(!d)break;
+ }
+ return null;
+}
 export const rideSpec=b=>RIDES[b.ride]?.grades[b.grade]??RIDES[b.ride]?.grades[0];
 // 저장에서 읽은 탈것: 가진 등급의 번호들과 부를 때 나오는 것. 등급이 없던 때의 저장(true)은 그때와 모습과 빠르기가 같은 스포츠까지 준다.
 export function readRides(rides,pick){
@@ -25,8 +44,16 @@ export const SKY=182; // 하늘 차가 올라갈 수 있는 높이
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a)),near=(v,to,step)=>v<to?Math.min(to,v+step):Math.max(to,v-step);
 // 가려는 쪽 벽까지의 거리(없으면 Infinity). 벽과 나란할수록 멀어지므로, 모서리가 들쭉날쭉한 난간을 비스듬히 스쳤는지 똑바로 박았는지 가린다.
 function ahead(b,world,dx,dz){for(let q=0;q<=b.hw*4+.4;q+=.12)for(const v of[0,-.2,.2])for(const h of[.5,1.4])if(isSolid(world.getBlock(Math.floor(b.pos.x+dx*q-dz*v),Math.floor(b.pos.y+h),Math.floor(b.pos.z+dz*q+dx*v))))return Math.max(q,b.hw);return Infinity;}
+// 배는 물결 위에 떠 있고, 잠수정은 뛰기로 떠오르고 대시로 가라앉는다. 물이 얕은 곳이나 뭍에 닿으면 멈출 뿐 부서지지 않는다.
+export const DRAFT=.35,SUB_TOP=1.05; // 수면에서 배 바닥까지, 잠수정이 떠 있을 때 바닥까지
+function float(b,dt,keys,world,r){
+ const top=b._waterTop(world);if(top===-Infinity){b.vel.y=Math.max(-30,b.vel.y-26*dt);return;}
+ if(b.ride==='boat'){b.vel.y=Math.max(-6,Math.min(6,(top-DRAFT-b.pos.y)*9));return;}
+ let sky=top;const X=Math.floor(b.pos.x),Z=Math.floor(b.pos.z);for(let y=Math.floor(top-.01)+1;y<top+30&&isLiquid(world.getBlock(X,y,Z));y++)sky=y+waterHeight(world.getBlock(X,y,Z));
+ const gap=sky-SUB_TOP-b.pos.y,up=(keys.jump?1:0)-(keys.dash?1:0);b.vel.y=near(b.vel.y,up*r.lift,dt*26);if(gap<=.02&&b.vel.y>=0)b.vel.y=Math.max(-6,gap*8);else if(b.vel.y>0)b.vel.y=Math.min(b.vel.y,gap*6+.4);
+}
 export function drive(b,dt,keys,world){
- const r=rideSpec(b),steer=(keys.left?1:0)-(keys.right?1:0),back=keys.back&&!keys.forward,car=b.ride==='car';
+ const r=rideSpec(b),steer=(keys.left?1:0)-(keys.right?1:0),back=keys.back&&!keys.forward,car=b.ride==='car',wet=b.ride==='boat'||b.ride==='sub';
  const off=wrap(b.yaw+steer*.9*(back?-1:1)-b.heading),grip=r.turn*Math.min(1,.35+Math.abs(b.speed)/9),step=Math.max(-grip*dt,Math.min(grip*dt,off));
  b.heading=wrap(b.heading+step);b.turn+=(step/(r.turn*dt)-b.turn)*Math.min(1,dt*9);b.boost=!!keys.sprint&&!!keys.forward;
  const want=keys.forward?b.boost?r.boost:r.top:back?-r.back:0;b.speed=near(b.speed,want,dt*(want*b.speed<0||!want?r.gain*1.5:r.gain));
@@ -34,10 +61,11 @@ export function drive(b,dt,keys,world){
  const fast=b.speed;let bang=0;b.crash=0;const slide=()=>{bang=0;b.vel.x=dx*b.speed;b.vel.z=dz*b.speed;b.pos.x+=b.vel.x*dt;const hitX=b._resolveX(world);b.pos.z+=b.vel.z*dt;const hitZ=b._resolveZ(world);bang=Math.hypot(hitX?dx*fast:0,hitZ?dz*fast:0);return hitX||hitZ;};
  let hit=slide();
  // 달리다가 한 칸짜리 턱은 저절로 넘는다. 넘지 못하면 처음 부딪힌 세기로 사고를 따진다.
- const force=bang;if(hit&&(car||b.onGround)){const at={x:b.pos.x,z:b.pos.z};b.pos.x=x;b.pos.z=z;b.pos.y=y+1.01;const gone=()=>Math.hypot(b.pos.x-x,b.pos.z-z),far=Math.hypot(at.x-x,at.z-z);if(b.inside(world)||(slide(),gone()<=far+1e-4)){b.pos.x=at.x;b.pos.y=y;b.pos.z=at.z;}else hit=false;}
+ const force=wet?0:bang;if(hit&&!wet&&(car||b.onGround)){const at={x:b.pos.x,z:b.pos.z};b.pos.x=x;b.pos.z=z;b.pos.y=y+1.01;const gone=()=>Math.hypot(b.pos.x-x,b.pos.z-z),far=Math.hypot(at.x-x,at.z-z);if(b.inside(world)||(slide(),gone()<=far+1e-4)){b.pos.x=at.x;b.pos.y=y;b.pos.z=at.z;}else hit=false;}
  if(hit&&force>=crashAt(r)){const real=fast*Math.min(1,(b.hw+.12)/ahead(b,world,dx*Math.sign(fast),dz*Math.sign(fast)));if(real>=crashAt(r))b.crash=real;}
  if(hit)b.speed=Math.sign(b.speed)*Math.min(Math.abs(b.speed),Math.hypot(b.pos.x-x,b.pos.z-z)/dt+1);
- if(car){b.vel.y=near(b.vel.y,((keys.jump?1:0)-(keys.dash?1:0))*r.lift,dt*34);if(b.pos.y>SKY&&b.vel.y>0)b.vel.y=0;}
+ if(wet)float(b,dt,keys,world,r);
+ else if(car){b.vel.y=near(b.vel.y,((keys.jump?1:0)-(keys.dash?1:0))*r.lift,dt*34);if(b.pos.y>SKY&&b.vel.y>0)b.vel.y=0;}
  else{b.vel.y=Math.max(-55,b.vel.y-30*dt);if(keys.jump&&b.onGround&&!b.jumpHeld){b.vel.y=r.jump;b.onGround=false;}}
  b.jumpHeld=!!keys.jump;b.dashHeld=!!keys.dash;b.pos.y+=b.vel.y*dt;b._resolveY(world);
 }

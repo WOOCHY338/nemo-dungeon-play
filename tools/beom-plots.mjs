@@ -5,11 +5,12 @@ import { BEOM,beomGap,beomEdge,inPalace,canalDistance,PAGODA,WALL_IN } from '../
 import { ROADS,roadDistance,roadHits,alongWay } from '../shared/roads.js';
 import { boxOf,crowded,rand } from '../js/city.js';
 const ALLEY=1.9,SIDEWALK=7.9,taken=[],out=[],at={x:0,y:0,z:0,yaw:0};let seed=11;const next=()=>rand(seed++,1377,61),mid=(x,z)=>Math.hypot(x-BEOM.x,z-BEOM.z),put=(q,kind,H,o={})=>out.push({...q,kind,H:Math.round(H*2)/2,...o});
+const fixHq=()=>fixed(-72,27.6,[0,-1],9,8,'mega',118,{crowned:true});
 // 궁궐, 범 타워, 성문: 자리를 정해 둔 건물
 const fixed=(x,z,face,w,d,kind,H,spec)=>put(boxOf(BEOM.x+x,BEOM.z+z,face,w,d),kind,H,{spec});
 fixed(0,-94,[0,1],13,8.5,'hall',16);fixed(0,-58,[0,1],12,3,'gate',12,{hole:3});fixed(0,-74,[0,1],8,2.2,'gate',9,{hole:2.4});fixed(-24,-97,[1,0],6.5,8.5,'pavilion',12);
 fixed(24,-102,[0,1],7.5,4.4,'hanok',7);fixed(29,-84,[-1,0],7.5,4.2,'hanok',12);fixed(-29,-76,[1,0],6.5,4,'hanok',7);fixed(24,-67,[0,1],6,3.6,'hanok',7);
-fixed(PAGODA.x-BEOM.x,PAGODA.z-BEOM.z,[0,1],10,10,'pagoda',112,{big:true});
+fixed(PAGODA.x-BEOM.x,PAGODA.z-BEOM.z,[0,1],10,10,'pagoda',112,{big:true});fixHq();
 for(const w of ROADS.filter(w=>(w.from===13)!==(w.to===13)))for(let s=0;s<w.length;s+=.25){alongWay(w,s,at);if(beomGap(at.x,at.z)>=-WALL_IN){put(boxOf(at.x,at.z,[-Math.sin(at.yaw),-Math.cos(at.yaw)],12.5,3),'gate',17,{spec:{hole:7}});break;}}
 taken.push(...out.map(({cx,cz,fx,fz,w,d,r})=>({cx,cz,fx,fz,w,d,r})));
 const free=q=>{if(taken.some(o=>crowded(q,o,ALLEY)))return false;if(Math.hypot(q.cx-PAGODA.x,q.cz-PAGODA.z)<15+q.r*.8)return false;

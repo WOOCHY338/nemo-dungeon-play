@@ -61,8 +61,66 @@ export const ENDINGS={
   [ZERO,'언젠가 웃으면서 다시 만나자, {name}.'],
   ['','하늘 차가 달 너머로 작아졌다. 나는 오래 바라보았다.']]),
 };
+// ---------- 2부: 코리아 아일랜드 ----------
+// 정해진 순서대로 하나씩 본다. need는 볼 수 있게 되는 때다. 글이 {forgive, leave}이면 1부에서 고른 끝에 맞는 글을 쓴다.
+const HOYA='수호꾼 호야',HALMI='나루 할머니',BOSS='회장',orb=(n,title,pages)=>scene('orb'+n,`수호 구슬 ${n}`,title,pages,{need:p=>orbCount(p.done)>=n});
+const orbCount=done=>[10,11,12].filter(id=>done?.[id-1]).length;
+export const SCENES2=[
+ scene('signal','2부 코리아 아일랜드','돌아오지 않은 기억',[
+  ['','기억들이 집으로 돌아간 다음 날 밤. 그런데 몇몇 빛이 서쪽 바다로 날아가 버렸다.'],
+  [BOLT,'이상해, {name}! 돌아오지 않은 기억이 아직 많아. 신호가 바다 건너에서 잡혀.'],
+  [{forgive:ZERO,leave:BOLT},{forgive:'코리아 아일랜드야. 회사에서 몇 번 들은 이름이지. 나도 같이 갈게.',leave:'코리아 아일랜드야. 제로도 떠나면서 그 섬을 조심하라고 했지.'}],
+  [BOLT,'내 통통배를 줄게. 물가에서 B를 누르면 떠. 바다에는 몬스터가 있으니 조심해!']],{need:p=>!!p.ending}),
+ scene('naru','2부 코리아 아일랜드','노래를 잊은 나루',[
+  ['','밤바다를 건너 닿은 첫 마을, 달빛 나루. 등불 아래에서 사람들이 고개를 갸웃거린다.'],
+  [HALMI,'이상하지. 매일 부르던 노래인데, 다음 가사가 생각나지 않아.'],
+  [HOYA,'멈춰! 못 보던 얼굴이네. 나는 호야, 범 시티의 수호꾼이야.'],
+  [HOYA,'우리 섬의 노래와 옛이야기가 밤마다 사라져. 수호 구슬 셋이 그날 일을 기억하고 있을 거야.'],
+  [ME,'기억을 훔치는 녀석이라면 내가 잘 알아. 구슬을 같이 찾자!']],{need:p=>!!p.found?.[8]}),
+ orb(1,'검은 배의 비밀',[
+  ['','구슬이 빛나며 그날을 보여 준다. 검은 배가 밤바다에 무언가를 쏟는다.'],
+  [ME,'몬스터잖아! 바다 몬스터는 누가 일부러 풀어놓은 거야.'],
+  [HOYA,'아무도 이 섬에 못 들어오고, 아무도 못 나가게 하려고!'],
+  [HOYA,'배에 그려진 무늬 봤어? 빈센트 아일랜드에서 온 회사야.']]),
+ orb(2,'지붕 위의 호랑이',[
+  ['','두 번째 구슬 속. 커다란 기계 호랑이가 기와지붕 위에서 도시를 지키고 있다.'],
+  [HOYA,'범이야! 이 섬 아이들은 다 범의 등에서 놀며 자랐어.'],
+  ['','그때 하늘에서 푸른 빛이 내려와 범의 기억을 모두 빨아들인다.'],
+  [HOYA,'범은 떠난 게 아니었어. 기억을 빼앗긴 거였어…']]),
+ orb(3,'병을 세는 사람',[
+  ['','세 번째 구슬 속. 높은 방에서 한 사람이 기억 병을 하나씩 세고 있다.'],
+  [BOSS,'제로는 실패했지만 괜찮아. 이 섬의 기억이 훨씬 크거든. 여기에 내 나라를 세우겠어.'],
+  [{forgive:ZERO,leave:ME},{forgive:'저 목소리… 나를 만들라고 시킨 사람이야. 기억 회사의 회장!',leave:'제로를 만들라고 시킨 사람이 저 사람이었어. 기억 회사의 회장!'}],
+  [HOYA,'본사는 범 시티 한가운데에 있어. 구슬 셋이면 그 문을 열 수 있어!']]),
+ scene('beom','2부 코리아 아일랜드','빼앗긴 호랑이',[
+  ['','기와지붕 위로 네온이 흐르는 가장 큰 도시, 범 시티. 갑자기 땅이 울린다.'],
+  [HOYA,'범이다! 그런데 눈이 빨개. 우리를 못 알아봐!'],
+  ['',{forgive:'범이 뛰어오른 순간, 제로가 앞을 막아선다.',leave:'범이 뛰어오른 순간, 떠났던 제로가 그 앞을 막아선다.'}],
+  [ZERO,{forgive:'괜찮아, {name}. 빼앗긴 마음이 어떤지는 내가 제일 잘 알아.',leave:'오랜만이야, {name}. 이번에는 내가 도울 차례지?'}],
+  [HOYA,'범이 본사로 끌려갔어. 쓰러뜨리는 게 아니라 기억을 돌려주는 거야. 가자!']],{need:p=>!!p.found?.[12]&&orbCount(p.done)>=3}),
+ scene('memory','2부 코리아 아일랜드','돌아온 이름',[
+  ['','범이 무릎을 꿇었다. 호야가 떨리는 손으로 수호 구슬을 이마에 댄다.'],
+  [HOYA,'범아, 나야. 네 등에서 자란 호야야. 이제 집에 가자.'],
+  ['','붉은 눈이 천천히 금빛으로 돌아온다. 범이 낮게 울며 머리를 기댄다.'],
+  [ME,'이제 남은 건 회장뿐이야. 범아, 같이 가자!']],{need:p=>!!p.freed}),
+ scene('moon','2부 마지막 이야기','달이 뜨는 밤',[
+  ['','회장이 무너졌다. 수만 개의 병이 한꺼번에 빛나기 시작한다.'],
+  [BOSS,'안 돼, 내 나라가! 이 기억만 있으면 모두가 나를 따를 텐데!'],
+  [ME,'빼앗은 기억으로는 아무도 네 친구가 되지 않아.'],
+  ['','노래와 옛이야기가 등불처럼 하늘로 떠올라 주인에게 돌아간다.'],
+  [HALMI,'생각났다! 달아 달아, 밝은 달아. 우리 손주에게 불러 줘야지.'],
+  [ZERO,{forgive:'{name}, 오늘 밤은 잊지 않을래. 이건 내가 만든 기억이니까.',leave:'{name}, 이번에는 안 떠날게. 여기서 같이 달을 보자.'}],
+  ['','우리는 범의 등에 올라, 기와지붕 위로 뜬 달을 오래 바라보았다.']],{need:p=>!!p.done?.[12]}),
+];
+// 글을 고른 끝에 맞춰 정한다.
+const told=(s,ending)=>{const pick=v=>typeof v==='object'?v[ending]??v.forgive:v;return {...s,ally:ending,pages:s.pages.map(({who,text})=>({who:pick(who),text:pick(text)}))};};
+const ready2=new Map();
+// 제로가 곁에 있는가: 용서했으면 2부가 시작될 때부터, 보내 줬으면 범 시티에서 다시 만난 뒤부터다.
+export const zeroJoined=({ending='',seen2=0}={})=>ending==='forgive'?seen2>0:ending==='leave'&&seen2>5;
 // 지금 보여 줄 장면. 옛 저장은 밀린 장면을 한 번에 하나씩 따라잡는다. 밀린 조각이 마지막 장면보다 먼저다.
-export function pendingStory({cleared=0,seen=0,zero=false,ending=''}={}){
- if(seen<SCENES.length&&cleared>=seen)return SCENES[seen];
- return zero&&!ending?FINALE:null;
+export function pendingStory(p={}){
+ const {cleared=0,seen=0,zero=false,ending='',seen2=0}=p;
+ if(seen<SCENES.length&&cleared>=seen)return SCENES[seen];if(zero&&!ending)return FINALE;
+ const s=ending&&SCENES2[seen2];if(!s||!s.need(p))return null;
+ const key=seen2+ending;if(!ready2.has(key))ready2.set(key,told(s,ending));return ready2.get(key); // 같은 장면은 늘 같은 것을 준다
 }

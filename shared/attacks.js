@@ -40,5 +40,18 @@ export const SPECIALS=Object.freeze({
   // 6구역: 전기해파리에게서는 물러나고, 기뢰복어의 가시는 사이로 피하고(메가 문어의 다리와 같은 모양이다), 용접전갈의 꼬리는 옆으로 피한다.
   'jellyfish':{kind:'shock',power:1.3,windup:66,recovery:95,cooldown:220,min:0,max:3.2,r:3.4},
   'spike-puffer':{kind:'spines',power:1.2,windup:64,recovery:95,cooldown:230,min:0,max:6,len:7,w:.9,count:6,aggro:7},
-  'sand-scorpion':{kind:'sting',power:1.5,windup:52,recovery:110,cooldown:210,min:0,max:4.6,len:5.8,w:1.2},
+ 'sand-scorpion':{kind:'sting',power:1.5,windup:52,recovery:110,cooldown:210,min:0,max:4.6,len:5.8,w:1.2},
+  // 코리아 아일랜드: 구역마다 두세 종이 배운 공격을 섞어 쓴다.
+  'lantern-jelly':{kind:'shock',power:1.3,windup:62,recovery:95,cooldown:210,min:0,max:3.4,r:3.6},
+  'iron-turtle':{kind:'breath',power:1.4,windup:64,recovery:100,cooldown:230,min:0,max:4.4,r:5.6,half:Math.PI/7},
+  'tide-puffer':{kind:'spines',power:1.2,windup:62,recovery:95,cooldown:220,min:0,max:6,len:7,w:.9,count:8,aggro:7},
+  'dokkaebi':{kind:'leap',power:1.4,windup:56,recovery:95,cooldown:250,min:2.6,max:7,r:2},
+  'bamboo-boar':{kind:'charge',power:1.5,windup:48,recovery:110,cooldown:270,min:2.8,max:8.5,over:3,w:1.6,speed:12,aggro:7.5},
+  'mask-dancer':{kind:'lob',power:1.2,windup:68,recovery:80,cooldown:170,min:2.6,max:9,r:2.1,aggro:8},
+  'moon-hare':{kind:'leap',power:1.2,windup:46,recovery:70,cooldown:190,min:2.4,max:7.5,r:1.7},
+  'stone-elder':{kind:'shock',power:1.6,windup:74,recovery:110,cooldown:230,min:0,max:3.6,r:4.2},
+  'tiger-cub':{kind:'charge',power:1.3,windup:42,recovery:95,cooldown:230,min:2.6,max:8,over:3,w:1.4,speed:13,aggro:8},
+  'palace-archer':{kind:'shot',power:1.1,windup:50,recovery:85,cooldown:0,min:0,max:10,over:3,w:.9,aggro:9},
+  'palace-guard':{kind:'sting',power:1.5,windup:50,recovery:105,cooldown:200,min:0,max:5,len:6.4,w:1.3},
+  'fire-haetae':{kind:'breath',power:1.5,windup:60,recovery:100,cooldown:220,min:0,max:5,r:6.2,half:Math.PI/6},
 });

@@ -6,25 +6,29 @@ import { AIR, BEDROCK, LOG, LEAVES, SPRUCE_LOG, SPRUCE_LEAVES, CITY_ROOF, BUILDI
 import { isPlazaProtected } from './plaza.js';
 import { Player } from '../shared/player.js';
 import { SEED, STEP } from '../shared/protocol.js';
-import { REGIONS, GATE_REACH, regionOf, inCamp, confine, zoneOf, inWorld } from '../shared/regions.js';
+import { REGIONS, AREAS, GATE_REACH, regionOf, inCamp, confine, zoneOf, inWorld, openSea, inKorea } from '../shared/regions.js';
+import { BEOM, inBeom } from '../shared/beom-city.js';
 import { roadDistance } from '../shared/roads.js';
 import { highwayGap } from '../shared/highway.js';
 import { dungeonOf, dungeonSpec, bossSpec, BOSS_ATTACKS, BOSS_REST } from '../shared/dungeons.js';
 import { config, MAX_TIER } from '../shared/balance-config.js';
 import { stats, damage, levelFor, xpRequired } from '../shared/stats.js';
-import { MODELS, monsterSpec } from '../shared/catalog.js';
+import { MODELS, SPECIES, monsterSpec } from '../shared/catalog.js';
 import { rawDamage } from '../shared/monster-balance.js';
 import { covers, forward, along, REACH_Y } from '../shared/attacks.js';
-import { WEAPONS, WEAPON_PRICE, LOOT, LOOT_CHANCE, BOSS_LOOT, sellPrice, lootValue, owns } from '../shared/arms.js';
+import { WEAPONS, WEAPON_PRICE, LOOT, LOOT_CHANCE, BOSS_LOOT, lootOf, sellPrice, lootValue, owns } from '../shared/arms.js';
 import { shopNear } from '../shared/towns.js';
 import { LIGHT, inLight } from '../shared/light-city.js';
 import { FARE } from '../shared/rail.js';
-import { RIDES, rideSpec, readRides, trainNear, board, alight, liftNear, turnstileNear, pass, passing } from '../shared/vehicles.js';
-import { TOWER_DUNGEON as TOWER, TOWER_GATE, gateAt } from '../shared/tower.js';
+import { RIDES, RIDE_KINDS, WATERCRAFT, readRides, trainNear, board, alight, liftNear, turnstileNear, pass, passing } from '../shared/vehicles.js';
+import { TOWER_DUNGEON as TOWER, TOWER_GATE, HQ_DUNGEON as HQ, HQ_GATE, orbs, gateAt } from '../shared/tower.js';
 import { CityRules } from './city-rules.js';
 import { readCity, ARENA, ARENA_GATE } from '../shared/city-life.js';
 import { spotNear } from '../shared/light-venues.js';
-import { SCENES, pendingStory } from '../shared/story.js';
+import { SeaRules } from './sea-rules.js';
+import { AllyRules } from './ally-rules.js';
+import { FAVORS, readFavors, favorDone, favorOpen, favorCount } from '../shared/quests.js';
+import { SCENES, SCENES2, pendingStory, zeroJoined } from '../shared/story.js';
 import { appearance, validAppearance } from '../shared/appearance.js';
 
 const ARMOR = ['head', 'chest', 'hands', 'legs', 'feet'], SLOTS = [...WEAPONS, ...ARMOR];
@@ -37,7 +41,10 @@ const TREE = [LOG, LEAVES, SPRUCE_LOG, SPRUCE_LEAVES, CITY_ROOF, BUILDING];
 // 섬을 바둑판처럼 나눈 칸. 플레이어 가까운 칸에만 몬스터를 두고, 멀어지면 치운다. ON은 화면이 만든 땅(약 96칸)보다 안쪽이어야 한다.
 const CELL = 36, ON = 72, OFF = 104, HERD = 5, WILD = 3, SIGHT = 84;
 // 구역마다 하나씩 있는 강한 몬스터. fire는 불꽃 모델이 따로 있는 종만 쓴다.
-const UPPER = { 1: ['mine-slime', true], 2: ['vine-alpha', false], 3: ['stone-captain', false], 4: ['frost-cub', false], 5: ['fire-stone-guard', false], 6: ['sand-scorpion', false] };
+const UPPER = { 1: ['mine-slime', true], 2: ['vine-alpha', false], 3: ['stone-captain', false], 4: ['frost-cub', false], 5: ['fire-stone-guard', false], 6: ['sand-scorpion', false], 9: ['iron-turtle', false], 10: ['dokkaebi', false], 11: ['tiger-cub', false], 12: ['palace-guard', false] };
+const PLACES = 13; // 던전과 도시 번호의 끝. 저장의 done과 found는 번호에서 1을 뺀 자리에 적는다
+const LANDS = id => { const land = SPECIES[id].land; return land === 'korea' ? 9 : land ? 0 : 1; }; // 그 종이 사는 섬의 첫 구역 번호
+const countCleared = done => REGIONS.filter(r => done[r.id - 1]).length; // 1부의 던전 여섯 곳 가운데 깬 수
 const ELITES = ['vine-alpha', 'stone-captain', 'king-octopus'];
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -95,16 +102,18 @@ function readSave(raw) {
   const whole = (v, lo, hi, or) => Number.isFinite(v) ? between(Math.floor(v), lo, hi) : or;
   const s = raw && typeof raw === 'object' ? raw : {}, before = whole(s.cleared, 0, REGIONS.length, 0);
   // 오픈 월드가 되기 전의 저장에는 done(깬 던전)과 found(찾은 도시)가 없다. 그때는 순서대로만 깰 수 있었다.
-  const done = REGIONS.map((_, i) => Array.isArray(s.done) ? !!s.done[i] : i < before), found = REGIONS.map((_, i) => !i || (Array.isArray(s.found) ? !!s.found[i] : i <= before));
-  const town = whole(s.region, 1, LIGHT.id, 1);
+  const slots = Array.from({ length: PLACES }, (_, i) => i), done = slots.map(i => Array.isArray(s.done) ? !!s.done[i] : i < before), found = slots.map(i => !i || i === LIGHT.id - 1 || i !== 7 && (Array.isArray(s.found) ? !!s.found[i] : i <= before && i < REGIONS.length));
+  const town = whole(s.region, 1, PLACES, 1);
   // 가게가 생기기 전의 저장에는 owned와 loot가 없다. 그때는 검과 도끼를 가지고 있었다.
   const owned = { axe: s.owned ? !!s.owned.axe : true, spear: !!s.owned?.spear, hammer: !!s.owned?.hammer };
   return {
     xp: whole(s.xp, 0, 1e7, 0), gold: whole(s.gold, 0, 1e9, config.startingGold), potions: whole(s.potions, 0, config.potion.stock, config.potion.stock),
-    kills: whole(s.kills, 0, 1e9, 0), cleared: done.filter(Boolean).length, done, found, region: town === LIGHT.id || found[town - 1] ? town : 1,
+    kills: whole(s.kills, 0, 1e9, 0), cleared: countCleared(done), done, found, region: found[town - 1] ? town : 1,
     weapon: WEAPONS.includes(s.weapon) && owns(owned, s.weapon) ? s.weapon : 'sword', owned, loot: LOOT.map((_, i) => whole(s.loot?.[i], 0, 9999, 0)), gear: Object.fromEntries(SLOTS.map(k => [k, WEAPONS.includes(k) && !owns(owned, k) ? 0 : whole(s.gear?.[k], 0, MAX_TIER, 0)])),
     // 탈것을 사기 전의 저장에는 rides가 없다. rides는 가진 등급의 번호들, pick은 부를 때 나오는 등급이다. seen은 본 이야기 수, zero는 제로를 이겼는가, ending은 고른 끝이다.
     ...readRides(s.rides, s.pick), seen: whole(s.seen, 0, SCENES.length, 0), zero: !!s.zero, ending: s.zero && ['forgive', 'leave'].includes(s.ending) ? s.ending : '',
+    // 2부: seen2는 본 장면 수, freed는 범의 기억을 돌려주었는가, favors는 부탁마다 한 수, partner는 제로와 함께 다니기
+    seen2: whole(s.seen2, 0, SCENES2.length, 0), freed: !!s.freed, favors: readFavors(s.favors), partner: s.partner !== false,
     appearance: validAppearance(s.appearance) ? s.appearance : null, city: readCity(s.city),
   };
 }
@@ -118,7 +127,7 @@ export class SoloGame {
     this.tick = 0; this.ack = 0; this.nextId = 1; this.runs = 0; this.swings = 0; this.hurts = 0; this.wait = 0; this.calmAt = 0;
     this.combo = -1; this.comboAt = -999; this.charge = 0; this.ready = false; this.evades = 0; this.dodged = false; this.strikeKind = { step: 0, heavy: false };
     this.crashes = 0; this.crash = null; this.potionAt = -Infinity; this.lastHit = null; this.lastClear = null; this.clears = 0;
-    this.city = new CityRules(this); this.refresh(); this.hp = this.progress.maxHp; this.toCamp(this.data.region);
+    this.city = new CityRules(this); this.sea = new SeaRules(this); this.allies = new AllyRules(this); this.refresh(); this.hp = this.progress.maxHp; this.toCamp(this.data.region);
   }
 
   // ---------- 저장되는 값과 능력치 ----------
@@ -127,7 +136,7 @@ export class SoloGame {
     let used = 0; for (let i = 1; i < level; i++) used += xpRequired(i);
     // 화면은 progress가 새 객체로 바뀌었을 때만 보상과 레벨 상승을 보여 준다.
     this.progress = { level, xp: d.xp, xpInLevel: d.xp - used, nextXp: level < config.maxLevel ? xpRequired(level) : 0, gold: d.gold, potions: d.potions, kills: d.kills, cleared: d.cleared, done: [...d.done], found: [...d.found],
-      weapon: d.weapon, gear: { ...d.gear }, owned: { ...d.owned }, loot: [...d.loot], rides: structuredClone(d.rides), pick: { ...d.pick }, freeRides: this.freeRides, seen: d.seen, zero: d.zero, ending: d.ending, appearance: d.appearance, city: structuredClone(d.city), maxHp: s.maxHp, attack: s.attack, armor: s.armor, interval: s.interval };
+      weapon: d.weapon, gear: { ...d.gear }, owned: { ...d.owned }, loot: [...d.loot], rides: structuredClone(d.rides), pick: { ...d.pick }, freeRides: this.freeRides, seen: d.seen, seen2: d.seen2, freed: d.freed, favors: { ...d.favors }, partner: d.partner, zero: d.zero, ending: d.ending, appearance: d.appearance, city: structuredClone(d.city), maxHp: s.maxHp, attack: s.attack, armor: s.armor, interval: s.interval };
   }
   gain(xp, gold) {
     const level = this.progress.level; this.data.xp += Math.round(xp * (1 + this.city.mod('xp'))); this.data.gold += gold; this.refresh();
@@ -136,27 +145,37 @@ export class SoloGame {
 
   // ---------- 장소 ----------
   get safe() { return this.place.k === 'field' && this.safeAt(this.body.pos); }
-  safeAt(p) { return isPlazaProtected(Math.floor(p.x), 0, Math.floor(p.z)) || inCamp(p) || flat(p, TOWER_GATE) <= GATE_REACH + 1 || inLight(p); }
+  safeAt(p) { return isPlazaProtected(Math.floor(p.x), 0, Math.floor(p.z)) || inCamp(p) || flat(p, TOWER_GATE) <= GATE_REACH + 1 || inLight(p) || inBeom(p); }
   toField(region, p) {
-    this.place = { k: 'field', region }; this.body.setPosition(p.x, p.y, p.z); this.wait = 0; this.ticket = false;
+    this.allies?.reset();    this.place = { k: 'field', region }; this.body.setPosition(p.x, p.y, p.z); this.wait = 0; this.ticket = false;
     this.monsters = []; this.pending = []; this.cells.clear(); this.explore();
   }
   // 걸어 다니는 동안: 지금 있는 구역을 알아내고, 처음 온 도시를 찾은 것으로 적는다. data.region은 마지막으로 들른 도시다.
   explore() {
     const p = this.body.pos, region = zoneOf(p, this.place.region); if (region !== this.place.region) this.place = { k: 'field', region };
     if (flat(p, LIGHT.camp) < 16 && Math.abs(p.y - LIGHT.camp.y) < 8) { this.data.region = LIGHT.id; return; }
+    if (inBeom(p)) { if (p.y < BEOM.floor + 30) { this.data.region = BEOM.id; this.discover(BEOM.id); } return; }
     const camp = regionOf(region).camp; if (flat(p, camp) > (camp.radius || 12) + 2 || Math.abs(p.y - camp.y) > 8) return;
-    this.data.region = region; if (!this.data.found[region - 1]) { this.data.found[region - 1] = true; this.refresh(); }
+    this.data.region = region; this.discover(region);
   }
+  discover(id) { if (this.data.found[id - 1]) return; this.data.found[id - 1] = true; this.refresh(); }
+  // 부탁 하나가 나아간다. 다 하면 그 자리에서 보답을 준다.
+  favor(f, value) {
+    const d = this.data; if (!favorOpen(f, d) || favorDone(f, d) || d.favors[f.id] === value) return; d.favors[f.id] = value;
+    if (favorDone(f, d)) { this.gain(f.reward.xp, f.reward.gold); this.city.tell(`부탁 끝: ${f.title}`, `${f.who}에게서 ${f.reward.gold}크레딧과 경험치 ${f.reward.xp}을 받았어요`, 'clear'); }
+    else { this.refresh(); if (f.kind === 'visit') this.city.tell(f.title, `${favorCount(f, d)}/${f.need}`, 'found'); }
+  }
+  // 부탁받은 곳에 들렀는지 가끔 본다
+  visit() { const p = this.body.pos; for (const f of FAVORS) if (f.kind === 'visit') f.places.forEach((q, i) => { if (flat(p, q) < q.r) this.favor(f, this.data.favors[f.id] | 1 << i); }); }
   // 쓰러지거나 갇혔을 때 돌아가는 곳: 찾은 도시 가운데 가장 가까운 곳. 라이트 시티는 처음부터 갈 수 있다.
-  nearestTown() { return [...REGIONS.filter(r => this.data.found[r.id - 1]), LIGHT].reduce((a, b) => flat(b.camp, this.body.pos) < flat(a.camp, this.body.pos) ? b : a).id; }
+  nearestTown() { return [...AREAS.filter(r => this.data.found[r.id - 1]), LIGHT, ...this.data.found[BEOM.id - 1] ? [BEOM] : []].reduce((a, b) => flat(b.camp, this.body.pos) < flat(a.camp, this.body.pos) ? b : a).id; }
   // 도시 한가운데에는 화로가 있어서 그 옆에 세운다.
-  toCamp(id) { const c = (id === LIGHT.id ? LIGHT : regionOf(id)).camp; this.toField(id === LIGHT.id ? zoneOf(c) : id, { x: c.x, y: c.y, z: c.z + (c.radius ? 2 : 0) }); }
+  toCamp(id) { const c = (id === LIGHT.id ? LIGHT : id === BEOM.id ? BEOM : regionOf(id)).camp; this.toField(regionOf(id) ? id : zoneOf(c), { x: c.x, y: c.y, z: c.z + (c.radius ? 2 : 0) }); }
   // id는 던전 번호다. 구역 던전은 구역 번호와 같고, 제로의 탑만 따로 문이 있다.
-  toGate(id) { if (id === ARENA) { this.toField(ARENA_GATE.region, ARENA_GATE); return; } const g = id === TOWER ? TOWER_GATE : regionOf(id).gate; this.toField(id === TOWER ? zoneOf(g) : id, { x: g.x + g.facing[0] * 3, y: g.y, z: g.z + g.facing[1] * 3 }); }
+  toGate(id) { if (id === ARENA) { this.toField(ARENA_GATE.region, ARENA_GATE); return; } const g = id === TOWER ? TOWER_GATE : id === HQ ? HQ_GATE : regionOf(id).gate; this.toField(regionOf(id) ? id : zoneOf(g), { x: g.x + g.facing[0] * 3, y: g.y, z: g.z + g.facing[1] * 3 }); }
   toDungeon(run) {
     this.run = run; const d = dungeonOf(run.id); this.place = { k: 'dungeon', id: run.id }; this.pending = []; this.monsters = run.monsters; this.syncPlace();
-    this.body.setPosition(d.entry.x, d.entry.y, d.entry.z); this.wait = 0;
+    this.body.setPosition(d.entry.x, d.entry.y, d.entry.z); this.wait = 0; this.allies.reset();
   }
   syncPlace() {
     const r = this.run, d = dungeonOf(r.id);
@@ -171,7 +190,7 @@ export class SoloGame {
   }
   // 칸 하나에 살 몬스터. 도시 가까이는 그 구역의 낮은 레벨, 멀수록 높은 레벨이다. 구역 원 안에는 많이, 사이의 들판에는 조금 둔다.
   cellPlan(cell) {
-    const r = regionOf(zoneOf(cell)), [lo, hi] = r.levels, kinds = MODELS.filter(id => !ELITES.includes(id)).map(id => monsterSpec(id)).filter(s => s.level >= lo && s.level <= hi).sort((a, b) => a.level - b.level), reach = flat(r.center, r.camp);
+    if (openSea(cell)) return []; const r = regionOf(zoneOf(cell)), land = inKorea(cell) ? 9 : 1, [lo, hi] = r.levels, kinds = MODELS.filter(id => !ELITES.includes(id) && LANDS(id) === land).map(id => monsterSpec(id)).filter(s => s.level >= lo && s.level <= hi).sort((a, b) => a.level - b.level), reach = flat(r.center, r.camp);
     const far = between((flat(cell, r.camp) - 17) / (r.radius + reach - 30), 0, 1), plan = [];
     for (let i = flat(cell, r.center) < r.radius ? HERD : WILD; i > 0; i--) plan.push({ cell, tries: 0, spec: kinds[Math.round(between(far + (this.random() - .5) * .6, 0, 1) * (kinds.length - 1))] });
     // 강한 몬스터는 도시 반대쪽 깊은 곳에 하나만 산다.
@@ -212,7 +231,7 @@ export class SoloGame {
   startRun(id) {
     const base = dungeonOf(id), L = this.progress.level, d = id === ARENA ? { ...base, monsters: base.monsters.map((l, i) => l.map(q => ({ ...q, level: Math.max(2, L - 2 + i) }))), boss: { ...base.boss, level: L + 1, hp: 420 + 92 * L } } : base, run = { id, key: ++this.runs, opened: 0, cleared: false, monsters: [] }; this.monsters = run.monsters;
     d.monsters.forEach((list, room) => { for (const q of list) this.spawn(dungeonSpec(q.model, q.level), q, { room }); });
-    if (d.mid) this.spawn(bossSpec(d.mid), d.mid.home, { room: d.mid.room, boss: { ...d.mid, step: 0, calls: 0 } });
+    if (d.mid) this.spawn({ ...bossSpec(d.mid), ...(id === HQ && this.data.freed ? { name: '가짜 범' } : {}) }, d.mid.home, { room: d.mid.room, boss: { ...d.mid, step: 0, calls: 0 } });
     this.spawn(bossSpec(d.boss), d.bossHome, { room: d.monsters.length, yaw: 0, boss: { ...d.boss, step: 0, calls: 0, final: true } });
     return run;
   }
@@ -222,7 +241,7 @@ export class SoloGame {
     this.terrain.forget(); this.ack = m.seq; const b = this.body; b.yaw = m.yaw; b.pitch = m.pitch; if (this.hp <= 0) return;
     b.update(STEP, m.keys, this.terrain); confine(b, this.place); if (b.crash) { this.wreck('wall'); if (this.hp <= 0) return; } if (this.place.k === 'field') this.explore();
     if (!b.slipping) this.dodged = false;
-    if (b.ride) { this.charge = 0; if (this.wait > 0) this.wait--; return; } // 탈것 위에서는 싸우지 않는다
+    if (b.ride) { this.charge = 0; if (this.wait > 0) this.wait--; if (m.keys.attack) this.sea.fire(); return; } // 탈것 위에서는 바다에서 포만 쏜다
     // 누르고 있으면 압력이 차고, 놓는 순간 친다. 다 차지 않았으면 보통 공격이 나간다.
     if (this.wait > 0) this.wait--;
     else if (m.keys.charge) this.charge = Math.min(this.fullCharge(), this.charge + 1);
@@ -263,9 +282,14 @@ export class SoloGame {
     } else { if (!['windup', 'dash'].includes(m.phase) || !(blow.heavy || blow.step === 2 && !m.tele)) return false; m.recovery = 45; }
     m.tele = null; m.dash = null; m.combo = null; m.phase = 'recovery'; m.time = 0; return true;
   }
-  slain(m) { m.phase = 'dead'; m.tele = null; m.engaged = false; m.dead = 0; this.data.kills++; this.city.slain(m); if (!(this.place.k === 'dungeon' && this.place.id === ARENA)) this.drop(m); this.gain(m.spec.xp, Math.round(m.spec.gold * (1 + this.city.mod('gold')))); }
+  slain(m) { m.phase = 'dead'; m.tele = null; m.engaged = false; m.dead = 0; this.data.kills++; this.city.slain(m); this.tally(m); if (!(this.place.k === 'dungeon' && this.place.id === ARENA)) this.drop(m); this.gain(m.spec.xp, Math.round(m.spec.gold * (1 + this.city.mod('gold')))); }
+  // 쓰러뜨린 몬스터를 부탁에 센다. 본사의 범은 쓰러진 것이 아니라 기억을 되찾은 것이다.
+  tally(m) {
+    if (m.boss?.look === 'beom') this.data.freed = true; const zone = m.sea ? 0 : this.place.k === 'dungeon' ? 0 : zoneOf(m);
+    for (const f of FAVORS) if (f.kind === 'sea' ? m.sea && (!f.base || f.base === m.spec.base) : f.kind === 'kill' && !m.sea && (f.base ? f.base === m.spec.base : f.zone === zone)) this.favor(f, this.data.favors[f.id] + 1);
+  }
   // 부품은 그 구역(던전)의 것을 떨어뜨린다. 우두머리는 반드시 여러 개를 준다.
-  drop(m) { const from = (this.place.k === 'dungeon' ? this.place.id : m.cell ? zoneOf(m.cell) : this.place.region) - 1, kind = Math.min(from, LOOT.length - 1), n = m.boss ? BOSS_LOOT : this.random() < LOOT_CHANCE ? 1 : 0; if (n) this.data.loot[kind] = Math.min(9999, this.data.loot[kind] + n); }
+  drop(m) { const kind = lootOf(m.sea ? 'sea' : this.place.k === 'dungeon' ? this.place.id : m.cell ? zoneOf(m.cell) : this.place.region), n = m.boss || m.big ? BOSS_LOOT : this.random() < LOOT_CHANCE ? 1 : 0; if (n) this.data.loot[kind] = Math.min(9999, this.data.loot[kind] + n); }
   hurt(raw) {
     if (this.hp <= 0 || this.sheltered || this.safe) return; if (this.body.slipping) { if (!this.dodged) { this.dodged = true; this.evades++; this.ready = true; } return; }
     this.charge = 0; this.hp = Math.max(0, this.hp - damage(raw, this.progress.armor)); this.hurts++; if (!this.hp) this.body.halt(); this.calmAt = this.tick + config.regen.calm * 60;
@@ -284,7 +308,7 @@ export class SoloGame {
     for (const m of r.monsters) if (m.hp > 0) { m.hp = 0; m.phase = 'dead'; m.tele = null; m.dead = 0; }
     const low = [p.weapon, ...ARMOR, ...WEAPONS.filter(w => w !== p.weapon && owns(p.owned, w))].filter(s => p.gear[s] < Math.min(d.id, MAX_TIER)).sort((a, b) => p.gear[a] - p.gear[b])[0];
     const xp = d.reward.xp + (first ? d.reward.first : 0), gold = d.reward.gold * (low ? 1 : 2); if (low) p.gear[low]++;
-    if (last) p.zero = true; else p.done[d.id - 1] = true; p.cleared = p.done.filter(Boolean).length; this.gain(xp, gold); this.hp = this.progress.maxHp;
+    if (last) p.zero = true; else p.done[d.id - 1] = true; p.cleared = countCleared(p.done); this.gain(xp, gold); for (const f of FAVORS) if (f.kind === 'clear' && f.dungeon === d.id) this.favor(f, 1); this.hp = this.progress.maxHp;
     this.lastClear = { n: ++this.clears, dungeon: d.id, xp, gold, slot: low ?? null, tier: low ? p.gear[low] : 0, first };
   }
   // 탈것 사고: 그 자리에서 쓰러진다. how는 벽(wall)이나 차(car)다.
@@ -308,7 +332,11 @@ export class SoloGame {
         p.pick[kind] = i; break;
       }
       // 이야기 한 장면을 끝까지 봤다. value는 본 장면의 번호라서 두 번 보내도 건너뛰지 않는다.
-      case 'story': { const s = pendingStory(this.progress); if (!s || s.choices || value !== p.seen) fail('지금 볼 이야기가 없어요.'); p.seen++; break; }
+      case 'story': {
+        const s = pendingStory(this.progress); if (!s || s.choices || value !== s.id) fail('지금 볼 이야기가 없어요.'); if (p.seen < SCENES.length) { p.seen++; break; }
+        p.seen2++; if (s.id === 'signal' && !p.rides.boat.length) { p.rides.boat.push(0); p.pick.boat = 0; } break; // 볼트가 통통배를 준다
+      }
+      case 'partner': p.partner = !!value; break;
       case 'ending': if (!pendingStory(this.progress)?.choices?.some(c => c.id === value)) fail('지금은 고를 수 없어요.'); p.ending = value; break;
       case 'sell': {
         alive(); this.at('smith'); if (!WEAPON_PRICE[value]) fail('이 무기는 팔 수 없어요.'); if (!owns(p.owned, value)) fail('가지고 있지 않아요.');
@@ -332,10 +360,10 @@ export class SoloGame {
         const cost = (WEAPONS.includes(value) ? config.upgrade.weapon : config.upgrade.armor)[tier]; if (this.progress.level < config.upgrade.level[tier]) fail(`레벨 ${config.upgrade.level[tier]}부터 올릴 수 있어요.`); if (p.gold < cost) fail('크레딧이 모자라요.');
         p.gold -= cost; p.gear[value]++; break;
       }
-      case 'travel': alive(); camp(); if (value !== LIGHT.id && (!Number.isInteger(value) || value < 1 || !p.found[value - 1])) fail('먼저 걸어서 찾아가야 하는 도시예요.'); this.toCamp(value); break;
+      case 'travel': alive(); camp(); if (!Number.isInteger(value) || value < 1 || !p.found[value - 1]) fail('먼저 걸어서 찾아가야 하는 도시예요.'); this.toCamp(value); break;
       case 'ride': {
-        alive(); const b = this.body; if (b.ride === 'train') fail('기차 안에서는 탈 수 없어요.'); if (passing(b.ride)) fail('다 지나간 뒤에 불러 주세요.'); if (!value) { b.halt(); break; }
-        if (!Object.hasOwn(RIDES, value)) fail('없는 탈것이에요.'); if (!this.freeRides && !p.rides[value].length) fail('도시의 제트 모터스에서 살 수 있어요.'); if (inside) fail('던전 안에서는 탈 수 없어요.'); if (!b.mount(value, this.terrain, p.pick[value])) fail('여기는 좁아요. 넓은 곳에서 불러 주세요.'); this.ticket = false; this.charge = 0; this.combo = -1; break;
+        alive(); const b = this.body; if (b.ride === 'train') fail('기차 안에서는 탈 수 없어요.'); if (passing(b.ride)) fail('다 지나간 뒤에 불러 주세요.'); if (!value) { if (openSea(b.pos) && b.ride) fail('먼바다에서는 내릴 수 없어요. 섬 가까이에서 내려 주세요.'); b.halt(); break; }
+        if (!Object.hasOwn(RIDES, value)) fail('없는 탈것이에요.'); if (!this.freeRides && !p.rides[value].length) fail('도시의 제트 모터스에서 살 수 있어요.'); if (inside) fail('던전 안에서는 탈 수 없어요.'); if (!b.mount(value, this.terrain, p.pick[value])) fail(WATERCRAFT.includes(value) ? '깊은 물가로 가서 불러 주세요.' : '여기는 좁아요. 넓은 곳에서 불러 주세요.'); this.ticket = false; this.charge = 0; this.combo = -1; break;
       }
       case 'bump': alive(); if (Object.hasOwn(RIDES, this.body.ride)) this.body.speed *= .55; break; // 다른 차에 살짝 닿아 느려진다
       case 'crash': alive(); if (!Object.hasOwn(RIDES, this.body.ride)) fail('타고 있지 않아요.'); this.wreck('car'); break; // 화면이 거리의 차와 부딪힌 것을 알린다
@@ -364,7 +392,7 @@ export class SoloGame {
   // 표가 없으면 요금을 받는다. 하늘 차로 승강장에 내린 사람도 기차를 탈 때 낸다.
   pay() { if (this.ticket) return; if (this.data.gold < FARE) fail(`요금 ${FARE}크레딧이 모자라요. 몬스터를 잡으면 모을 수 있어요.`); this.data.gold -= FARE; this.ticket = true; }
   // 지금 앞에 있는 던전 문의 번호. 제로의 탑은 던전 여섯 곳을 모두 깨야 열린다.
-  gate() { if (this.place.k === 'field' && spotNear(this.body.pos)?.act === 'arena') return ARENA; const id = this.place.k === 'field' ? gateAt(this.body.pos, this.place.region) : 0; if (!id) fail('던전 문 앞으로 가 주세요.'); if (id === TOWER && this.data.cleared < REGIONS.length) fail('던전 여섯 곳을 모두 깨면 열려요.'); return id; }
+  gate() { if (this.place.k === 'field' && spotNear(this.body.pos)?.act === 'arena') return ARENA; const id = this.place.k === 'field' ? gateAt(this.body.pos, this.place.region) : 0; if (!id) fail('던전 문 앞으로 가 주세요.'); if (id === TOWER && this.data.cleared < REGIONS.length) fail('던전 여섯 곳을 모두 깨면 열려요.'); if (id === HQ && this.data.seen2 < 6) fail(orbs(this.data.done) < 3 ? '수호 구슬 셋을 모으면 열려요.' : '이야기를 조금 더 보면 열려요.'); return id; }
   resumable() { return this.run && !this.run.cleared && this.run.id === gateAt(this.body.pos, this.place.region) ? this.run : null; }
   // 다시 도전할 때: 남은 몬스터는 제자리에서 회복하고, 우두머리는 체력의 일부만 되찾는다.
   rest(run) {
@@ -374,8 +402,8 @@ export class SoloGame {
 
   // ---------- 1/60초마다 ----------
   step() {
-    this.tick++; this.terrain.forget(); this.sheltered = this.safe || this.body.ride === 'train' || this.body.ride === 'car' || passing(this.body.ride); // 몬스터마다 다시 묻지 않게 한 번만 구한다
-    this.city.step();
+    this.tick++; this.terrain.forget(); { const ride = this.body.ride; this.sheltered = this.safe || ride === 'train' || ['car', 'boat', 'sub'].includes(ride) && !openSea(this.body.pos) || passing(ride); } // 몬스터마다 다시 묻지 않게 한 번만 구한다
+    this.city.step(); this.sea.step(); this.allies.step(); if (this.place.k === 'field' && this.tick % 30 === 7 && this.hp > 0) this.visit();
     if (this.place.k === 'field') { if (this.tick % 20 === 1) this.updateCells(); if (this.pending.length && this.tick % 3 === 0) this.settle(); }
     if (this.hp > 0 && this.tick % 60 === 0 && this.tick >= this.calmAt) this.hp = Math.min(this.progress.maxHp, this.hp + this.progress.maxHp * (this.safe ? config.regen.safe : config.regen.field));
     for (const m of [...this.monsters]) this.move(m);
@@ -409,6 +437,7 @@ export class SoloGame {
     m.side = 0; return false;
   }
   move(m) {
+    if (m.sea) { this.sea.move(m); return; }
     if (m.shove && m.hp > 0) { const s = m.shove, x = m.x + s.x, z = m.z + s.z, y = m.tele ? null : this.stand(m, x, z); if (y === m.y) { m.x = x; m.z = z; } if (--s.n <= 0 || y !== m.y) m.shove = null; } // 턱 아래로 떨어지면 때릴 수 없으므로 같은 높이에서만 밀린다
     if (m.hp <= 0) { m.dead++; if (m.room === null && m.dead >= m.spec.respawn) this.revive(m); return; }
     if (!this.awake(m) || m.room === null && !this.terrain.ready(m.x, m.z)) return;
@@ -522,6 +551,8 @@ export class SoloGame {
       case 'rush': parts = [this.lane(m, a.len, a.w, yaw, true)]; m.dash = { speed: a.speed }; break;
       case 'ring': parts = [this.circle(m, a.range, a.r0)]; break;
       case 'flames': parts = [this.cone(m, a.range, a.half, yaw + a.offset * m.combo.side)]; m.combo.side *= -1; break;
+      // 겨눈 자리와 그 둘레에 하늘에서 떨어진다
+      case 'rain': { const turn = this.random() * Math.PI; parts = [this.circle(target, a.range)]; for (let i = 0; i < a.count - 1; i++) { const q = turn + i * Math.PI * 2 / (a.count - 1), x = target.x + Math.cos(q) * a.out, z = target.z + Math.sin(q) * a.out; if (this.terrain.floor(x, target.y, z) !== null) parts.push(this.circle({ x, y: target.y, z }, a.range)); } break; }
       case 'arms': parts = Array.from({ length: a.count }, (_, i) => this.lane(m, a.len, a.w, yaw + i * Math.PI * 2 / a.count)); break;
     }
     this.begin(m, kind, a.windup, a.recovery, power, parts);
@@ -532,10 +563,10 @@ export class SoloGame {
 
   // ---------- 화면에 보내는 자료 ----------
   snapshot() {
-    const monsters = this.monsters.filter(m => (m.hp > 0 || m.dead <= CORPSE_TICKS) && this.awake(m) && (m.room !== null || flat(m, this.body.pos) < SIGHT)).map(m => ({
-      id: m.id, generation: m.generation, model: m.spec.id, base: m.spec.base, look: m.boss?.look, name: m.spec.name, level: m.spec.level, upper: !!m.upper, boss: !!m.boss, engaged: m.engaged, x: m.x, y: m.y, z: m.z, yaw: m.yaw,
+    const monsters = this.monsters.filter(m => (m.hp > 0 || m.dead <= CORPSE_TICKS) && this.awake(m) && (m.room !== null || flat(m, this.body.pos) < (m.sea ? 118 : SIGHT))).map(m => ({
+      id: m.id, generation: m.generation, model: m.spec.id, base: m.spec.base, look: m.boss?.look, name: m.spec.name, level: m.spec.level, upper: !!m.upper, boss: !!m.boss || !!m.big, sea: !!m.sea, engaged: m.engaged, x: m.x, y: m.y, z: m.z, yaw: m.yaw,
       hp: m.hp, maxHp: m.maxHp, height: m.spec.targetHeight, width: m.spec.targetWidth, phase: m.phase, dazed: !!m.dazed, tele: m.tele, landed: m.landed }));
     return { full: true, tick: this.tick, count: 1, players: [], monsters,
-      self: { id: 'me', body: this.body.snapshot(), hp: this.hp, ack: this.ack, hurts: this.hurts, swings: this.swings, strike: this.strikeKind, charge: this.charge / this.fullCharge(), ready: this.ready, evades: this.evades, crashes: this.crashes, crash: this.crash, ticket: !!this.ticket, error: '', safe: this.safe, city: this.city.snapshot(), place: this.place, progress: this.progress, lastHit: this.lastHit, lastClear: this.lastClear } };
+      self: { id: 'me', body: this.body.snapshot(), hp: this.hp, ack: this.ack, hurts: this.hurts, swings: this.swings, strike: this.strikeKind, charge: this.charge / this.fullCharge(), ready: this.ready, evades: this.evades, crashes: this.crashes, crash: this.crash, ticket: !!this.ticket, error: '', safe: this.safe, city: this.city.snapshot(), shot: this.sea.shot, allies: this.allies.snapshot(), friendHit: this.allies.hit, place: this.place, progress: this.progress, lastHit: this.lastHit, lastClear: this.lastClear } };
   }
 }

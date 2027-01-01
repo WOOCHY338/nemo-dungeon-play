@@ -20,6 +20,7 @@ import { PROP_CELLS } from './light-props.js';
 import { stationBlock,stationCell,stationsNear,inHall,HALL_TOP,CANOPY,APRON,pylonsNear,pylonBlock,isTree } from './station-blocks.js';
 import { stationOf,LINES,poseAt,FOOT } from '../shared/rail.js';
 import { TOWER_GATE } from '../shared/tower.js';
+export const DOCKS=Object.freeze([{x0:-224,x1:-203,z:0,end:-222},{x0:-1031,x1:-1008,z:-82,end:-1010}]); // 빈센트 아일랜드 서쪽과 달빛 나루 동쪽
 const idx=(x,y,z)=>x+z*CHUNK+y*CHUNK*CHUNK;
 const GATE_BLOCKS=[[COBBLE,LOG],[STONE_BRICKS,LEAVES],[CUT_SANDSTONE,BRICK],[ICE,SNOW],[BASALT,MAGMA],[SEA_BRICKS,CORAL],[SEA_BRICKS,PLANKS],[LOG,CITY_GREEN],[STONE_BRICKS,SNOW],[CUT_SANDSTONE,CITY_PURPLE]];
 // 구조물 자리: 반지름 안은 평평하게, 그 밖은 한 칸 멀어질 때마다 한 칸까지만 높이가 달라지게 깎거나 채워 걸어서 오갈 수 있게 한다.
@@ -56,7 +57,13 @@ function gateBlock(a,b,h,[main,trim]){
 export class GameWorldGen extends WorldGen{
  *generateSteps(chunk){
   if(chunk.cz*CHUNK>=DUNGEON_Z){yield* this.dungeonSteps(chunk);return;}
-  yield* super.generateSteps(chunk);yield* this.siteSteps(chunk);yield* this.lightSteps(chunk);yield* this.beomSteps(chunk);yield* this.roadSteps(chunk);yield* this.citySteps(chunk);yield* this.towerSteps(chunk);yield* this.highwaySteps(chunk);yield* this.bridgeSteps(chunk);yield* this.railSteps(chunk);
+  yield* super.generateSteps(chunk);yield* this.siteSteps(chunk);yield* this.lightSteps(chunk);yield* this.beomSteps(chunk);yield* this.roadSteps(chunk);yield* this.citySteps(chunk);yield* this.towerSteps(chunk);yield* this.highwaySteps(chunk);yield* this.bridgeSteps(chunk);yield* this.railSteps(chunk);this.pierStep(chunk);
+ }
+ // 배를 대는 나무 부두. 바닷가에서 물 쪽으로 곧게 나가고 끝이 넓다.
+ pierStep({cx,cz,data}){
+  const X=cx*CHUNK,Z=cz*CHUNK;for(const {x0,x1,z,end}of DOCKS){if(x1<X||x0>=X+CHUNK||z+6<Z||z-6>=Z+CHUNK)continue;
+   for(let x=Math.max(x0,X);x<=Math.min(x1,X+CHUNK-1);x++)for(let w=-6;w<=6;w++){const wz=z+w;if(wz<Z||wz>=Z+CHUNK)continue;const tip=Math.abs(x-end)<5,half=tip?5:2;if(Math.abs(w)>half)continue;
+    const i=y=>idx(x-X,y,wz-Z),post=Math.abs(w)===half&&x%4===0;data[i(63)]=PLANKS;for(let y=64;y<68;y++)data[i(y)]=AIR;if(post){for(let y=62;y>40&&(data[i(y)]===WATER||data[i(y)]===AIR);y--)data[i(y)]=LOG;data[i(64)]=LOG;}}}
  }
  *dungeonSteps(chunk){
   const x0=chunk.cx*CHUNK,z0=chunk.cz*CHUNK,d=dungeonNear(x0,z0)??dungeonNear(x0+CHUNK-1,z0);if(!d)return;

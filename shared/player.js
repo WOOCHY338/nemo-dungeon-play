@@ -1,6 +1,6 @@
 // player.js — 1인칭 플레이어: 마우스 시점 · WASD 이동 · 중력/점프 · 물속 수영 · AABB 충돌 · 서버 공유 물리
 import { isSolid, isLiquid, waterHeight, BUILDING } from '../js/blocks.js';
-import { RIDES, drive, walkTrain, passThrough, passing } from './vehicles.js';
+import { RIDES, WATERCRAFT, DRAFT, SUB_TOP, waterNear, drive, walkTrain, passThrough, passing } from './vehicles.js';
 
 const HW = 0.3;        // 몸 반폭
 const PH = 1.8;        // 키
@@ -51,6 +51,11 @@ export class Player {
   inside(world) { const a = this.hw - E, p = this.pos; return this._slab(world, Math.floor(p.x - a), Math.floor(p.x + a), Math.floor(p.y + E), Math.floor(p.y + this.ph - E), Math.floor(p.z - a), Math.floor(p.z + a)); }
   // 오토바이나 하늘 차에 올라탄다. 둘레가 조금 울퉁불퉁하면 살짝 떠서 탄다. 자리가 없으면 false.
   mount(kind, world, grade = 0) {
+    if (WATERCRAFT.includes(kind)) { // 가까운 물 위에 띄운다
+      const at = waterNear(this, world, kind === 'sub' ? 3 : 2); if (!at) return false; const was = { ...this.pos }; this.halt(); this.ride = kind; this.grade = grade;
+      this.pos.x = at.x; this.pos.z = at.z; this.pos.y = at.y - (kind === 'sub' ? SUB_TOP : DRAFT); if (!this.inside(world)) { this.dashWait = 0; this.vel.x = this.vel.y = this.vel.z = 0; return true; }
+      Object.assign(this.pos, was); this.halt(); return false;
+    }
     const y = this.pos.y; this.halt(); this.ride = kind; this.grade = grade; for (let k = 0; k < 3; k++) { this.pos.y = y + k; if (!this.inside(world)) { this.dashWait = 0; this.vel.x = this.vel.z = 0; return true; } }
     this.pos.y = y; this.halt(); return false;
   }

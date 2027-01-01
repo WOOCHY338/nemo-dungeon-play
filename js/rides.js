@@ -394,7 +394,7 @@ export class Rides{
 const ON_SHOW=[['bike',1],['car',0],['bike',2],['car',1],['bike',3],['car',2],['car',3]];
 export class Showcase{
   constructor(gfx,region){
-    const [kind,i]=ON_SHOW[region-1],bike=kind==='bike',u={uScan:{value:1e6},uBrake:{value:.6},uHot:{value:.7}},spots=bike?[[0,WHEEL,AXLE],[0,WHEEL,-AXLE]]:PODS,part=bike?wheelOf(i):podShape();
+    const [kind,i]=ON_SHOW[(region-1)%ON_SHOW.length],bike=kind==='bike',u={uScan:{value:1e6},uBrake:{value:.6},uHot:{value:.7}},spots=bike?[[0,WHEEL,AXLE],[0,WHEEL,-AXLE]]:PODS,part=bike?wheelOf(i):podShape();
     this.paint=new Paint(gfx,u,'body');this.shapes=[bike?bikeOf(i):carOf(i),part];this.root=new T.Group();this.turn=new T.Group();this.turn.scale.setScalar(bike?1.05:.82);this.root.add(this.turn);
     this.meshes=[this.shapes[0],...spots.map(()=>part)].map((g,k)=>{const m=new T.Mesh(g,this.paint.basic);if(k){const [x,y,f]=spots[k-1];m.position.set(x,y,-f);}this.turn.add(m);return m;});
   }

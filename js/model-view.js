@@ -2,7 +2,8 @@ import { ViewModel,gripOf } from './viewmodel.js';
 import { STRIDE } from './model-library.js';
 import { lift } from '../shared/pavement.js';
 import * as T from '../lib/three.module.js';
-import { MODELS, monsterSpec } from '../shared/catalog.js';
+import { guardian,dressed,GUARDIANS } from './guardians.js';
+import { MODELS, SPECIES, monsterSpec } from '../shared/catalog.js';
 import { config } from '../shared/balance-config.js';
 import { forward } from '../shared/attacks.js';
 import { Telegraph } from './telegraph.js';
@@ -66,46 +67,65 @@ export class CombatModels {
     const ring=new T.Mesh(shape('crown-ring',p=>p.ring(0,0,0,.95,.2)),this.gearMaterial);ring.rotation.x=Math.PI/2;g.add(ring);g.scale.setScalar(size);return g;
   }
   // 또 다른 나: 주인공 모델에 검은 옷(9번)을 입히고 살빛을 어둡게 한다. 눈, 가슴, 발밑은 붉게 빛난다. 얼굴은 library.zeroLook이 있으면 그 얼굴이다.
-  zero(){
-    const lib=this.library,actor=lib.actor('player'),skin=lib.material(actor.entry.texture),held=lib.weapons.make('sword',6),lights=[],bones={},{update,drop}={update:actor.updateMaterial,drop:actor.dispose},dark=new T.Color(.42,.34,.42);
-    this.zeroGlow??=new T.MeshBasicMaterial({color:0xff2038,toneMapped:false,fog:false});this.zeroHalo??=new T.MeshBasicMaterial({color:0xff1838,transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false});this.zeroRing??=new T.RingGeometry(.5,.72,24).rotateX(-Math.PI/2);
+  // friend면 함께 다니는 제로라서 붉은빛 대신 푸른빛이 난다. boss가 'chairman'이면 기억 회사의 회장이다.
+  zero(friend=false,boss=''){
+    const chair=boss==='chairman',lib=this.library,actor=lib.actor('player'),skin=lib.material(actor.entry.texture),held=lib.weapons.make(chair?'hammer':'sword',6),lights=[],bones={},{update,drop}={update:actor.updateMaterial,drop:actor.dispose},dark=friend?new T.Color(.72,.76,.86):chair?new T.Color(1,.94,.9):new T.Color(.42,.34,.42);
+    const hue=friend?0x38e0ff:chair?0xffc23a:0xff2038,glows=this.zeroGlows??={},{glow,halo}=glows[hue]??={glow:new T.MeshBasicMaterial({color:hue,toneMapped:false,fog:false}),halo:new T.MeshBasicMaterial({color:hue,transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false})};this.zeroRing??=new T.RingGeometry(.5,.72,24).rotateX(-Math.PI/2);
     for(const m of actor.meshes)if(m.name.startsWith('Base_Weapon')||m.name.startsWith('Equip_'))m.visible=false;
-    lib.applyAppearance(actor,{face:appearance(lib.zeroLook).face,color:9},{});
+    lib.applyAppearance(actor,chair?{face:16,color:5}:{face:appearance(lib.zeroLook).face,color:9},{});
     // 고르지 않은 얼굴과 장비는 다시 쓸 일이 없으니 떼어 낸다.
     for(let i=actor.meshes.length;i--;)if(!actor.meshes[i].visible){actor.meshes[i].removeFromParent();actor.meshes.splice(i,1);}
     actor.root.traverse(o=>{if(o.isBone)bones[o.name.replace(/_\d+$/,'')]??=o;});actor.sample('idle',0);actor.root.updateMatrixWorld(true);
     // 자리는 모델 좌표(위 +y, 앞 +z)로 적고, 뼈를 따라 움직이게 매단다.
-    const hang=(bone,o)=>{const pivot=new T.Group();pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();pivot.add(o);bone.add(pivot);},lamp=(bone,x,y,z,w,h,d)=>{const b=new T.Mesh(this.box,this.zeroGlow);b.position.set(x,y,z);b.scale.set(w,h,d);hang(bone,b);lights.push(b);};
+    const hang=(bone,o)=>{const pivot=new T.Group();pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();pivot.add(o);bone.add(pivot);},lamp=(bone,x,y,z,w,h,d)=>{const b=new T.Mesh(this.box,glow);b.position.set(x,y,z);b.scale.set(w,h,d);hang(bone,b);lights.push(b);};
     const head=bones.head,chest=bones.chest??bones.torso??bones.spine,hand=bones.hand_R??bones.arm_R;
-    if(head)for(const s of[-1,1])lamp(head,s*.069,ZERO_EYE.y,ZERO_EYE.z,.05,.034,.02);if(chest)lamp(chest,0,1.12,.2,.1,.1,.04);
+    if(chair&&head){const hat=new T.Mesh(shape('chair-hat',p=>p.tube(0,1.93,.01,.3,.035,0x201a30,{sides:20}).tube(0,2.1,.01,.19,.34,0x201a30,{sides:18,top:.17}).tube(0,1.98,.01,.196,.07,0xffc23a,{sides:18}).box(.07,ZERO_EYE.y,ZERO_EYE.z+.01,.1,.1,.012,0xffe9a0)),lib.metal.current);hang(head,hat);this.hats=[hat];}else if(head)for(const s of[-1,1])lamp(head,s*.069,ZERO_EYE.y,ZERO_EYE.z,.05,.034,.02);if(chest)lamp(chest,0,1.12,.2,.1,.1,.04);
     if(hand){held.position.set(-.29,.815,.025);held.rotation.x=Math.PI/2;held.scale.setScalar(1.3);hang(hand,held);}
-    const ring=new T.Mesh(this.zeroRing,this.zeroHalo);ring.position.y=.04;actor.root.add(ring);
+    const ring=new T.Mesh(this.zeroRing,halo);ring.position.y=.04;actor.root.add(ring);
     const cloth=/^(Tint_|Outfit_)/;
     actor.updateMaterial=(brightness=1,hit=false)=>{update(brightness,hit);lib.tint(skin,brightness,hit);if(!hit)for(const m of[skin.basic,skin.high])m.color.multiply(dark);for(const m of actor.meshes)if(!cloth.test(m.name))m.material=lib.high?skin.high:skin.basic;lib.weapons.update(held,lib.high,this.time);ring.scale.setScalar(1+Math.sin(this.time*3)*.12);};
     actor.dispose=()=>{drop();skin.basic.dispose();skin.high.dispose();lib.materials.delete(skin);};
     return actor;
   }
+  // 몬스터의 몸. human은 주인공의 동작을 쓰는 사람 모습, stay는 쓰러져도 사라지지 않는 것이다.
+  body(m){
+    const look=m.look??SPECIES[m.base]?.look;if(look==='zero'||look==='chairman')return Object.assign(this.zero(false,look),{human:true,stay:true});
+    const beast=look==='tiger'?'whitetiger':look;if(GUARDIANS.includes(beast))return Object.assign(guardian(this.library,beast),{human:false,stay:m.boss&&!m.sea});
+    const id=SPECIES[m.base]?.model??m.model,model=look?dressed(this.library,id,look):this.library.actor(m.model);return Object.assign(model,{human:false,stay:false,flies:id.endsWith('cave-bat')});
+  }
+  // 함께 다니는 친구들. 규칙은 1초에 스무 번 자리를 알려 주고 여기서는 그 사이를 잇는다.
+  friends(list,dt){
+    const all=this.pals??=new Map();for(const [kind,a]of all)if(!list.some(f=>f.kind===kind)){a.model.dispose();this.scene.remove(a.root);all.delete(kind);}
+    if(!this.library.templates.has('player'))return;
+    for(const f of list){
+      let a=all.get(f.kind);if(!a){const model=f.kind==='zero'?this.zero(true):guardian(this.library,'friend'),root=new T.Group(),{min,max}=model.entry.bounds;model.root.scale.setScalar((f.kind==='zero'?1.8:2.5)/(max[1]-min[1]));root.add(model.root);root.position.set(f.x,f.y,f.z);this.scene.add(root);a={root,model,yaw:f.yaw,clip:'idle',at:0,walk:0};all.set(f.kind,a);}
+      const p=a.root.position,k=1-Math.exp(-dt*12),x=p.x,z=p.z;if(Math.hypot(f.x-p.x,f.z-p.z)>10)p.set(f.x,f.y,f.z);else{p.x+=(f.x-p.x)*k;p.y+=(lift(f.x,f.y,f.z)-p.y)*k;p.z+=(f.z-p.z)*k;}a.yaw=lerpAngle(a.yaw,f.yaw,k);a.model.root.rotation.y=a.yaw+Math.PI;
+      if(a.clip!==f.clip){a.clip=f.clip;a.at=this.time;}const big=f.kind==='zero'?1:2.1;a.walk=(a.walk+Math.hypot(p.x-x,p.z-z)/((f.clip==='run'?2.7:STRIDE)*big))%1;
+      const d=Math.hypot(p.x-this.camera.position.x,p.z-this.camera.position.z);a.root.visible=d>.75;if(!a.root.visible)continue;
+      a.model.glide(f.clip,f.clip==='walk'||f.clip==='run'?a.walk:f.clip==='attack'?Math.min(1,(this.time-a.at)/.5):(this.time/2)%1,dt);a.model.updateMaterial(bright(this.world));
+    }
+  }
   async load(){return this.library.load();}
   setQuality(high){this.library.setQuality(high);}
   remove(id){const a=this.monsters.get(id);if(!a)return;a.model.dispose();this.scene.remove(a.root);this.clearTele(a);this.monsters.delete(id);}
   clearTele(a){a.tele?.dispose();a.tele=null;if(a.missile){this.scene.remove(a.missile);a.missile=null;}}
-  clear(){for(const id of this.monsters.keys())this.remove(id);}
+  clear(){for(const id of this.monsters.keys())this.remove(id);this.friends([],0);}
   update(list,dt,player) {
     this.time+=dt;const seen=new Set();this.camera.updateMatrix();const view=(this.view??=new T.Frustum()).setFromProjectionMatrix((this.lens??=new T.Matrix4()).copy(this.camera.matrix).invert().premultiply(this.camera.projectionMatrix)),ball=this.ball??=new T.Sphere();
     for(const m of list){
       seen.add(m.id);let a=this.monsters.get(m.id);
       if(a&&(a.generation!==m.generation||a.id!==m.model||a.look!==m.look)){this.remove(m.id);a=null;}
       if(!a){
-        const zero=m.look==='zero',model=zero?this.zero():this.library.actor(m.model),root=new T.Group(),blob=new T.Mesh(this.blobGeometry,this.blobMaterial),warning=new T.Mesh(this.warningGeometry,this.warningMaterial),fill=new T.Mesh(this.warningGeometry,this.warningFillMaterial);warning.add(fill);fill.position.y=.015;
+        const model=this.body(m),zero=model.human||model.even,bat=model.flies,root=new T.Group(),blob=new T.Mesh(this.blobGeometry,this.blobMaterial),warning=new T.Mesh(this.warningGeometry,this.warningMaterial),fill=new T.Mesh(this.warningGeometry,this.warningFillMaterial);warning.add(fill);fill.position.y=.015;
         root.add(model.root,blob,warning);this.scene.add(root);
-        const [min,max]=[model.entry.bounds.min,model.entry.bounds.max],scale=m.height/(m.model.endsWith('cave-bat')?1.44:(max[1]-min[1]));
-        const lift=m.model.endsWith('cave-bat')?.8*scale:0;
+        const [min,max]=[model.entry.bounds.min,model.entry.bounds.max],scale=m.height/(bat?1.44:(max[1]-min[1]));
+        const lift=bat?.8*scale:0;
         const height=m.height-lift,wide=Math.max(max[0]-min[0],max[2]-min[2]);
         model.root.scale.set(m.width/wide,height/(max[1]-min[1]),m.width/wide);model.root.position.y=lift-min[1]*model.root.scale.y;
         if(zero)model.root.scale.setScalar(m.height/(max[1]-min[1])); // 사람 모습이 눌리지 않게 가로세로를 같이 줄인다
         blob.scale.setScalar(m.width*.55);warning.scale.setScalar(combatOf(m).range);warning.position.y=.05;blob.position.y=.02;
         a={root,model,blob,warning,fill,id:m.model,look:m.look,generation:m.generation,phase:m.phase,hp:m.hp,phaseAt:this.time,hitAt:-10,lastSample:-1,position:new T.Vector3(m.x,m.y,m.z),yaw:m.yaw,from:{x:m.x,y:m.y,z:m.z,yaw:m.yaw},to:{x:m.x,y:m.y,z:m.z,yaw:m.yaw},toAt:this.time,span:.05,daze:null,size:model.root.scale.clone(),fling:null,landed:m.landed??0,crown:null,tele:null,missile:null,lastTele:null};this.monsters.set(m.id,a);
-        if(m.boss&&!zero){a.crown=this.crown(Math.max(.7,m.width*.42));root.add(a.crown);}
+        if(m.boss&&!zero&&!m.sea){a.crown=this.crown(Math.max(.7,m.width*.42));root.add(a.crown);}
       }
       if(a.phase!==m.phase||(a.hp>0&&m.hp<=0)){a.phase=m.phase;a.phaseAt=this.time;if(m.phase==='windup'&&m.hp>0)this.onWindup?.(m);}
       if(m.hp<a.hp){if(m.hp>0)a.hitAt=this.time;const dx=m.x-player.pos.x,dz=m.z-player.pos.z,d=Math.hypot(dx,dz)||1;a.fling={x:dx/d,z:dz/d};}a.hp=m.hp;
@@ -117,16 +137,18 @@ export class CombatModels {
       this.recoil(a,m,hitAge,age);this.stun(a,m);
       // 화면 밖의 몬스터는 자세를 계산하지도 그리지도 않는다.
       ball.center.copy(a.root.position);ball.center.y+=m.height/2;ball.radius=m.height+m.width+1.5+(m.phase==='windup'&&!m.tele?combatOf(m).range:0);const shown=view.intersectsSphere(ball);a.root.visible=a.root.matrixWorldAutoUpdate=shown;if(!shown){a.lastSample=-1;continue;}
-      if(this.time-a.lastSample>=interval){{const wind=m.tele?.wind??combatOf(m).windup;a.model.sample(...(a.look==='zero'?zeroClip(m,age,hitAge,wind,(m.tele??a.lastTele)?.kind):monsterClip(m,age,hitAge,wind)));}a.lastSample=this.time;}
-      a.model.root.visible=m.hp>0||age<.8||a.look==='zero';
+      if(this.time-a.lastSample>=interval){{const wind=m.tele?.wind??combatOf(m).windup;a.model.sample(...this.beast(a,m,a.model.human?zeroClip(m,age,hitAge,wind,(m.tele??a.lastTele)?.kind):monsterClip(m,age,hitAge,wind)));}a.lastSample=this.time;}
+      a.model.root.visible=m.hp>0||age<.8||a.model.stay;
       a.model.updateMaterial(bright(this.world),hitAge<.09);
-      a.blob.visible=this.library.high&&m.hp>0;
+      a.blob.visible=this.library.high&&m.hp>0&&!m.sea;
       a.warning.visible=m.hp>0&&m.phase==='windup'&&!m.tele;if(a.warning.visible){a.warning.rotation.y=m.yaw;a.fill.scale.setScalar(Math.max(.05,Math.min(1,age/(combatOf(m).windup/60))));}
       if(a.blob.visible||a.warning.visible){const g=this.world.floorBelow(m.x,m.y+.1,m.z);const y=g==null?0:g-lift(a.position.x,a.position.y,a.position.z);a.blob.position.y=y+.02;a.warning.position.y=y+.05;}
     }
     for(const id of this.monsters.keys())if(!seen.has(id))this.remove(id);
     this.updateArc();
   }
+  // 기계 짐승은 달려들 때 뛰고, 뛰어들 때 몸을 뻗는다
+  beast(a,m,[clip,time]){if(a.model.pose!=='tiger'||m.hp<=0)return [clip,time];const kind=(m.tele??a.lastTele)?.kind;return m.phase==='dash'?['run',(this.time*2.2)%1]:clip==='attack'&&LEAPS.has(kind)&&time>.37?['jump',0]:clip==='walk'?['walk',(this.time*.9)%1]:[clip,time];}
   // 몬스터 자리는 1초에 약 20번만 새로 온다. 받은 자리 사이를 같은 빠르기로 이어서 뚝뚝 끊기지 않게 한다.
   glide(a,m){
     const {from,to}=a;
@@ -156,7 +178,7 @@ export class CombatModels {
       if(a.tele?.tele!==t){this.clearTele(a);a.tele=new Telegraph(t,(x,y,z)=>this.world.floorBelow(x,y,z,5));this.scene.add(a.tele.root);}
       const k=m.phase==='dash'?1:Math.min(1,age/(t.wind/60)),at=t.parts[0];a.tele.progress(k);
       const air=Math.max(0,(k-AIR)/(1-AIR));
-      if(LEAPS.has(t.kind)){a.root.position.x+=(at.x-a.position.x)*air;a.root.position.y+=(at.y-a.position.y)*air+Math.sin(air*Math.PI)*(m.boss?5:1.9);a.root.position.z+=(at.z-a.position.z)*air;if(k>=1){a.position.set(at.x,at.y,at.z);Object.assign(a.from,{x:at.x,y:at.y,z:at.z});}}
+      if(LEAPS.has(t.kind)&&!m.sea){a.root.position.x+=(at.x-a.position.x)*air;a.root.position.y+=(at.y-a.position.y)*air+Math.sin(air*Math.PI)*(m.boss?5:1.9);a.root.position.z+=(at.z-a.position.z)*air;if(k>=1){a.position.set(at.x,at.y,at.z);Object.assign(a.from,{x:at.x,y:at.y,z:at.z});}}
       else if(t.kind==='slam'||t.kind==='ring')a.root.position.y+=Math.sin(air*Math.PI)*1.6;
       if(THROW[t.kind]!==undefined)this.missile(a,m,t,(k-THROW[t.kind])/(1-THROW[t.kind]));
     }

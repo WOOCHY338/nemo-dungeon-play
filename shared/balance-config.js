@@ -21,7 +21,8 @@ export const initialCandidate = {
 export const config = structuredClone(initialCandidate);
 config.attackMultiplier = .8; // Apply to the complete hit, including level and equipment bonuses.
 config.xp.perLevel = 70;
-config.maxLevel = 30; // 2026-12-28 필드 5·6과 던전 5·6을 더하면서 20에서 올렸다.
+config.maxLevel = 42; // 코리아 아일랜드를 더하면서 30에서 올렸다.
+// 2026-12-28 필드 5·6과 던전 5·6을 더하면서 20에서 올렸다.
 config.firstClearXp = 130;
 // 검은 한 마리에게 강하고 도끼는 앞의 여러 마리를 함께 때린다(2026-12-28). power는 한 방 전체에 곱하므로 레벨이 올라도 둘의 비율이 같다.
 // 도끼는 한 마리당 초당 피해가 검의 약 75%라, 두 마리를 함께 때릴 때부터 검보다 낫다. arc는 닿는 거리(m)와 부채꼴의 절반 각도다.

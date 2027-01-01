@@ -1,6 +1,7 @@
 // city-life.js — 라이트 시티에서만 하는 일의 자료: 네온칩, 의체, 음료와 라면, 반려 로봇, 탈것 색, 레이스 문, 투기장. 규칙(js/city-rules.js)과 화면(js/venue.js, js/city-view.js)이 같이 쓴다.
 import { LIGHT } from './light-city.js';
 import { ROADS,alongWay } from './roads.js';
+import { RIDE_KINDS } from './vehicles.js';
 import { venueOf } from './light-venues.js';
 export const START_CHIPS=20,SHARD_COUNT=30,SHARD_CHIPS=8,MILESTONES=Object.freeze({10:60,20:120,30:300}); // 데이터 조각: 하나 찾을 때와 열 개마다
 // 의체. gain은 단계마다 더해지는 비율이다.
@@ -28,6 +29,6 @@ export const GAMES=Object.freeze({run:{name:'네온 러너',per:100,best:'점'},
 export function readCity(raw){
  const s=raw&&typeof raw==='object'?raw:{},n=(v,hi,or=0)=>Number.isFinite(v)?Math.max(0,Math.min(hi,Math.floor(v))):or,own=(table,list)=>Object.keys(table).filter(k=>Array.isArray(list)&&list.includes(k)),pets=own(PETS,s.pets),paints=PAINTS.map((_,i)=>!i||!!s.paints?.[i]);
  return {chips:n(s.chips,1e8,START_CHIPS),implants:Object.fromEntries(Object.keys(IMPLANTS).map(k=>[k,n(s.implants?.[k],IMPLANT_MAX)])),found:Array.from({length:SHARD_COUNT},(_,i)=>!!s.found?.[i]),best:{run:n(s.best?.run,1e7),hack:n(s.best?.hack,1e4),dance:n(s.best?.dance,1e7),race:n(s.best?.race,1e6)},
-  pets,pet:pets.includes(s.pet)?s.pet:'',paints,paint:{bike:paints[n(s.paint?.bike,7)]?n(s.paint?.bike,7):0,car:paints[n(s.paint?.car,7)]?n(s.paint?.car,7):0},wins:n(s.wins,1e6),jobs:n(s.jobs,1e6)};
+  pets,pet:pets.includes(s.pet)?s.pet:'',paints,paint:Object.fromEntries(RIDE_KINDS.map(k=>[k,paints[n(s.paint?.[k],7)]?n(s.paint?.[k],7):0])),wins:n(s.wins,1e6),jobs:n(s.jobs,1e6)};
 }
 export const inCityLimits=p=>Math.hypot(p.x-LIGHT.x,p.z-LIGHT.z)<LIGHT.reach+6;
