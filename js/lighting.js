@@ -9,13 +9,13 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 // 빛 세기는 톤 매핑 전 값이다(알베도에 곱하는 배수). 해 1.0이면 해를 정면으로 받는 면이 텍스처 밝기 그대로 밝아진다.
 export const LIGHT = {
-  sun: 0.62,               // 정오 햇빛
-  moon: 0.4,             // 달빛
-  sunDay: 0xfff0d8,       // 한낮 햇빛 색
+  sun: 0.74,               // 정오 햇빛
+  moon: 0.34,             // 달빛
+  sunDay: 0xfff1cf,       // 한낮 햇빛 색
   sunSet: 0xffb070,       // 해 뜰 때·질 때 햇빛 색
-  moonColor: 0x7fd8ff,    // 달빛 색
-  ambDay: 0.5,           // 위를 향한 면이 받는 하늘빛(낮)
-  ambNight: 0.5,         // 같은 값(밤) — 밤에도 지형이 보이는 밝기
+  moonColor: 0xa9d4ff,    // 달빛 색
+  ambDay: 0.52,           // 위를 향한 면이 받는 하늘빛(낮)
+  ambNight: 0.34,         // 같은 값(밤) — 밤에도 지형이 보이는 밝기
   ground: 0.7,            // 아래를 향한 면은 하늘빛의 이만큼(땅에서 되비친 빛)
   side: 0.22,             // 옆면이 해 방위 쪽 하늘에서 더 받는 몫 — 그늘진 옆면끼리도 방향이 구분된다
   sat: 0.42,              // 그늘의 하늘색 채도(0 회색 ~ 1 하늘색 그대로)
@@ -258,8 +258,8 @@ export const LIGHT_GLSL = /* glsl */`
 		float nwLeaf = 0.0;
 	#endif
 	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.06, 0.94, nwSun( vNwWorld, nwFlatN ) );
-	// 셀 음영: 밝은 면, 중간 면, 그늘 셋으로 딱 끊는다. 살과 옷은 경계에 붉은 띠가 얇게 남는다.
-	float nwBand = smoothstep( 0.03, 0.06, nwNL ) * 0.74 + smoothstep( 0.52, 0.55, nwNL ) * 0.26, nwOn = nwBand * nwShade;
+	// 부드러운 셀 음영: 밝은 면과 그늘이 갈리되 경계가 물감처럼 번진다. 살과 옷은 경계에 붉은 띠가 얇게 남는다.
+	float nwBand = smoothstep( 0.0, 0.2, nwNL ) * 0.72 + smoothstep( 0.25, 0.85, nwNL ) * 0.28, nwOn = nwBand * nwShade;
 	reflectedLight.directDiffuse += uNwLightColor * nwOn * diffuseColor.rgb;
 	reflectedLight.indirectDiffuse += nwAmbient( nwN ) * diffuseColor.rgb;
 	#ifdef NW_HERO

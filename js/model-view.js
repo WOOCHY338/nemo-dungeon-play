@@ -1,3 +1,4 @@
+import { ViewModel,gripOf } from './viewmodel.js';
 import { lift } from '../shared/pavement.js';
 import * as T from '../lib/three.module.js';
 import { MODELS, monsterSpec } from '../shared/catalog.js';
@@ -43,7 +44,7 @@ export class CombatModels {
     this.weapon=new T.Group();this.weapon.position.set(.35,-.42,-.65);this.weapon.scale.setScalar(.65);
     // Cutting edges point +X. Turn them toward camera forward (-Z),
     // keeping the broad faces lateral and the existing camera-space pitch swing.
-    this.weapon.rotation.order='YXZ';this.weapon.rotation.y=Math.PI/2;this.arm=new T.Group();this.arm.add(this.weapon);camera.add(this.arm);this.combo=0;this.slashKind='sword';
+    this.weapon.rotation.order='YXZ';this.weapon.rotation.y=Math.PI/2;this.arm=new T.Group();this.arm.add(this.weapon);this.hands=new ViewModel(this.arm,this.weapon,library);this.sheath=new T.Group();this.weapon.add(this.sheath);camera.add(this.arm);this.combo=0;this.slashKind='sword';
     this.weaponId=null;
     this.blobGeometry=new T.CircleGeometry(1,16);this.blobGeometry.rotateX(-Math.PI/2);
     this.blobMaterial=new T.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.22,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
@@ -181,12 +182,13 @@ export class CombatModels {
   }
   // swing은 1(방금 휘두름)에서 0(제자리)까지 줄어든다.
   // charge는 모아치기를 모은 정도(0~1)다.
-  updateWeapon(self,visible,swing,charge=0,dt=1/60) {
+  updateWeapon(self,visible,swing,charge=0,dt=1/60,player=null) {
     this.wind+=((swing>0?0:charge)-this.wind)*(1-Math.exp(-dt*14));
-    this.weapon.visible=visible&&!!this.library.items;if(!this.weapon.visible)return;
+    this.weapon.visible=visible&&!!this.library.items;this.arm.visible=this.weapon.visible;if(!this.weapon.visible){this.hands.draw=0;return;}
     const p=self.progress,id=p.weapon+p.gear[p.weapon],{weapons}=this.library;
-    if(id!==this.weaponId){this.weaponId=id;this.weapon.clear();this.weapon.add(weapons.make(p.weapon,p.gear[p.weapon]));}
-    this.library.tint(weapons.pair,bright(this.world));weapons.update(this.weapon.children[0],this.library.high,this.time);
+    if(id!==this.weaponId){this.weaponId=id;this.sheath.clear();this.sheath.add(weapons.make(p.weapon,p.gear[p.weapon]));this.hands.raise();}
+    this.hands.dress(p.appearance,p.weapon);
+    this.library.tint(weapons.pair,bright(this.world));weapons.update(this.sheath.children[0],this.library.high,this.time);
     // 빠르게 내지르고(앞 35%) 천천히 되돌아온다.
     const k=1-swing,out=k<.35?1-(1-k/.35)**3:1,back=k<.35?0:(k-.35)/.65,ease=back*back*(3-2*back),hold=swing>0?out*(1-ease):0,side=this.combo===1?-1:1,{arm,weapon}=this;
     let sweep=0,pitch=0,roll=0,reach=0,lift=0;
@@ -195,8 +197,10 @@ export class CombatModels {
     else if(this.combo===2){pitch=-1.6*hold;sweep=.3*hold;reach=.2*hold;lift=swing>0&&k<.2?.25*(1-k/.2):0;}
     else{pitch=-1.15*hold;sweep=side*(swing>0?(-.5*(1-out)+.85*out)*(1-ease):0);roll=side*.75*hold;reach=.16*hold;}
     const wind=this.wind;pitch+=.55*wind;sweep-=.32*wind;lift+=.16*wind;reach-=.16*wind;if(this.heavy&&swing>0){sweep*=1.5;reach+=.12*hold;}
-    arm.rotation.set(0,sweep,0);weapon.position.set(.35-(side<0?.18*hold:0),-.42+lift,-.65-reach);weapon.rotation.set(0,Math.PI/2,0);weapon.rotation.x=0;weapon.rotation.z=0;
-    this.pose??=new T.Quaternion();this.euler??=new T.Euler();weapon.quaternion.setFromEuler(this.euler.set(pitch,0,roll,'XYZ')).multiply(this.pose.setFromAxisAngle(this.axis??=new T.Vector3(0,1,0),Math.PI/2));
+    // 쉴 때는 무기를 비스듬히 들어 넓은 면이 보이고, 휘두르는 동안에는 날이 나가는 쪽을 향한다
+    const grip=gripOf(p.weapon),rest=1-hold,view=this.hands,[tx,ty,tz]=grip.tilt;view.move(dt,player,this.camera,Math.max(hold,wind));const {offset:o,turn:n}=view;
+    arm.rotation.set(n.x,sweep+n.y,n.z);arm.position.copy(o);weapon.position.set(grip.at[0]-(side<0?.18*hold:0),grip.at[1]+lift,grip.at[2]-reach);pitch+=tx*rest;roll+=tz*rest;
+    this.pose??=new T.Quaternion();this.euler??=new T.Euler();weapon.quaternion.setFromEuler(this.euler.set(pitch,ty*rest,roll,'XYZ')).multiply(this.pose.setFromAxisAngle(this.axis??=new T.Vector3(0,1,0),Math.PI/2));view.reach(this.library.high);
   }
 }
 

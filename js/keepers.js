@@ -33,7 +33,7 @@ export class Keepers{
     this.actors.forEach(({model,turn,at},i)=>{
       // 가까이 가면 손님 쪽으로 몸을 돌린다.
       const near=Math.hypot(eye.x-at.x,eye.z-at.z)<9,want=near?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-.7,Math.min(.7,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*.08;
-      model.sample('idle',(time/2+i*.4)%1);model.updateMaterial(light);});
+      const say=(time+i*2.3)%6/1.8;if(near&&say<1)model.sample('talk',say);else model.sample('idle',(time/2+i*.4)%1);model.updateMaterial(light);});
     this.library.tint(this.library.weapons.pair,light);for(const m of this.arms)this.library.weapons.update(m,high,time);for(const m of this.props)m.material=this.metal.current;
   }
 }

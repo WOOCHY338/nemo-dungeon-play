@@ -34,7 +34,7 @@ export class CityLife{
       for(const {s,p}of this.signs)s.visible=Math.hypot(eye.x-p.x,eye.z-p.z)<75;
       this.people.forEach(({model,at,turn,move},i)=>{
         const d=Math.hypot(eye.x-at.x,eye.z-at.z);model.root.visible=model.root.matrixWorldAutoUpdate=d<38;if(d>=38)return;
-        if(move){const b=time*2.1+i*.13;model.root.position.y=at.y+Math.abs(Math.sin(b*Math.PI))*.16;model.root.rotation.y=turn+Math.sin(b*Math.PI*.5)*.7;model.sample('walk',(b*.5)%1);}
+        if(move){const b=time*2.1+i*.13;model.root.position.y=at.y+Math.abs(Math.sin(b*Math.PI))*.06;model.root.rotation.y=turn+Math.sin(b*Math.PI*.5)*.7;model.sample('cheer',(b*.5)%1);}
         else{const want=d<7?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-1,Math.min(1,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*ease(dt,5);model.sample('idle',(time/2+i*.37)%1);}
         model.updateMaterial(light);});
       const found=self.progress.city.found;SHARDS.forEach((p,i)=>{_m.compose(_v.set(p.x,p.y+1.1+Math.sin(time*2+i)*.14,p.z),_q.setFromEuler(_e.set(0,time*1.6+i,0)),_s.setScalar(found[i]||Math.hypot(p.x-eye.x,p.z-eye.z)>90?0:1));this.shards.setMatrixAt(i,_m);});this.shards.instanceMatrix.needsUpdate=true;

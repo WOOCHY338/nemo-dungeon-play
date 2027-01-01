@@ -19,19 +19,19 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 // 이 게임의 것은 모두 납작한 빛과 물이라 한 번이면 된다. 재질을 만드는 곳이 많아서 여기서 한꺼번에 정한다.
 Object.defineProperty(THREE.Material.prototype, 'forceSinglePass', { configurable: true, get: () => true, set() {} });
 
-// 기본 화질 색(차분한 남보라 하늘). 하늘과 안개는 가라앉히고, 튀는 색은 간판과 빛에만 쓴다.
+// 기본 화질 색: 맑은 하늘색. 멀리 있는 것은 이 색으로 묻힌다.
 const BASIC = {
-  skyDay: hex(0x4c3a74), skyNight: hex(0x162c48),
-  tintDay: new THREE.Color(1, .94, 1), tintNight: new THREE.Color(0.62, 0.66, 0.92),
+  skyDay: hex(0xa9d3e6), skyNight: hex(0x1c3350),
+  tintDay: new THREE.Color(1.06, 1.04, .97), tintNight: new THREE.Color(0.46, 0.56, 0.8),
 };
 
 // 고화질 하늘 팔레트. night → day 로 섞은 뒤 해가 수평선 근처일수록 set 쪽으로 섞는다.
 const HQ = {
-  zenith: { night: hex(0x080a2c), day: hex(0x232a66), set: hex(0x33265f) },
-  horizon: { night: hex(0x1a4459), day: hex(0x8a5490), set: hex(0xd9785c) },
-  cloudLight: { night: hex(0x2b7f94), day: hex(0xb092bc), set: hex(0xf0b080) },
-  cloudShade: { night: hex(0x14285a), day: hex(0x564882), set: hex(0x9a5074) },
-  glow: hex(0xb04a70),
+  zenith: { night: hex(0x0b1638), day: hex(0x3f8fd2), set: hex(0x5a6cb4) },
+  horizon: { night: hex(0x2a5488), day: hex(0xc4e4ea), set: hex(0xf7ac94) },
+  cloudLight: { night: hex(0x5a86a4), day: hex(0xffffff), set: hex(0xffdcae) },
+  cloudShade: { night: hex(0x1e3a60), day: hex(0xaecbe0), set: hex(0xc08a96) },
+  glow: hex(0xc8804a),
   haloDay: hex(0xffe08a), haloSet: hex(0xfff06a),
   sunDay: hex(0xfff4b0), sunSet: hex(0xfff04a),
   moon: hex(0xc4ecff),
@@ -97,8 +97,8 @@ vec3 nwHorizonDir(vec3 d) {
   float l = length(h);
   return l > 1e-4 ? h / l : vec3(0.0);
 }
-// 아래를 내려다볼 때는 안개가 어두운 보랏빛으로 가라앉는다.
-vec3 nwDeep(vec3 c, float y) { return mix(c, c * vec3(0.2, 0.14, 0.42), smoothstep(0.03, 0.5, -y)); }
+// 아래를 내려다볼 때는 안개가 짙은 물빛으로 가라앉는다.
+vec3 nwDeep(vec3 c, float y) { return mix(c, c * vec3(0.5, 0.66, 0.78), smoothstep(0.03, 0.5, -y)); }
 vec3 nwSkyOut(vec3 c) { return linearToOutputTexel(vec4(c, 1.0)).rgb; }
 `;
 
@@ -141,13 +141,11 @@ vec4 nwClouds(vec3 d) {
   if (t <= 0.0) return vec4(0.0);
   vec2 p = (cameraPosition.xz + d.xz * t + uWind * uTime) * 0.0035;
   float n = nwFbm(p);
-  float c = smoothstep(uCloudCover, uCloudCover + 0.045, n); // 만화 구름: 가장자리가 또렷하다
+  float c = smoothstep(uCloudCover, uCloudCover + 0.2, n); // 뭉게구름: 가장자리가 부드럽게 풀린다
   if (c <= 0.0) return vec4(0.0);
   float toward = nwFbm(p + normalize(uSunDir.xz + vec2(1e-4)) * 0.06); // 해 쪽이 옅으면 햇빛이 드는 면
   float lit = clamp(0.55 + (n - toward) * 3.0, 0.0, 1.0);
-  lit = (floor(lit * 3.0) + smoothstep(0.35, 0.65, fract(lit * 3.0))) / 3.0;
   vec3 col = mix(uCloudShade, uCloudLight, lit);
-  col = mix(col, uCloudShade * 0.45, (1.0 - smoothstep(uCloudCover + 0.012, uCloudCover + 0.035, n)) * 0.7); // 잉크 테두리
   col += uHalo * pow(max(dot(d, uSunDir), 0.0), 6.0) * 0.6; // 해 가까운 구름 가장자리
   float fade = smoothstep(0.015, 0.2, d.y) * (1.0 - smoothstep(3000.0, 9000.0, t));
   return vec4(col, c * fade * 0.92);

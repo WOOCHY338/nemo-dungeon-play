@@ -31,6 +31,7 @@ class Boxes{
   }
 }
 
+export const shaded=shade=>new Boxes(shade); // 손과 팔(viewmodel.js)도 같은 방법으로 짓는다
 const i5=x=>x>0?HOT:EMBER; // 용암 무기 둘레의 불티 색
 // b: 조명을 받는 부분, g: 스스로 빛나는 부분, s: 떠다니는 조각
 function sword(t,b,g,s){
@@ -138,7 +139,7 @@ const MAKE={sword,axe,spear,hammer};
 // 모든 무기에 붙는 기계 부품: 손잡이 위의 배터리와 날을 따라가는 빛줄
 function machine(slot,t,b,g){
   const c=TIER_COLORS[t],hot=t?c:0x26e2ff,axe=slot==='axe',pole=slot==='hammer'||slot==='spear',y=slot==='spear'?.86:slot==='hammer'?.55:axe?[.93,.96,1,1.03,1.06,1.075,1.09][t]-.29:.1;
-  for(const z of[-1,1]){b.add(0,y,z*(pole?.045:.08),.13,.11,.03,DARK).add(0,y+.065,z*(pole?.045:.08),.09,.02,.035,STEEL);for(let i=0;i<3;i++)g.add(-.036+i*.036,y,z*(pole?.062:.097),.02,.07,.01,i<2?hot:0xff2e92);}
+  if(axe||pole)for(const z of[-1,1]){b.add(0,y,z*(pole?.045:.08),.13,.11,.03,DARK).add(0,y+.065,z*(pole?.045:.08),.09,.02,.035,STEEL);for(let i=0;i<3;i++)g.add(-.036+i*.036,y,z*(pole?.062:.097),.02,.07,.01,i<2?hot:0xff2e92);}
   if(!axe&&!pole)for(const z of[-1,1])g.add(-.012,.42,z*.036,.014,.5,.014,hot);if(axe)g.add(-.045,.42,0,.016,.44,.03,hot);if(pole)g.add(.036,.2,0,.012,.5,.03,hot);
 }
 

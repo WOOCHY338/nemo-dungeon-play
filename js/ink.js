@@ -15,21 +15,23 @@ vec4 lowAt(float z){float s=sqrt(min(z,200.0)/200.0);vec2 p=vUv*uLowSize-.5,b=fl
   for(int j=0;j<2;j++)for(int i=0;i<2;i++){vec4 q=texture2D(uLow,(b+vec2(float(i),float(j))+.5)/uLowSize);float k=((i==1?f.x:1.0-f.x)*(j==1?f.y:1.0-f.y)+.04)/(.004+abs(q.a-s));sum+=q*k;all+=k;}return sum/all;}
 #endif
 void main(){
-  vec3 col=texture2D(uColor,vUv).rgb;float w=inv(vUv);vec2 x=vec2(uTexel.x,0.0),y=vec2(0.0,uTexel.y);
+  vec4 own=texture2D(uColor,vUv);vec3 col=own.rgb;float w=inv(vUv);vec2 x=vec2(uTexel.x,0.0),y=vec2(0.0,uTexel.y);
   float l=inv(vUv-x),r=inv(vUv+x),u=inv(vUv+y),d=inv(vUv-y);
   float bend=max(abs(l+r-2.0*w),abs(u+d-2.0*w))/w;
   // 비스듬히 누운 면(언덕, 길)은 한 점 사이의 거리 차이가 커서 윤곽처럼 보인다. 앞뒤 면의 기울기를 넘어 뚝 끊긴 곳만 윤곽으로 본다.
   float a=abs(l-w),b=abs(r-w),c=abs(u-w),e=abs(d-w);
   float cut=max(max(a-1.6*max(b,abs(inv(vUv-x*2.0)-l)),b-1.6*max(a,abs(inv(vUv+x*2.0)-r))),max(c-1.6*max(e,abs(inv(vUv+y*2.0)-u)),e-1.6*max(c,abs(inv(vUv-y*2.0)-d))))/w;
-  float line=smoothstep(.014,.045,cut),crease=smoothstep(1.3,2.2,bend/uAngle)*.36*(1.0-smoothstep(.006,.016,max(max(a,b),max(c,e))/w));
+  float line=smoothstep(.014,.045,cut),crease=smoothstep(1.3,2.2,bend/uAngle)*.1*(1.0-smoothstep(.006,.016,max(max(a,b),max(c,e))/w));
   // 가까운 쪽이 이웃이면 그 거리로 옅어진다. 하늘과 맞닿은 윤곽도 물체의 거리를 따른다.
   float z=1.0/max(w,max(max(l,r),max(u,d))),fade=1.0-smoothstep(uFogNear,uFogFar*.96,z);
-  float k=max(line*.9*(1.0-smoothstep(26.0,95.0,z)),crease*(1.0-smoothstep(10.0,32.0,z)))*fade*uLine; // 먼 곳의 선은 뭉쳐서 까맣게 보이므로 지운다
+  float k=max(line*.34*(1.0-smoothstep(14.0,55.0,z)),crease*(1.0-smoothstep(10.0,32.0,z)))*fade*uLine; // 먼 곳의 선은 뭉쳐서 까맣게 보이므로 지운다
+  // 풀잎(meadow.js가 알파로 표시한다)에는 선을 긋지 않는다
+  if(k>.01)k*=step(.7,min(own.a,min(min(texture2D(uColor,vUv-x).a,texture2D(uColor,vUv+x).a),min(texture2D(uColor,vUv-y).a,texture2D(uColor,vUv+y).a))));
   #ifdef FULL
   vec4 low=lowAt(1.0/w);float top=max(col.r,max(col.g,col.b));
-  col*=mix(low.r,1.0,smoothstep(.62,.95,top)); // 스스로 빛나는 것은 그늘지지 않는다
+  col*=mix(low.r,1.0,max(smoothstep(.62,.95,top),own.a<.7?.7:0.0)); // 스스로 빛나는 것은 그늘지지 않는다
   #endif
-  col=mix(col,vec3(.035,.025,.075)+col*.12,k);
+  col=mix(col,col*vec3(.3,.32,.4),k); // 검은 선 대신 제 색을 짙게 한 옅은 테두리
   #ifdef FULL
   col=mix(col,uFogColor,low.g*.82)+uShaft*low.b;
   vec3 glow=texture2D(uBloomA,vUv).rgb*.34+texture2D(uBloomB,vUv).rgb*.44;col=1.0-(1.0-min(col,1.0))*(1.0-min(glow,1.0));
@@ -55,7 +57,7 @@ void main(){
   if(far>start){float stepLen=(far-start)/8.0;for(int i=0;i<8;i++){vec3 q=uEye+dir*(start+(float(i)+ign)*stepLen);
     float thick=exp(-max(q.y-uGround,0.0)*.05)*(.35+1.3*texture2D(uNwSurface,q.xz*.0065+vec2(uTime*.0016,q.y*.004)).a)*smoothstep(start,start+38.0,distance(q,uEye));
     float gone=1.0-exp(-thick*stepLen*(uIndoor>.5?.007:.0105));float lit=0.0;
-    if(uIndoor<.5){lit=1.0;vec4 s=(uNwShadowW.x>=uNwShadowW.y?uNwShadowM[0]:uNwShadowM[1])*vec4(q,1.0);if(all(greaterThan(s.xy,vec2(0.0)))&&all(lessThan(s.xyz,vec3(1.0))))lit=uNwShadowW.x>=uNwShadowW.y?texture(uNwShadow0,s.xyz):texture(uNwShadow1,s.xyz);}
+    if(uIndoor<.5){lit=1.0;vec4 s=(uNwShadowW.x>=uNwShadowW.y?uNwShadowM[0]:uNwShadowM[1])*vec4(q,1.0);if(all(greaterThan(s.xy,vec2(0.0)))&&all(lessThan(s.xyz,vec3(1.0))))lit=uNwShadowW.x>=uNwShadowW.y?texture(uNwShadow0,s.xyz):texture(uNwShadow1,s.xyz);vec2 o=abs(s.xy-.5)*2.0;lit=mix(lit,1.0,smoothstep(.75,1.0,max(o.x,o.y)));} // 그림자 그림의 가장자리에서 빛이 뚝 끊기지 않게 한다
     shine+=seen*gone*lit;seen*=1.0-gone;}}
   float toward=.3+.9*pow(max(dot(dir,uNwLightDir),0.0),4.0);
   gl_FragColor=vec4(ao,1.0-seen,shine*toward,sqrt(min(z,200.0)/200.0));
@@ -140,7 +142,7 @@ export class Ink{
     if(scene.fog){const e=camera.matrixWorld.elements;eye.x=e[12];eye.y=e[13];eye.z=e[14];eye.fx=-e[8];eye.fy=-e[9];eye.fz=-e[10];_view.setFromProjectionMatrix(_pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));for(const o of scene.children)if(o.visible&&o!==gfxGround(scene)&&!o.userData.deep)hide(o,scene.fog.far,!this.plain);}
     const r=this.renderer,gfx=scene.userData.gfx,full=gfx?.quality==='high'&&r.capabilities.isWebGL2;if(!full&&(!this.on||!r.capabilities.isWebGL2)){r.render(scene,camera);return;}
     const now=performance.now();if(full&&!this.lock)this.pace.tick((now-this.last)/1000);this.last=now;
-    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height){this.target.setSize(W,H);this.flat.setSize(W,H);for(const t of[this.low,this.rough])t.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
+    const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height||this.low.width<5){this.target.setSize(W,H);this.flat.setSize(W,H);for(const t of[this.low,this.rough])t.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));}
     const px=Math.max(1,Math.round(H/1000));u.uTexel.value.set(px/W,px/H);u.uNear.value=camera.near;u.uFar.value=camera.far;u.uAngle.value=2*Math.tan(camera.fov*Math.PI/360)*px/H;u.uLine.value=this.on?1:0;
     if(scene.fog){u.uFogNear.value=scene.fog.near;u.uFogFar.value=scene.fog.far;}
     if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky,this.pace.level<2||!!this.lock);if(full)gfx.uniforms.uNwWet.value=gfx.indoor?0:1;
@@ -154,7 +156,7 @@ export class Ink{
     const u=this.uniforms,g=gfx.uniforms,e=camera.matrixWorld.elements,tan=Math.tan(camera.fov*Math.PI/360),l=gfx.light;
     this.passes.low??=this.makeLow(Object.fromEntries(['uNwShadow0','uNwShadow1','uNwShadowM','uNwShadowW','uNwLightDir','uNwLightColor','uTime','uNwSurface','uNwShadowFade'].map(k=>[k,g[k]])));
     u.uR.value.set(e[0],e[1],e[2]);u.uU.value.set(e[4],e[5],e[6]);u.uF.value.set(-e[8],-e[9],-e[10]);u.uEye.value.copy(camera.position);u.uTan.value.set(tan*camera.aspect,tan);u.uIndoor.value=gfx.indoor?1:0;u.uLowSize.value.set(this.low.width,this.low.height);
-    u.uGround.value=gfx.indoor?camera.position.y-2:62;u.uFogColor.value.copy(gfx.indoor?gfx.indoor.color:gfx.state.horizon).multiplyScalar(gfx.indoor?1:1.15).convertLinearToSRGB();u.uShaft.value.copy(l.color).multiplyScalar(gfx.indoor?0:Math.min(.6,l.intensity*.62));
+    u.uGround.value=gfx.indoor?camera.position.y-2:62;u.uFogColor.value.copy(gfx.indoor?gfx.indoor.color:gfx.state.horizon).multiplyScalar(gfx.indoor?1:.96).convertLinearToSRGB();u.uShaft.value.copy(l.color).multiplyScalar(gfx.indoor?0:Math.min(.34,l.intensity*.36));
     this.draw(this.passes.low,this.rough);
     const step=(m,from,to)=>{m.uniforms.uMap.value=from.texture;m.uniforms.uStep.value.set(1/from.width,1/from.height);this.draw(m,to);},[a,b,c]=this.blooms;step(this.passes.soft,this.rough,this.low);
     step(this.passes.bright,this.target,a);step(this.passes.blur,a,b);step(this.passes.blur,b,c);step(this.passes.blur,c,b);

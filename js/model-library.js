@@ -49,6 +49,14 @@ function remodel({scene}){
     if(uv)for(let i=0;i<uv.count;i++)uv.setY(i,1-(1-uv.getY(i))*faceTop);
   });
 }
+// 사람의 동작(assets/models/motions.json): KayKit 모험가 꾸러미(CC0)의 동작을 이 뼈대로 옮겨 구운 것. 이름이 같은 동작은 바꾸고 없는 동작은 더한다.
+function motions(gltf,data){
+  const bones={};gltf.scene.traverse(o=>{if(o.isBone)bones[stem(o.name)]??=o.name;});
+  for(const [name,c]of Object.entries(data.clips)){
+    const many=c.p.length/3,times=Float32Array.from({length:many},(_,i)=>c.t*i/(many-1)),wide=data.bones.length,tracks=data.bones.map((b,j)=>{const q=new Float32Array(many*4);for(let i=0;i<many;i++)for(let k=0;k<4;k++)q[i*4+k]=c.q[(i*wide+j)*4+k]/32767;return new T.QuaternionKeyframeTrack(bones[b]+'.quaternion',times,q);});
+    tracks.push(new T.VectorKeyframeTrack(bones.root+'.position',times,Float32Array.from(c.p)));const clip=new T.AnimationClip(name,c.t,tracks),at=gltf.animations.findIndex(a=>a.name===name);if(at<0)gltf.animations.push(clip);else gltf.animations[at]=clip;
+  }
+}
 export class ModelLibrary {
   constructor(gfx) { this.gfx=gfx;this.templates=new Map();this.materials=new Set();this.shared=new Map();this.pool=new Map();this.geometries=new Map();this.textures=new Map();this.high=gfx.quality==='high';this.promise=null;this.weapons=new WeaponModels(gfx);this.metal=new MetalMaterials(gfx); }
   async load(report=()=>{}) {
@@ -62,7 +70,7 @@ export class ModelLibrary {
     let heroDone;const hero=this.textures.has('player-pixels.png')?null:new Promise(r=>heroDone=r),textures=new T.TextureLoader(),loader=new GLTFLoader(),errors=[];
     const queue=[async()=>{this.items=await json('items.json');},async()=>{this.heroCatalog=await json('hero-catalog.json');},
       ...this.manifest.textures.map(t=>async()=>{if(this.textures.has(t.file))return;let map=await textures.loadAsync(new URL(t.file,BASE).href);map.colorSpace=T.SRGBColorSpace;map=t.file==='player-pixels.png'?heroTexture(map):/^(roster|fire)-/.test(t.file)?beastTexture(map,t.file[0]==='f'):toonTexture(steelTexture(map,.16),{vivid:1.5});this.textures.set(t.file,map);if(t.file==='player-pixels.png')heroDone();}),
-      ...this.manifest.models.map(entry=>async()=>{if(this.templates.has(entry.id))return;const gltf=await loader.loadAsync(new URL(entry.file,BASE).href);if(entry.id==='player')await hero;tidy(gltf,entry.id!=='player');if(entry.id==='player')remodel(gltf);else gltf.scene.traverse(m=>{if(m.isMesh)m.geometry=puff(m.geometry,{power:3,grow:1.12});});this.templates.set(entry.id,{...gltf,entry});})];
+      ...this.manifest.models.map(entry=>async()=>{if(this.templates.has(entry.id))return;const gltf=await loader.loadAsync(new URL(entry.file,BASE).href);if(entry.id==='player')await hero;tidy(gltf,entry.id!=='player');if(entry.id==='player'){remodel(gltf);motions(gltf,await json('motions.json'));}else gltf.scene.traverse(m=>{if(m.isMesh)m.geometry=puff(m.geometry,{power:3,grow:1.12});});this.templates.set(entry.id,{...gltf,entry});})];
     await Promise.all(Array.from({length:4},async()=>{while(queue.length){try{await queue.shift()();done();}catch(e){errors.push(e);}}}));
     if(errors.length)throw errors[0];
   }
