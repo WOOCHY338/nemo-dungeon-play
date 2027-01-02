@@ -3,8 +3,7 @@
 // 좌표는 무기와 같다: 손잡이 +Y, 날 쪽(화면 앞) +X, 화면 오른쪽 +Z.
 import * as T from '../lib/three.module.js';
 import { WEAPON_SHADE, shaded } from './weapon-models.js';
-import { OUTFITS } from './player-style.js';
-import { HEADS } from './toon-heads.js';
+import { OUTFITS,HEADS } from './player-style.js';
 import { reducedMotion } from './effects.js';
 const UP=new T.Vector3(0,1,0),STEEL=0x9fb2cf,DARK=0x232839,GLOVE=0x3a3f55;
 const shade=(hex,k)=>{const c=new T.Color(hex);return c.multiplyScalar(k).getHex();};

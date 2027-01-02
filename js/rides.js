@@ -7,6 +7,7 @@ import { Parts,METAL } from './cyber.js';
 import { OUTFIT_SHADE } from './player-style.js';
 import { reducedMotion } from './effects.js';
 import { softBox } from './toon-shape.js';
+import { lifted } from './model-library.js';
 import { bikeOf,carOf,wheelOf,LIGHTS } from './ride-models.js';
 import { boatOf,subOf,propShape,PROPS,WATER_LIGHTS,BUBBLE } from './water-models.js';
 
@@ -224,7 +225,7 @@ scanAt=instanceMatrix*scanAt;
 vScanY=(modelMatrix*scanAt).y;${neon?'vGlow=aGlow;':''}`);
     shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vScanY;uniform float uScan;'+(neon?'varying float vGlow;uniform float uBrake,uHot;':'')).replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
 vec2 scanCell=floor(gl_FragCoord.xy/5.0);float scanGap=uScan-vScanY-fract(sin(dot(scanCell,vec2(12.9898,78.233)))*43758.5453)*.22;if(scanGap<0.0)discard;`)
-      .replace('#include <colorspace_fragment>',`${neon?'gl_FragColor.rgb=mix(gl_FragColor.rgb,vColor*(vGlow>2.5?uHot:vGlow>1.5?uBrake:1.0),step(.5,vGlow));':''}
+      .replace('#include <colorspace_fragment>',`${neon?'gl_FragColor.rgb=mix(gl_FragColor.rgb,vColor.rgb*(vGlow>2.5?uHot:vGlow>1.5?uBrake:1.0),step(.5,vGlow));':''}
 gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.12,.85,1.0)*(.55+.45*step(.4,fract(vScanY*14.0)))+vec3(.6)*(1.0-smoothstep(0.0,.07,scanGap)),1.0-smoothstep(.1,.6,scanGap));
 #include <colorspace_fragment>`);};
   material.customProgramCacheKey=()=>'nd-ride-'+key;return material;
@@ -232,7 +233,7 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(.12,.85,1.0)*(.55+.45*step(.4,fract(v
 // 뼈로 구부린 뒤의 법선으로 하늘빛을 다시 잰다(model-library.js와 같다).
 function bent(m){const before=m.onBeforeCompile;m.onBeforeCompile=shader=>{before.call(m,shader);shader.vertexShader=shader.vertexShader.replace('#include <skinnormal_vertex>','#include <skinnormal_vertex>\nvNwNormal=normalize(mat3(modelMatrix)*objectNormal);');};}
 export class Paint{
-  constructor(gfx,u,key,shade=SHADE,skinned=false){this.basic=scanned(new T.MeshBasicMaterial({vertexColors:true}),u,key+'-basic',true);this.high=scanned(gfx.litMaterial({vertexColors:true},shade),u,key+'-high',true);if(skinned)bent(this.high);}
+  constructor(gfx,u,key,shade=SHADE,skinned=false,map=null){const p=map?{vertexColors:true,map}:{vertexColors:true},of=m=>map?lifted(m):m;this.basic=scanned(of(new T.MeshBasicMaterial(p)),u,key+'-basic',true);this.high=scanned(of(gfx.litMaterial(p,shade)),u,key+'-high',true);if(skinned)bent(this.high);}
 }
 
 // ---------- 타는 사람 ----------
@@ -246,30 +247,23 @@ const POSES={
   seat:{hip:[0,.6,0],lean:-.05,head:.05,hand:[.15,.72,.3],elbow:[.8,-.5,-.4],foot:[.13,.1,.36],knee:[.1,1,.6],toe:0},
   phone:{hip:[0,.6,0],lean:.04,head:.42,hand:[.09,.98,.32],elbow:[.7,-.8,-.1],foot:[.13,.1,.36],knee:[.1,1,.6],toe:0},
 };
-// pairs를 주면 살갗과 옷 재질을 여럿이 같이 쓴다(traffic.js의 거리 사람들).
+// wear를 주면 재질을 여럿이 같이 쓴다(traffic.js의 거리 사람들).
 export class Rider{
-  constructor(library,uniforms,pairs=null){
-    this.library=library;if(pairs)Object.assign(this,pairs);else{const file=library.templates.get('player').entry.texture;const p=this.skin=library.material(file);scanned(p.basic,uniforms,'skin-basic',false);scanned(p.high,uniforms,'skin-high',false);this.wear=new Paint(library.gfx,uniforms,'wear',OUTFIT_SHADE,true);}
-    this.root=new T.Group();this.root.name='rider';this.key='';this.actor=null;this.kit=null;this.parts=[];this.head=null;this.pose=null;this.quality=null;this.own=[];
+  constructor(library,uniforms,wear=null){
+    this.library=library;this.wear=wear??new Paint(library.gfx,uniforms,'wear',OUTFIT_SHADE,true,library.people.map);
+    this.root=new T.Group();this.root.name='rider';this.key='';this.actor=null;this.mesh=null;this.head=null;this.pose=null;this.quality=null;this.level=0;
   }
-  // 고른 얼굴로 새로 짓는다. 보이는 부위만 남겨 몸과 옷 두 덩이로 합친다.
+  // 고른 얼굴과 옷으로 갈아입는다. 몸과 빛나는 곳이 한 덩이라 한 번에 그린다.
   dress(look){
-    if(this.actor&&this.face===look?.face&&this.dye===look?.color)return;this.face=look?.face;this.dye=look?.color;this.drop();const a=appearance(look);
-    const actor=this.actor=this.library.actor('player'),{min,max}=actor.entry.bounds;this.library.applyAppearance(actor,a,{});this.scale=1.8/(max[1]-min[1]);
-    const seen=[];for(const m of actor.meshes)if(m.isSkinnedMesh){if(m.visible&&!/^(Base_Weapon|Equip_)/.test(m.name))seen.push(m);else m.removeFromParent();}
-    this.join(seen,this.skin,m=>m.geometry);const {solid,glow}=actor.outfit;
-    this.join([solid,glow],this.wear,m=>{const g=m.geometry.clone();g.setAttribute('aGlow',new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(m===glow?NEON:0),1));this.own.push(g);return g;});
-    this.bones=new Map();actor.root.traverse(o=>{if(o.isBone)this.bones.set(o.name.replace(/_\d+$/,''),o);});this.head=this.bones.get('head');
-    actor.root.scale.setScalar(this.scale);actor.root.rotation.y=Math.PI;this.root.add(actor.root);this.pose=null;this.quality=null;
+    if(this.actor&&this.face===look?.face&&this.dye===look?.color)return;this.face=look?.face;this.dye=look?.color;this.drop();const actor=this.actor=this.library.actor('player');this.library.applyAppearance(actor,appearance(look),{});
+    this.scale=1;this.mesh=actor.outfit.solid;actor.outfit.glow.removeFromParent();this.bones=new Map(actor.outfit.bones.map(b=>[b.name,b]));this.head=this.bones.get('head');this.detail(this.level);
+    actor.root.rotation.y=Math.PI;this.root.add(actor.root);this.pose=null;this.quality=null;
   }
-  // 같은 뼈대를 쓰는 덩이들을 하나로 합쳐 한 번에 그린다. 합칠 수 없으면 따로 그린다.
-  join(list,pair,shape){
-    const [first,...rest]=list,shapes=list.map(shape),same=rest.every(m=>m.skeleton===first.skeleton&&m.parent===first.parent&&m.matrix.equals(first.matrix)&&m.bindMatrix.equals(first.bindMatrix)),all=same&&rest.length?mergeGeometries(shapes):null;
-    if(all){first.geometry=all;this.own.push(all);for(const m of rest)m.removeFromParent();}else list.forEach((m,i)=>{m.geometry=shapes[i];});for(const m of all?[first]:list)this.parts.push([m,pair]);
-  }
-  drop(){for(const g of this.own)g.dispose();this.own=[];this.parts=[];this.actor?.dispose();this.actor=null;}
+  // 0은 가까이, 1은 중간, 2는 멀리
+  detail(level){this.level=level;if(this.mesh)this.mesh.geometry=this.actor.outfit.shape.whole[level];}
+  drop(){this.actor?.dispose();this.actor=this.mesh=null;}
   sit(kind){
-    if(this.pose===kind)return;this.pose=kind;const p=POSES[kind],k=this.scale,b=this.bones,root=this.actor.root,HIP=.87;root.position.set(p.hip[0],p.hip[1]-HIP*k,-p.hip[2]);
+    if(this.pose===kind)return;this.pose=kind;const p=POSES[kind],k=this.scale,b=this.bones,root=this.actor.root,rig=this.actor.outfit.rig,HIP=rig.bone('leg_L').y;for(const [n,o]of b)o.quaternion.identity();b.get('root').position.copy(rig.at[0]);root.position.set(p.hip[0],p.hip[1]-HIP*k,-p.hip[2]);
     const local=([x,y,f],s)=>new T.Vector3(-s*x/k,(y-root.position.y)/k,(f-p.hip[2])/k),axis=([x,y,f],s)=>new T.Vector3(-s*x,y,f),none=new T.Quaternion(),spin=a=>new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),a),lean=spin(p.lean),basis=new T.Matrix4();
     b.get('torso').quaternion.copy(lean);this.head.quaternion.copy(spin(p.head));
     // 뼈의 -Y를 dir로, 앞(+Z)을 face 쪽으로 돌린다.
@@ -278,8 +272,10 @@ export class Rider{
       const d=to.clone().sub(from),l=clamp(d.length(),.05,(l1+l2)*.995);d.normalize();const a=Math.acos(clamp((l1*l1+l*l-l2*l2)/(2*l1*l),-1,1)),out=pole.clone().addScaledVector(d,-pole.dot(d)).normalize(),one=d.clone().multiplyScalar(Math.cos(a)).addScaledVector(out,Math.sin(a)),two=d.clone().multiplyScalar(l).addScaledVector(one,-l1),f=out.multiplyScalar(front);
       const q1=aim(one,f),q2=aim(two,f);upper.quaternion.copy(parent).invert().multiply(q1);lower.quaternion.copy(q1).invert().multiply(q2);return q2;};
     for(const [side,s]of[['R',1],['L',-1]]){
-      const shoulder=new T.Vector3(-s*.345,.5,0).applyQuaternion(lean).add(new T.Vector3(0,.84,0));reach(b.get('arm_'+side),b.get('forearm_'+side),lean,shoulder,local([p.hand[0]+.06,p.hand[1],p.hand[2]],s),.24,.25,axis(p.elbow,s),-1);b.get('hand_'+side)?.quaternion.identity();
-      const shin=reach(b.get('leg_'+side),b.get('shin_'+side),none,new T.Vector3(-s*.14,HIP,0),local(p.foot,s),.4,.34,axis(p.knee,s),1);b.get('foot_'+side).quaternion.copy(shin).invert().multiply(spin(p.toe));
+      const waist=rig.bone('torso'),shoulder=rig.bone('arm_'+side).clone().sub(waist).applyQuaternion(lean).add(waist),turn=(a,z)=>new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),a*z);
+      reach(b.get('arm_'+side),b.get('forearm_'+side),lean,shoulder,local([p.hand[0]+.02,p.hand[1]+.03,p.hand[2]-.05],s),rig.length('arm_'+side,'forearm_'+side),rig.length('forearm_'+side,'hand_'+side),axis(p.elbow,s),-1);
+      b.get('fingers_'+side).quaternion.copy(turn(s,p.curl??1.15));b.get('tips_'+side).quaternion.copy(turn(s,p.curl??1.15)); // 손잡이를 감아쥔다
+      const shin=reach(b.get('leg_'+side),b.get('shin_'+side),none,rig.bone('leg_'+side).clone(),local(p.foot,s),rig.length('leg_'+side,'shin_'+side),rig.length('shin_'+side,'foot_'+side),axis(p.knee,s),1);b.get('foot_'+side).quaternion.copy(shin).invert().multiply(spin(p.toe));
     }
     this.base=p.head;
   }
@@ -287,8 +283,8 @@ export class Rider{
   sitDown(kind){if(this.pose===kind)return;if(!this.pose){this.actor.mixer.stopAllAction();this.stand=[...this.bones.values()].map(b=>[b,b.quaternion.clone()]);}this.sit(kind);}
   standUp(){if(!this.pose)return;this.pose=null;for(const [b,q]of this.stand)b.quaternion.copy(q);this.actor.root.position.set(0,0,0);for(const name of['idle','walk','idle'])this.actor.sample(name,0);}
   update(high,light,turn,roll,time){
-    if(this.quality!==high){this.quality=high;for(const [m,p]of this.parts)m.material=high?p.high:p.basic;}
-    this.library.tint(this.skin,light);this.wear.basic.color.copy(light);
+    if(this.quality!==high){this.quality=high;this.mesh.material=high?this.wear.high:this.wear.basic;}
+    this.wear.basic.color.copy(light);
     this.head.rotation.set(this.base+Math.sin(time*1.7)*.015,turn*.3,roll*.45);
   }
 }

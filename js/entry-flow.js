@@ -1,21 +1,22 @@
 import * as T from '../lib/three.module.js';
 import { appearance, readCharacter, writeCharacter, normalizeName, validName } from '../shared/appearance.js';
+import { lifted } from './model-library.js';
 const $=id=>document.getElementById(id);
 
 class CharacterPreview {
   constructor(library,host){
     this.library=library;this.host=host;this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(33,1,.1,30);this.camera.position.set(0,1.15,4.8);this.camera.lookAt(0,1,0);
     this.renderer=new T.WebGLRenderer({alpha:true,antialias:false,powerPreference:'low-power'});this.renderer.setPixelRatio(Math.min(devicePixelRatio,2));this.renderer.outputColorSpace=T.SRGBColorSpace;host.append(this.renderer.domElement);
-    this.actor=library.actor('player');this.actor.root.scale.setScalar(.93);this.scene.add(this.actor.root);this.yaw=.18;this.time=0;this.elapsed=0;
-    this.base=new T.MeshLambertMaterial({map:library.textures.get('player-pixels.png')});this.cloth=new T.MeshLambertMaterial({vertexColors:true});
+    this.actor=library.actor('player');this.actor.root.scale.setScalar(1.02);this.scene.add(this.actor.root);this.yaw=.18;this.time=0;this.elapsed=0;
+    this.cloth=lifted(new T.MeshLambertMaterial({vertexColors:true,map:library.people.map}));
     this.scene.add(new T.HemisphereLight(0xffffff,0xa6a18c,2));const light=new T.DirectionalLight(0xfff2d8,2.3);light.position.set(-3,5,4);this.scene.add(light);
     const canvas=this.renderer.domElement;canvas.tabIndex=0;canvas.setAttribute('aria-label','캐릭터 3D 미리보기');canvas.setAttribute('role','img');
     let drag=null;canvas.addEventListener('pointerdown',e=>{drag=e.clientX;canvas.setPointerCapture(e.pointerId);});canvas.addEventListener('pointermove',e=>{if(drag===null)return;this.yaw+=(e.clientX-drag)*.012;drag=e.clientX;});for(const type of ['pointerup','pointercancel'])canvas.addEventListener(type,()=>drag=null);
     canvas.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();this.yaw+=e.code==='ArrowLeft'?-.3:.3;}});
     this.resize=new ResizeObserver(()=>{const r=host.getBoundingClientRect();if(r.width&&r.height){const height=Math.max(1,r.height-56);this.renderer.setSize(r.width,r.height);this.renderer.setViewport(0,56,r.width,height);this.camera.aspect=r.width/height;this.camera.updateProjectionMatrix();}});this.resize.observe(host);
   }
-  look(value){this.library.applyAppearance(this.actor,value);for(const mesh of this.actor.meshes){if(mesh.name==='Base_Weapon'||mesh.name.startsWith('Equip_'))mesh.visible=false;mesh.material=this.base;}this.actor.outfit.solid.material=this.cloth;}
-  render(dt){this.time+=dt;this.elapsed+=dt;if(this.elapsed<1/30)return;this.elapsed=0;this.actor.sample('idle',this.time/2%1);this.actor.root.rotation.y=this.yaw;this.renderer.render(this.scene,this.camera);}
+  look(value){this.library.applyAppearance(this.actor,value);this.actor.outfit.solid.material=this.cloth;}
+  render(dt){this.time+=dt;this.elapsed+=dt;if(this.elapsed<1/30)return;this.elapsed=0;this.actor.sample('idle',this.time/3%1);this.actor.root.rotation.y=this.yaw;this.renderer.render(this.scene,this.camera);}
 }
 
 export class EntryFlow {
@@ -43,7 +44,7 @@ export class EntryFlow {
   }
   drawChoices(focusGroup=null){
     const catalog=this.library.heroCatalog,gender=this.choice.face>=10?'female':'male';for(const g of ['male','female'])$('gender-'+g).setAttribute('aria-pressed',String(g===gender));
-    $('face-options').replaceChildren();for(const face of catalog.faces.filter(f=>f.gender===gender)){const b=document.createElement('button');b.type='button';b.className='face-choice';b.setAttribute('aria-label',face.name);b.setAttribute('aria-pressed',String(this.choice.face===face.id));const img=new Image();img.src=new URL('../assets/entry/face-'+String(face.id).padStart(2,'0')+'.png',import.meta.url).href;img.alt='';b.append(img);b.onclick=()=>{this.choice.face=face.id;this.drawChoices('face');};$('face-options').append(b);}
+    $('face-options').replaceChildren();for(const face of catalog.faces.filter(f=>f.gender===gender)){const b=document.createElement('button');b.type='button';b.className='face-choice';b.setAttribute('aria-label',face.name);b.setAttribute('aria-pressed',String(this.choice.face===face.id));const img=new Image();img.src=new URL('../assets/entry/face-'+String(face.id).padStart(2,'0')+'.webp',import.meta.url).href;img.alt='';b.append(img);b.onclick=()=>{this.choice.face=face.id;this.drawChoices('face');};$('face-options').append(b);}
     $('color-options').replaceChildren();catalog.colors.forEach((color,i)=>{const b=document.createElement('button');b.type='button';b.className='color-choice';b.setAttribute('aria-label',color.name);b.title=color.name;b.setAttribute('aria-pressed',String(this.choice.color===i));const dot=document.createElement('span');dot.style.backgroundColor=color.hex;b.append(dot);b.onclick=()=>{this.choice.color=i;this.drawChoices('color');};$('color-options').append(b);});
     this.preview.look(this.choice);
     if(focusGroup)$(focusGroup+'-options').querySelector('[aria-pressed="true"]')?.focus();

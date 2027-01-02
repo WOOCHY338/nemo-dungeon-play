@@ -1,5 +1,5 @@
 import { ViewModel,gripOf } from './viewmodel.js';
-import { STRIDE } from './model-library.js';
+import { STRIDE,RUN } from './model-library.js';
 import { lift } from '../shared/pavement.js';
 import * as T from '../lib/three.module.js';
 import { guardian,dressed,GUARDIANS } from './guardians.js';
@@ -21,7 +21,6 @@ export const monsterClip=(state,age,hitAge,windup=43)=>state.hp<=0?['death',Math
 const LEAPS=new Set(['leap','hop']),AIR=.62,THROW={lob:.4,shot:.84};
 const bright=world=>world.matOpaque.color;
 // 제로(look:'zero')는 주인공 모델이라 동작이 더 많다. 공격 모양에 맞는 동작을 고르고, 쓰러지면 사라지지 않고 누워 있는다.
-const ZERO_EYE={y:1.603,z:.158};
 const ZERO_SWING={slam:'attack-twohand',ring:'attack-twohand',arms:'attack-twohand',rush:'attack-thrust',vines:'attack-thrust',leap:'jump',hop:'jump'};
 export const zeroClip=(state,age,hitAge,windup,kind)=>{
   if(state.hp<=0)return ['death',Math.min(1,age/1.1)];if(state.phase==='dash')return ['run',(age*1.6)%1];
@@ -69,22 +68,15 @@ export class CombatModels {
   // 또 다른 나: 주인공 모델에 검은 옷(9번)을 입히고 살빛을 어둡게 한다. 눈, 가슴, 발밑은 붉게 빛난다. 얼굴은 library.zeroLook이 있으면 그 얼굴이다.
   // friend면 함께 다니는 제로라서 붉은빛 대신 푸른빛이 난다. boss가 'chairman'이면 기억 회사의 회장이다.
   zero(friend=false,boss=''){
-    const chair=boss==='chairman',lib=this.library,actor=lib.actor('player'),skin=lib.material(actor.entry.texture),held=lib.weapons.make(chair?'hammer':'sword',6),lights=[],bones={},{update,drop}={update:actor.updateMaterial,drop:actor.dispose},dark=friend?new T.Color(.72,.76,.86):chair?new T.Color(1,.94,.9):new T.Color(.42,.34,.42);
+    const chair=boss==='chairman',lib=this.library,actor=lib.actor('player'),held=lib.weapons.make(chair?'hammer':'sword',6),{update,drop}={update:actor.updateMaterial,drop:actor.dispose},tone=friend?0xb4c0d8:chair?0xfff2e4:0x6e5a70;
     const hue=friend?0x38e0ff:chair?0xffc23a:0xff2038,glows=this.zeroGlows??={},{glow,halo}=glows[hue]??={glow:new T.MeshBasicMaterial({color:hue,toneMapped:false,fog:false}),halo:new T.MeshBasicMaterial({color:hue,transparent:true,opacity:.34,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,toneMapped:false})};this.zeroRing??=new T.RingGeometry(.5,.72,24).rotateX(-Math.PI/2);
-    for(const m of actor.meshes)if(m.name.startsWith('Base_Weapon')||m.name.startsWith('Equip_'))m.visible=false;
-    lib.applyAppearance(actor,chair?{face:16,color:5}:{face:appearance(lib.zeroLook).face,color:9},{});
-    // 고르지 않은 얼굴과 장비는 다시 쓸 일이 없으니 떼어 낸다.
-    for(let i=actor.meshes.length;i--;)if(!actor.meshes[i].visible){actor.meshes[i].removeFromParent();actor.meshes.splice(i,1);}
-    actor.root.traverse(o=>{if(o.isBone)bones[o.name.replace(/_\d+$/,'')]??=o;});actor.sample('idle',0);actor.root.updateMatrixWorld(true);
+    lib.applyAppearance(actor,chair?{face:8,color:9}:{face:appearance(lib.zeroLook).face,color:9},{},tone);
     // 자리는 모델 좌표(위 +y, 앞 +z)로 적고, 뼈를 따라 움직이게 매단다.
-    const hang=(bone,o)=>{const pivot=new T.Group();pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();pivot.add(o);bone.add(pivot);},lamp=(bone,x,y,z,w,h,d)=>{const b=new T.Mesh(this.box,glow);b.position.set(x,y,z);b.scale.set(w,h,d);hang(bone,b);lights.push(b);};
-    const head=bones.head,chest=bones.chest??bones.torso??bones.spine,hand=bones.hand_R??bones.arm_R;
-    if(chair&&head){const hat=new T.Mesh(shape('chair-hat',p=>p.tube(0,1.93,.01,.3,.035,0x201a30,{sides:20}).tube(0,2.1,.01,.19,.34,0x201a30,{sides:18,top:.17}).tube(0,1.98,.01,.196,.07,0xffc23a,{sides:18}).box(.07,ZERO_EYE.y,ZERO_EYE.z+.01,.1,.1,.012,0xffe9a0)),lib.metal.current);hang(head,hat);this.hats=[hat];}else if(head)for(const s of[-1,1])lamp(head,s*.069,ZERO_EYE.y,ZERO_EYE.z,.05,.034,.02);if(chest)lamp(chest,0,1.12,.2,.1,.1,.04);
-    if(hand){held.position.set(-.29,.815,.025);held.rotation.x=Math.PI/2;held.scale.setScalar(1.3);hang(hand,held);}
-    const ring=new T.Mesh(this.zeroRing,halo);ring.position.y=.04;actor.root.add(ring);
-    const cloth=/^(Tint_|Outfit_)/;
-    actor.updateMaterial=(brightness=1,hit=false)=>{update(brightness,hit);lib.tint(skin,brightness,hit);if(!hit)for(const m of[skin.basic,skin.high])m.color.multiply(dark);for(const m of actor.meshes)if(!cloth.test(m.name))m.material=lib.high?skin.high:skin.basic;lib.weapons.update(held,lib.high,this.time);ring.scale.setScalar(1+Math.sin(this.time*3)*.12);};
-    actor.dispose=()=>{drop();skin.basic.dispose();skin.high.dispose();lib.materials.delete(skin);};
+    const wear=actor.outfit,[ex,ey,ez]=wear.rig.eye,lamp=(bone,x,y,z,w,h,d)=>{const b=new T.Mesh(this.box,glow);b.position.set(x,y,z);b.scale.set(w,h,d);wear.pin(bone,b);};
+    if(chair)wear.pin('head',new T.Mesh(shape('chair-hat',p=>p.tube(0,ey+.095,.0,.185,.02,0x201a30,{sides:24}).tube(0,ey+.19,.0,.112,.18,0x201a30,{sides:22,top:.105}).tube(0,ey+.118,.0,.115,.034,0xffc23a,{sides:22}).box(ex,ey,ez+.006,.045,.045,.006,0xffe9a0)),lib.metal.current));else for(const s of[-1,1])lamp('head',s*ex,ey,ez+.002,.03,.012,.008);
+    wear.hold(held);const ring=new T.Mesh(this.zeroRing,halo);ring.position.y=.04;actor.root.add(ring);
+    actor.updateMaterial=(brightness=1,hit=false)=>{update(brightness,hit);lib.weapons.update(held,lib.high,this.time);ring.scale.setScalar(1+Math.sin(this.time*3)*.12);};
+    actor.dispose=()=>{drop();held.removeFromParent();};
     return actor;
   }
   // 몬스터의 몸. human은 주인공의 동작을 쓰는 사람 모습, stay는 쓰러져도 사라지지 않는 것이다.
@@ -233,60 +225,31 @@ export class RemoteModels {
   setLit(factory){this.library.setQuality(!!factory);}
   add(p){
     if(this.map.has(p.id))return;
-    const model=this.library.actor('player'),group=new T.Group(),tag=nametag(p.nick),items=new T.Group(),itemPair=this.library.material('item-atlas.png'),blob=new T.Mesh(this.blobGeometry,this.blobMaterial);group.add(model.root,tag,blob);this.scene.add(group);
-    // The released hero's reference height is ~1.9m; match the current 1.8m body.
-    const bounds=model.entry.bounds;model.root.scale.setScalar(1.8/(bounds.max[1]-bounds.min[1]));
-    model.root.traverse(o=>{if(o.isMesh){if(o.name==='Base_Weapon'||o.name.startsWith('Equip_'))o.visible=false;}});
-    const bones=new Map();model.root.traverse(o=>{if(o.isBone)bones.set(o.name,o);});
-    model.sample('idle',0);model.root.updateMatrixWorld(true);
-    const binds=new Map([...bones].map(([name,b])=>[name,new T.Matrix4().copy(b.matrixWorld).invert().multiply(model.root.matrixWorld)]));
-    model.root.add(items);
+    const model=this.library.actor('player'),group=new T.Group(),tag=nametag(p.nick),blob=new T.Mesh(this.blobGeometry,this.blobMaterial);group.add(model.root,tag,blob);this.scene.add(group);
     group.position.set(p.x,p.y,p.z);
-    this.map.set(p.id,{group,model,tag,items,itemPair,blob,bones,binds,target:p,position:new T.Vector3(p.x,p.y,p.z),yaw:p.yaw||0,swings:p.swings||0,hp:p.hp,phaseAt:this.time,strikeAt:-10,hitAt:-10,deadAt:-10,equipmentKey:'',gearMeshes:[],held:null});
+    this.map.set(p.id,{group,model,tag,blob,head:model.outfit.bones.find(b=>b.name==='head'),target:p,position:new T.Vector3(p.x,p.y,p.z),yaw:p.yaw||0,swings:p.swings||0,hp:p.hp,phaseAt:this.time,strikeAt:-10,hitAt:-10,deadAt:-10,equipmentKey:'',held:null});
   }
   applyTick(players){for(const p of players){const a=this.map.get(p.id);if(!a)continue;if(p.swings>a.swings)a.strikeAt=this.time;if(p.hp<a.hp)a.hitAt=this.time;if(p.hp<=0&&a.hp>0)a.deadAt=this.time;a.swings=p.swings;a.hp=p.hp;a.target=p;}}
+  // 무기는 손에 쥐고, 투구와 갑옷은 몸의 모양을 바꾼다(people.js)
   equipment(a){
-    const p=a.target,key=JSON.stringify([p.weapon,p.gear,p.appearance]);if(key===a.equipmentKey)return;a.equipmentKey=key;a.items.clear();for(const m of a.gearMeshes){m.traverse(o=>{if(o.userData.ownedGeometry)o.geometry.dispose();});m.removeFromParent();}a.gearMeshes=[];a.held?.removeFromParent();a.held=null;
-    const held=this.library.weapons.make(p.weapon||'sword',p.gear?.[p.weapon]||0),hand=a.bones.get('hand_R')||a.bones.get('arm_R');
-    if(hand){hand.add(held);const desired=new T.Matrix4().compose(new T.Vector3(-.29,.815,.025),new T.Quaternion().setFromEuler(new T.Euler(Math.PI/2,0,0)),new T.Vector3(1.3,1.3,1.3));held.applyMatrix4(new T.Matrix4().copy(a.binds.get(hand.name)).multiply(desired));a.held=held;}
-    for(const slot of ['head','chest','feet']){
-      const itemId=this.library.resolveItem(slot,p.gear?.[slot]||0);if(!itemId)continue;
-      const group=this.library.item(itemId,a.itemPair);
-      for(const mesh of [...group.children]){
-        const name=slot==='feet'?mesh.userData.bone.replace('leg_','foot_'):mesh.userData.bone,bone=a.bones.get(name);if(!bone)continue;
-        // Catalog positions are in the old reference's model space. Adapt to Hero.
-        const fit=mesh.geometry.clone(),pos=fit.attributes.position;
-        for(let i=0;i<pos.count;i++){
-          let x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
-          if(slot==='head'){x*=.62;z*=.6;y=1.69+(y-1.48)*.66;}
-          else if(slot==='chest'&&name==='torso'){x*=.8;z*=.78;y=(y-.666)*.8+.84;}
-          else if(slot==='chest'){const pivot=name.endsWith('R')?-.3825:.3825;x=(x-pivot)*.66+(name.endsWith('R')?-.265:.265);z*=.68;y+=.06;}
-          else{const s=Math.sign(x)||1;x=s*(.1+(Math.abs(x)-.15)*.68);y*=.84;z*=.94;}
-          pos.setXYZ(i,x,y,z);
-        }
-        fit.applyMatrix4(a.binds.get(name));fit.computeVertexNormals();mesh.geometry=fit;mesh.userData.ownedGeometry=true;bone.add(mesh);a.gearMeshes.push(mesh);
-      }
-    }
-    this.library.applyAppearance(a.model,p.appearance,p.gear);
-    for(const mesh of a.model.meshes){const match=/^Equip_(hands|legs)_(\d)_/.exec(mesh.name);if(match)mesh.visible=Number(match[2])===Math.min(3,p.gear?.[match[1]]||0);}
+    const p=a.target,key=JSON.stringify([p.weapon,p.gear,p.appearance]);if(key===a.equipmentKey)return;a.equipmentKey=key;a.held?.removeFromParent();
+    a.held=this.library.weapons.make(p.weapon||'sword',p.gear?.[p.weapon]||0);a.model.outfit.hold(a.held);this.library.applyAppearance(a.model,p.appearance,p.gear);
   }
   update(dt){
     this.time+=dt;for(const a of this.map.values()){
       const p=a.target,old=a.position.clone(),k=1-Math.exp(-dt*12);a.position.lerp(new T.Vector3(p.x,p.y,p.z),k);a.yaw=lerpAngle(a.yaw,p.yaw,k);a.group.position.copy(a.position);a.model.root.rotation.y=a.yaw+Math.PI;
       const speed=dt>0?Math.hypot(a.position.x-old.x,a.position.z-old.z)/dt:0,attack=this.time-a.strikeAt,hit=this.time-a.hitAt;
-      let clip='idle',t=this.time/2%1;
+      let clip='idle',t=this.time/2.6%1;
       if(p.hp<=0){clip='death';t=Math.min(1,(this.time-a.deadAt)/.8);}
       else if(attack<.45){clip='attack';t=attack/.45;}
       else if(hit<.22){clip='hit';t=hit/.22;}
       else if(p.onGround===false){clip=p.vy>0?'jump':'fall';t=.5;}
-      else if(speed>.1){clip=speed>2.6?'run':'walk';t=a.pace=((a.pace??0)+speed*dt/(clip==='run'?2.7:STRIDE))%1;} // 나아간 거리만큼 발을 옮긴다
-      // Capture the bind pose before attaching catalog pieces; thereafter reuse it.
-      this.equipment(a);a.model.glide(clip,t,dt);a.model.updateMaterial(bright(this.world),hit<.12);this.library.tint(a.itemPair,bright(this.world));this.library.tint(this.library.weapons.pair,bright(this.world));if(a.held)this.library.weapons.update(a.held,this.library.high,this.time);
-      for(const m of a.gearMeshes)m.traverse(o=>{if(o.isMesh)o.material=this.library.high?a.itemPair.high:a.itemPair.basic;});
-      const head=a.bones.get('head');if(head&&Number.isFinite(p.pitch))head.rotation.x-=p.pitch;
+      else if(speed>.1){clip=speed>2.6?'run':'walk';t=a.pace=((a.pace??0)+speed*dt/(clip==='run'?RUN:STRIDE))%1;} // 나아간 거리만큼 발을 옮긴다
+      this.equipment(a);a.model.glide(clip,t,dt);a.model.updateMaterial(bright(this.world),hit<.12);this.library.tint(this.library.weapons.pair,bright(this.world));if(a.held)this.library.weapons.update(a.held,this.library.high,this.time);
+      if(a.head&&Number.isFinite(p.pitch))a.head.rotation.x-=p.pitch;
       const ground=this.world.floorBelow(a.position.x,a.position.y+.1,a.position.z),height=ground==null?4:a.position.y-ground;a.blob.visible=this.library.high&&height<4&&p.hp>0;a.blob.position.y=(ground??a.position.y)-a.position.y+.02;a.blob.scale.setScalar(Math.max(0,1-height/4));
     }
   }
-  remove(id){const a=this.map.get(id);if(!a)return;for(const m of a.gearMeshes)m.traverse(o=>{if(o.userData.ownedGeometry)o.geometry.dispose();});a.tag.material.map.dispose();a.tag.material.dispose();a.itemPair.basic.dispose();a.itemPair.high.dispose();this.library.materials.delete(a.itemPair);a.model.dispose();this.scene.remove(a.group);this.map.delete(id);}
+  remove(id){const a=this.map.get(id);if(!a)return;a.held?.removeFromParent();a.tag.material.map.dispose();a.tag.material.dispose();a.model.dispose();this.scene.remove(a.group);this.map.delete(id);}
   clear(){for(const id of this.map.keys())this.remove(id);}
 }

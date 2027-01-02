@@ -46,7 +46,7 @@ const smoothY=(way,s)=>way.smooth(way.closed?mod(s,way.length):s)+1;
 // 탈것에 앉은 사람을 뼈가 없는 도형으로 굳힌다. 그래야 여럿을 한 번에 그린다.
 function freeze(mesh){
   const g=mesh.geometry.clone(),{position:p,normal:n}=g.attributes,a=new T.Vector3(),b=new T.Vector3(),q=new T.Vector3(),pos=new Float32Array(p.count*3),nor=new Float32Array(p.count*3);
-  for(let i=0;i<p.count;i++){a.fromBufferAttribute(p,i);b.fromBufferAttribute(n,i).multiplyScalar(.01).add(a);mesh.localToWorld(mesh.applyBoneTransform(i,a));mesh.localToWorld(mesh.applyBoneTransform(i,b));a.toArray(pos,i*3);q.subVectors(b,a).normalize().toArray(nor,i*3);}
+  for(let i=0;i<p.count;i++){a.fromBufferAttribute(p,i);b.fromBufferAttribute(n,i).multiplyScalar(.01/mesh.bindMatrix.elements[0]).add(a);mesh.localToWorld(mesh.applyBoneTransform(i,a));mesh.localToWorld(mesh.applyBoneTransform(i,b));a.toArray(pos,i*3);q.subVectors(b,a).normalize().toArray(nor,i*3);}
   g.deleteAttribute('skinIndex');g.deleteAttribute('skinWeight');g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('normal',new T.BufferAttribute(nor,3));return g;
 }
 // 멀리서 볼 성긴 모양. 가까이 모인 꼭짓점을 하나로 묶고 찌그러진 삼각형을 뺀다. 꼭짓점은 원래 것을 같이 쓴다.
@@ -77,20 +77,20 @@ export class Traffic{
   set visible(on){this.root.visible=this.root.matrixWorldAutoUpdate=on;}
   // 큰 도형을 만든다. 첫 화면에서 한 번만 한다.
   build(){
-    const scan={uScan:{value:1e6},uBrake:{value:.8},uHot:{value:.7}},gfx=this.gfx,file=this.library.templates.get('player').entry.texture,map=this.library.textures.get(file),skin={base:1,y:0,z:0,hero:true};
-    this.paint=new Paint(gfx,scan,'body');this.crewWear=new Paint(gfx,scan,'crew',OUTFIT_SHADE);this.crewSkin={basic:new T.MeshBasicMaterial({map}),high:gfx.litMaterial({map},skin)};
-    this.walkSkin=this.library.material(file);this.walkWear=new Paint(gfx,scan,'wear',OUTFIT_SHADE,true);this.scan=scan;this.pairs=[this.paint,this.crewWear,this.crewSkin,this.walkSkin,this.walkWear];
+    const scan={uScan:{value:1e6},uBrake:{value:.8},uHot:{value:.7}},gfx=this.gfx,map=this.library.people.map;
+    this.paint=new Paint(gfx,scan,'body');this.crewWear=new Paint(gfx,scan,'crew',OUTFIT_SHADE,false,map);
+    this.walkWear=new Paint(gfx,scan,'wear',OUTFIT_SHADE,true,map);this.scan=scan;this.pairs=[this.paint,this.crewWear,this.walkWear];
     const many=(geometry,pair,count,tinted=false)=>{const m=new T.InstancedMesh(geometry,pair.basic??pair,count);m.instanceMatrix.setUsage(T.DynamicDrawUsage);m.frustumCulled=false;m.receiveShadow=true;m.count=0;m.userData.pair=pair.basic?pair:null;if(tinted)for(let i=0;i<count;i++)m.setColorAt(i,TINTS[0]);this.root.add(m);return m;};
     const bike=bikeShape(0xf4f4fa);this.meshes={bike:many(bike,this.paint,MAX_CARS,true),bikeFar:many(coarse(bike,.11),this.paint,MAX_CARS,true),wheel:many(wheelShape(),this.paint,MAX_CARS*2),light:many(lightShape(),lightMaterial(),MAX_CARS),blob:many(new T.CircleGeometry(.42,14).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0,transparent:true,opacity:.3,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),MAX_WALKERS)};
     this.models={truck:truckShape()};for(const k in CARS){this.models[k]=CARS[k]();this.models[k+'Far']=CARS[k](true);}for(const [k,m]of Object.entries(this.models)){this.meshes[k]=many(m.paint,this.paint,MAX_CARS,true);this.meshes[k+'Trim']=many(m.trim,this.paint,MAX_CARS);}this.meshes.alloy=many(alloyShape(),this.paint,MAX_CARS*6);this.meshes.alloyFar=many(alloyShape(true),this.paint,MAX_CARS*6);
     this.meshes.light.renderOrder=6;this.crew={};
-    for(const kind in CREW)this.crew[kind]=CREW[kind].map(look=>{const r=new Rider(this.library,scan,{skin:this.walkSkin,wear:this.walkWear});r.dress(look);r.sit(kind);r.root.updateMatrixWorld(true);const list=far=>r.parts.map(([m,pair])=>{const g=freeze(m);return many(far?coarse(g,.07):g,pair===r.skin?this.crewSkin:this.crewWear,MAX_CARS);}),parts=list(false);parts.far=list(true);r.drop();return parts;});
+    for(const kind in CREW)this.crew[kind]=CREW[kind].map(look=>{const r=new Rider(this.library,scan,this.walkWear);r.dress(look);r.sit(kind);r.root.updateMatrixWorld(true);const at=level=>{r.detail(level);return many(freeze(r.mesh),this.crewWear,MAX_CARS);},parts=[at(1)];parts.far=[at(2)];r.drop();return parts;});
   }
   clear(){this.cars=[];for(const w of this.walkers)this.rest(w);this.walkers=[];this.at=null;this.visible=false;}
   rest(w){w.body.root.visible=false;this.idle.push(w.body);}
   join(w){w.body=this.idle.splice(Math.random()*this.idle.length|0,1)[0];w.body.root.visible=true;this.walkers.push(w);}
   // 사람 몸은 비싸서 한 프레임에 하나씩만 만들고, 사라진 사람의 몸을 다시 쓴다.
-  makeBody(){const body=new Rider(this.library,this.scan,{skin:this.walkSkin,wear:this.walkWear});body.dress({face:(this.count*7+3)%20,color:this.count*3%10});this.count++;body.root.name='walker';body.root.visible=false;this.root.add(body.root);this.idle.push(body);}
+  makeBody(){const body=new Rider(this.library,this.scan,this.walkWear);body.dress({face:(this.count*7+3)%20,color:this.count*3%10});this.count++;body.root.name='walker';body.root.visible=false;this.root.add(body.root);this.idle.push(body);}
   // s: {on: 필드에 있는가, run: 시간이 흐르는가, pos, riding: 탈것에 탔는가, train: 탄 열차 번호나 -1, clock: 열차 시각, eye: 카메라}
   update(dt,{on,run,pos,riding,train=-1,clock=0,eye}){
     if(!this.meshes){if(!this.library.templates.has('player'))return;this.build();}
@@ -215,7 +215,7 @@ export class Traffic{
   }
   // ---------- 그리기 ----------
   draw(high,eye){
-    const M=this.meshes,light=this.world.matOpaque.color;for(const p of this.pairs)if(p!==this.walkSkin)p.basic.color.copy(light);this.library.tint(this.walkSkin,light);
+    const M=this.meshes,light=this.world.matOpaque.color;for(const p of this.pairs)p.basic.color.copy(light);
     const all=[...Object.values(M),...Object.values(this.crew).flat().flatMap(c=>[...c,...c.far])];for(const m of all){m.count=0;if(m.userData.pair)m.material=high?m.userData.pair.high:m.userData.pair.basic;}
     const far=this.scene.fog?.far??1e9;_view.setFromProjectionMatrix(_w.multiplyMatrices(eye.projectionMatrix,_m.copy(eye.matrixWorld).invert()));const hidden=(x,y,z,r)=>{const m=eye.matrixWorld.elements;_ball.center.set(x,y,z);_ball.radius=r;return (eye.position.x-x)*m[8]+(eye.position.y-y)*m[9]+(eye.position.z-z)*m[10]>far+r||!_view.intersectsSphere(_ball);};
     const put=(m,matrix,tint)=>{m.setMatrixAt(m.count,matrix);if(tint)m.setColorAt(m.count,tint);m.count++;};
@@ -230,9 +230,9 @@ export class Traffic{
     for(const w of this.walkers){
       const b=w.body,dx=w.x-eye.position.x,dz=w.z-eye.position.z,d=Math.hypot(dx,dz),m=eye.matrixWorld.elements,level=Math.abs(w.y-eye.position.y)<3;
       // 등 뒤에 있거나 카메라와 겹치거나 먼 열차 안에 있는 사람은 그리지 않는다.
-      const seen=!(d>4&&-(dx*m[8]+dz*m[10])<-3&&Math.abs(m[9])<.5)&&!(level&&d<.55)&&!(w.mode==='ride'&&d>46)&&!hidden(w.x,w.y+.9,w.z,1.8);b.root.visible=seen;if(!seen)continue;
-      const top=w.metro?w.y:lift(w.x,w.y,w.z);b.root.position.set(w.x,top,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();const said=(this.time-w.talked)/1.9,gone=Math.min(.1,this.time-(w.drawn??this.time));w.drawn=this.time;if(w.speed>.15)b.actor.glide('walk',w.phase,gone);else if(said>=0&&said<1)b.actor.glide('talk',said,gone);else b.actor.glide('idle',w.phase,gone);}
-      if(b.quality!==high){b.quality=high;for(const [m,p]of b.parts)m.material=high?p.high:p.basic;}
+      const seen=!(d>4&&-(dx*m[8]+dz*m[10])<-3&&Math.abs(m[9])<.5)&&!(level&&d<.55)&&!(w.mode==='ride'&&d>46)&&!hidden(w.x,w.y+.9,w.z,1.8);b.root.visible=seen;if(!seen)continue;const want=d<8?0:d<24?1:2;if(want>b.level||want<b.level&&d<(b.level>1?21:6.5))b.detail(want);
+      const top=w.metro?w.y:lift(w.x,w.y,w.z);b.root.position.set(w.x,top,w.z);b.root.rotation.y=w.yaw;if(w.sit)b.sitDown(w.sit);else{b.standUp();const said=(this.time-w.talked)/3,gone=Math.min(.1,this.time-(w.drawn??this.time));w.drawn=this.time;if(w.speed>.15)b.actor.glide('walk',w.phase,gone);else if(said>=0&&said<1)b.actor.glide('talk',said,gone);else b.actor.glide('idle',w.phase,gone);}
+      if(b.quality!==high){b.quality=high;b.mesh.material=high?b.wear.high:b.wear.basic;}
       if(w.mode!=='ride'&&w.mode!=='in')put(M.blob,_w.makeTranslation(w.x,(w.metro?w.floor??w.y:top)+.05,w.z));
     }
     for(const m of all){m.visible=m.count>0;send(m);}

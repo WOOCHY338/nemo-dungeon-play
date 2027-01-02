@@ -57,9 +57,9 @@ export class LightCity{
   // 연못과 지붕 위에서 움직이는 커다란 홀로그램 사람
   giants(){
     const roofs=LIGHT_BUILDINGS.filter(b=>!b.venue&&!b.hang&&(b.kind==='mall'||b.kind==='port')).sort((a,b)=>Math.hypot(a.cx-LIGHT.x,a.cz-LIGHT.z)-Math.hypot(b.cx-LIGHT.x,b.cz-LIGHT.z)),spots=[{x:LIGHT_PARK.x,y:LIGHT.floor+1.4,z:LIGHT_PARK.z,h:17,clip:'cheer',t:2.6,c:0x26e2ff,d:0xff2e92,face:3},...roofs.slice(0,3).map((b,i)=>({x:b.cx,y:b.floor+b.H+(b.kind==='mall'?12.6:1.9),z:b.cz,h:12+i,clip:['talk','cheer','run'][i],t:[4,2.4,1.1][i],c:[0xff2e92,0xffb400,0x7a5cff][i],d:[0xffdc1c,0x26e2ff,0x26e2ff][i],face:[12,6,9][i]}))];
-    this.holos=spots.map((s,i)=>{const a=this.library.actor('player'),{min,max}=a.entry.bounds;for(const m of a.meshes)if(m.name.startsWith('Base_Weapon')||m.name.startsWith('Equip_'))m.visible=false;this.library.applyAppearance(a,{face:s.face,color:i*3%8});a.root.scale.setScalar(s.h/(max[1]-min[1]));a.root.position.set(s.x,s.y,s.z);
+    this.holos=spots.map((s,i)=>{const a=this.library.actor('player'),{min,max}=a.entry.bounds;this.library.applyAppearance(a,{face:s.face,color:i*3%8});a.root.scale.setScalar(s.h/(max[1]-min[1]));a.root.position.set(s.x,s.y,s.z);
       const pair=map=>holoSkin(this.time,s,map),made=new Map();
-      a.root.traverse(o=>{if(!o.isMesh||!o.visible)return;const map=o.material.map??null;if(!made.has(map))made.set(map,pair(map));o.material=made.get(map);o.castShadow=o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=4;});this.root.add(a.root);return {...s,a,turn:i*1.7};});
+      a.root.traverse(o=>{if(!o.isMesh||!o.visible)return;const map=null;if(!made.has(map))made.set(map,pair(map));o.material=made.get(map);o.castShadow=o.receiveShadow=false;o.frustumCulled=false;o.renderOrder=4;});this.root.add(a.root);return {...s,a,turn:i*1.7};});
   }
   // 라이트 타워 꼭대기에서 도는 빛줄기
   beams(){

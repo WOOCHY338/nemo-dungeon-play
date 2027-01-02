@@ -15,10 +15,8 @@ export class Keepers{
     this.clear();if(!this.library?.templates.has('player'))return;
     for(const s of townOf(region).shops){
       const [fx,fz]=s.facing,turn=Math.atan2(fx,fz),place=(o,a,h,b)=>{o.position.set(s.keeperAt.x+fz*a+fx*b,s.keeperAt.y+h,s.keeperAt.z-fx*a+fz*b);o.rotation.y=turn;(o.isSprite?this.root:this.goods).add(o);return o;};
-      const model=this.library.actor('player'),{min,max}=model.entry.bounds;for(const m of model.meshes)if(m.name==='Base_Weapon'||m.name.startsWith('Equip_'))m.visible=false;
+      const model=this.library.actor('player'),{min,max}=model.entry.bounds;
       model.root.scale.setScalar(1.8/(max[1]-min[1]));this.library.applyAppearance(model,s.look,{});
-      // 고르지 않은 얼굴과 장비는 다시 쓸 일이 없으니 떼어 낸다.
-      for(let i=model.meshes.length;i--;)if(!model.meshes[i].visible){model.meshes[i].removeFromParent();model.meshes.splice(i,1);}
       place(model.root,0,0,-.05);this.actors.push({model,turn,at:s.keeperAt});
       if(s.kind==='smith')WEAPONS.forEach((w,i)=>{const m=this.library.weapons.make(w,[1,2,3,4][i]);place(m,-1.8+i*1.2,1.55,-.4);m.scale.setScalar(.95);m.rotation.z=.16;this.arms.push(m);});
       if(s.kind==='rides'){this.show3=new Showcase(this.library.gfx,region);place(this.show3.root,0,4.35,-.5);}
@@ -33,7 +31,7 @@ export class Keepers{
     this.actors.forEach(({model,turn,at},i)=>{
       // 가까이 가면 손님 쪽으로 몸을 돌린다.
       const near=Math.hypot(eye.x-at.x,eye.z-at.z)<9,want=near?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-.7,Math.min(.7,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*.08;
-      const say=(time+i*2.3)%6/1.8;if(near&&say<1)model.sample('talk',say);else model.sample('idle',(time/2+i*.4)%1);model.updateMaterial(light);});
+      const say=(time+i*2.3)%8/3;if(near&&say<1)model.sample('talk',say);else model.sample('idle',(time/3+i*.4)%1);model.updateMaterial(light);});
     this.library.tint(this.library.weapons.pair,light);for(const m of this.arms)this.library.weapons.update(m,high,time);for(const m of this.props)m.material=this.metal.current;
   }
 }

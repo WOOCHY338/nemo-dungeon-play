@@ -51,7 +51,7 @@ class Set3{
   }
   street(z=-13,seed=1){const C=[0x46528a,0xa8695c,0xa594b4,0x4a7c82,0x94566a,0x5a527f],K=['tower','stack','round','mall','slab','mega','port'];const list=[];for(let i=-5;i<=5;i++){const k=i+seed*7;list.push([K[Math.floor(rand(k)*7)],i*13+rand(k+2)*2,z-rand(k+4)*3-5,5.4,18+rand(k+5)*30,C[Math.floor(rand(k+6)*6)],Math.floor(rand(k+8)*4),1+Math.floor(rand(k+9)*4)]);if(i%2)list.push(['tower',i*14,z-30,7,46+rand(k+1)*24,C[(i+9)%6],i+6,3]);}return this.city(list);}
   person(look,x=0,z=0,turn=0,scale=1){
-    const lib=this.c.library,zero=look==='zero',model=zero?this.c.combat.zero(!!this.ally):lib.actor('player');if(!zero){for(const m of model.meshes)if(m.name.startsWith('Base_Weapon')||m.name.startsWith('Equip_'))m.visible=false;lib.applyAppearance(model,look,{});for(let i=model.meshes.length;i--;)if(!model.meshes[i].visible){model.meshes[i].removeFromParent();model.meshes.splice(i,1);}}
+    const lib=this.c.library,zero=look==='zero',model=zero?this.c.combat.zero(!!this.ally):lib.actor('player');if(!zero)lib.applyAppearance(model,look,{});
     const {min,max}=model.entry.bounds;return this.stage(model,1.8*scale/(max[1]-min[1]),x,z,turn);
   }
   // 칼을 내려놓은 제로
@@ -61,7 +61,7 @@ class Set3{
     const root=new T.Group();root.add(model.root);model.root.position.set(0,0,0);model.root.rotation.set(0,0,0);model.root.scale.setScalar(k);root.position.set(x,0,z);root.rotation.y=turn;this.scene.add(root);const bones={};model.root.traverse(o=>{if(o.isMesh)o.receiveShadow=false;if(o.isBone)bones[o.name.replace(/_\d+$/,'')]??=o;});
     const shade=this.keep(new T.Mesh(new T.CircleGeometry(.44,20).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x0a0820,transparent:true,opacity:.42,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2})),root);shade.position.y=.02;shade.scale.setScalar(Math.max(.8,k*1.1));
     const a={root,model,bones,clip:'idle',speed:.5,at:0,once:false,hold:false,shade,rest:bones.head?.quaternion.clone(),
-      play(clip,speed=clip==='walk'?1:clip==='run'?1.7:.5,once=false,from=0){if(a.clip!==clip||once)a.at=from;Object.assign(a,{clip,speed,once});return a;},
+      play(clip,speed=clip==='walk'?.8:clip==='run'?1.1:.4,once=false,from=0){if(a.clip!==clip||once)a.at=from;Object.assign(a,{clip,speed,once});return a;},
       to(x,z,turn,y=0){root.position.set(x,y,z);if(turn!==undefined)root.rotation.y=turn;return a;}};
     this.actors.push(a);return a;
   }

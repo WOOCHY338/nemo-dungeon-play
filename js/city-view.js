@@ -19,8 +19,7 @@ export class CityLife{
     for(const v of VENUES){
       const s=sign([v.name,v.tag],{scale:3.6}),p=v.at(0,v.d+2.3,5.9);s.position.set(p.x,p.y,p.z);this.root.add(s);(this.signs??=[]).push({s,p});
       for(const [u,w,deg,face,color,move]of v.keepers){
-        const model=library.actor('player'),{min,max}=model.entry.bounds;for(const m of model.meshes)if(m.name==='Base_Weapon'||m.name.startsWith('Equip_'))m.visible=false;model.root.scale.setScalar(1.8/(max[1]-min[1]));library.applyAppearance(model,{face:face%20,color:color%10},{});
-        for(let i=model.meshes.length;i--;)if(!model.meshes[i].visible){model.meshes[i].removeFromParent();model.meshes.splice(i,1);}
+        const model=library.actor('player'),{min,max}=model.entry.bounds;model.root.scale.setScalar(1.8/(max[1]-min[1]));library.applyAppearance(model,{face:face%20,color:color%10},{});
         const at=v.at(u,w),turn=Math.atan2(v.face[0],v.face[1])+deg*Math.PI/180;model.root.position.set(at.x,at.y,at.z);model.root.rotation.y=turn;model.root.visible=false;this.root.add(model.root);this.people.push({model,at,turn,move});
       }}
     this.shards=new T.InstancedMesh(new T.OctahedronGeometry(.3,0).scale(1,1.5,1),new T.MeshBasicMaterial({toneMapped:false}),SHARDS.length);this.shards.frustumCulled=false;this.root.add(this.shards);SHARDS.forEach((_,i)=>this.shards.setColorAt(i,new T.Color(NEONS[i%4])));
@@ -35,7 +34,7 @@ export class CityLife{
       this.people.forEach(({model,at,turn,move},i)=>{
         const d=Math.hypot(eye.x-at.x,eye.z-at.z);model.root.visible=model.root.matrixWorldAutoUpdate=d<38;if(d>=38)return;
         if(move){const b=time*2.1+i*.13;model.root.position.y=at.y+Math.abs(Math.sin(b*Math.PI))*.06;model.root.rotation.y=turn+Math.sin(b*Math.PI*.5)*.7;model.sample('cheer',(b*.5)%1);}
-        else{const want=d<7?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-1,Math.min(1,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*ease(dt,5);model.sample('idle',(time/2+i*.37)%1);}
+        else{const want=d<7?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-1,Math.min(1,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*ease(dt,5);model.sample('idle',(time/3+i*.37)%1);}
         model.updateMaterial(light);});
       const found=self.progress.city.found;SHARDS.forEach((p,i)=>{_m.compose(_v.set(p.x,p.y+1.1+Math.sin(time*2+i)*.14,p.z),_q.setFromEuler(_e.set(0,time*1.6+i,0)),_s.setScalar(found[i]||Math.hypot(p.x-eye.x,p.z-eye.z)>90?0:1));this.shards.setMatrixAt(i,_m);});this.shards.instanceMatrix.needsUpdate=true;
       this.gates.forEach((m,k)=>{const q=city.gate>=0?RACE.gates[city.gate+k]:null;m.visible=!!q;if(q){m.position.set(q.x,q.y+3.2,q.z);m.rotation.y=q.yaw;m.scale.setScalar(k?.92:1+.03*Math.sin(time*6));}});
