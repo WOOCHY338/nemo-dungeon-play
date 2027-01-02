@@ -26,8 +26,8 @@ void main(){
   // 선이 생길 수 없는 점(화면의 대부분)은 더 읽지 않는다
   if(z<55.0&&(wide>.014||bend>1.3*uAngle)){
     float cut=max(max(a-1.6*max(b,abs(inv(vUv-x*2.0)-l)),b-1.6*max(a,abs(inv(vUv+x*2.0)-r))),max(c-1.6*max(e,abs(inv(vUv+y*2.0)-u)),e-1.6*max(c,abs(inv(vUv-y*2.0)-d))))/w;
-    float line=smoothstep(.014,.045,cut),crease=smoothstep(1.3,2.2,bend/uAngle)*.1*(1.0-smoothstep(.006,.016,wide)),fade=1.0-smoothstep(uFogNear,uFogFar*.96,z);
-    k=max(line*.34*(1.0-smoothstep(14.0,55.0,z)),crease*(1.0-smoothstep(10.0,32.0,z)))*fade*uLine; // 먼 곳의 선은 뭉쳐서 까맣게 보이므로 지운다
+    float line=smoothstep(.014,.045,cut),crease=smoothstep(1.3,2.2,bend/uAngle)*.03*(1.0-smoothstep(.006,.016,wide)),fade=1.0-smoothstep(uFogNear,uFogFar*.96,z);
+    k=max(line*.13*(1.0-smoothstep(14.0,55.0,z)),crease*(1.0-smoothstep(10.0,32.0,z)))*fade*uLine; // 먼 곳의 선은 뭉쳐서 까맣게 보이므로 지운다
     // 풀잎(meadow.js가 알파로 표시한다)에는 선을 긋지 않는다
     if(k>.01)k*=step(.7,min(own.a,min(min(texture2D(uColor,vUv-x).a,texture2D(uColor,vUv+x).a),min(texture2D(uColor,vUv-y).a,texture2D(uColor,vUv+y).a))));
   }
@@ -38,11 +38,11 @@ void main(){
   col=mix(col,col*vec3(.3,.32,.4),k); // 검은 선 대신 제 색을 짙게 한 옅은 테두리
   #ifdef FULL
   col=mix(col,uFogColor,low.g*.82)+uShaft*low.b;
-  vec3 glow=texture2D(uBloomA,vUv).rgb*.42+texture2D(uBloomB,vUv).rgb*.62+texture2D(uStreak,vUv).rgb*vec3(.34,.42,.62);col=1.0-(1.0-min(col,1.0))*(1.0-min(glow,1.0));
+  vec3 glow=texture2D(uBloomA,vUv).rgb*.3+texture2D(uBloomB,vUv).rgb*.6+texture2D(uStreak,vUv).rgb*vec3(.34,.42,.62);col=1.0-(1.0-min(col,1.0))*(1.0-min(glow,1.0));
   #endif
-  // 색 보정: 어두운 곳은 남보라, 밝은 곳은 분홍으로 밀고 대비와 채도를 올린다. 가장자리는 어둡게 가라앉힌다.
-  float lum=dot(col,vec3(.3,.59,.11));col=mix(vec3(lum),col,1.08);col+=mix(vec3(-.01,.012,.03),vec3(.026,-.008,.01),smoothstep(.08,.7,lum))*(1.0-smoothstep(.8,1.0,lum));
-  col=clamp(col,0.0,1.0);col=mix(col,col*col*(3.0-2.0*col),.34);vec2 q=vUv-.5;col*=1.0-smoothstep(.25,.95,dot(q,q)*1.9)*.42;
+  // 색 보정: 영화처럼 밝은 곳은 부드럽게 눌러 하얗게 타지 않게 하고, 어두운 곳은 깊게 가라앉힌다. 그늘은 청록, 불빛은 따뜻한 쪽으로 민다.
+  float lum=dot(col,vec3(.3,.59,.11));col=mix(vec3(lum),col,1.04);col+=mix(vec3(-.012,.006,.02),vec3(.03,.008,-.012),smoothstep(.06,.7,lum))*(1.0-smoothstep(.8,1.0,lum));
+  col=clamp(col,0.0,1.0);col=mix(col,col*col*(3.0-2.0*col),.62);vec2 q=vUv-.5;col*=1.0-smoothstep(.25,.95,dot(q,q)*1.9)*.42;
   gl_FragColor=vec4(col,1.0);
 }`;
 // 밝은 불빛이 옆으로 길게 번지는 빛줄기

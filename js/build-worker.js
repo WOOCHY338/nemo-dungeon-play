@@ -30,7 +30,7 @@ bell.port1.onmessage=()=>{
     if(jobs.length){chunk(jobs.shift());continue;}
     if(!tile&&tiles.length){const m=tiles.shift();tile={key:m.key,steps:m.kind==='lanes'?sky(m):tileShapes(world.gen,m.i,m.j)};}
     if(!tile)return;const step=tile.steps.next();if(!step.done)continue;
-    if(step.value===false){tile=null;continue;}const s=step.value,p=packer(),shapes=s&&{body:p.pack(s.body),shade:p.pack(s.shade),board:p.pack(s.board),road:p.pack(s.road),detail:s.detail.map(d=>({g:p.pack(d.g),shade:p.pack(d.shade)}))};postMessage({kind:'tile',key:tile.key,shapes:shapes&&{...shapes,attrs:p.attrs}},[...p.move]);tile=null;
+    if(step.value===false){tile=null;continue;}const s=step.value,p=packer(),shapes=s&&{body:p.pack(s.body),shade:p.pack(s.shade),board:p.pack(s.board),road:p.pack(s.road),glow:s.glow,detail:s.detail.map(d=>({g:p.pack(d.g),shade:p.pack(d.shade)}))};postMessage({kind:'tile',key:tile.key,shapes:shapes&&{...shapes,attrs:p.attrs}},[...p.move,...s?.glow?[s.glow.buffer]:[]]);tile=null;
   }
   bell.port2.postMessage(0);
 };

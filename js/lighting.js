@@ -5,6 +5,7 @@ import * as THREE from '../lib/three.module.js';
 import { FACE_SHADE, HEIGHT } from './world.js';
 import { isOpaque } from './blocks.js';
 import { HANDHELD } from './device.js';
+import { GLOW_GLSL } from './glow-map.js';
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -162,7 +163,7 @@ uniform vec3 uNwAmbSide;
 uniform vec3 uNwAzimuth;
 uniform float uNwShadowFade;
 uniform float uNwNeon;
-// 하늘빛 주변광: 위는 하늘색, 아래는 땅 반사, 옆면은 해 방위 쪽이 조금 더 밝다
+${GLOW_GLSL}// 하늘빛 주변광: 위는 하늘색, 아래는 땅 반사, 옆면은 해 방위 쪽이 조금 더 밝다
 vec3 nwAmbient( vec3 n ) {
 	vec3 a = mix( uNwAmbGround, uNwAmbSky, n.y * 0.5 + 0.5 );
 	a += uNwNeon * ( vec3( 0.26, 0.03, 0.17 ) * max( dot( n, vec3( - 0.78, 0.22, 0.58 ) ), 0.0 ) + vec3( 0.0, 0.2, 0.34 ) * max( dot( n, vec3( 0.76, 0.26, - 0.6 ) ), 0.0 ) ); // 양쪽에서 드는 네온 빛: 한쪽은 자홍, 맞은쪽은 하늘색
@@ -227,7 +228,13 @@ void nwGround( inout vec3 n, inout float rough, inout vec3 color ) {
 	nwWide = wide;
 	color *= 1.0 + ( smoothstep( 0.45, 0.6, wide ) - 0.5 ) * 0.1 * up;
 	rough = vNwKind.z;
-	// 물웅덩이 자리만 정한다. 때나 알갱이는 얹지 않는다: 카툰에서는 고른 면이 깨끗해 보인다.
+	// 아스팔트와 포장돌의 결: 자잘한 알갱이, 타이어에 닳은 얼룩, 가는 금. 멀어지면 저절로 고르게 섞인다.
+	if ( up > 0.5 && vNwKind.x < 0.5 && vNwKind.z < 0.53 ) {
+		vec4 a = texture2D( uNwSurface, vNwWorld.xz * 0.9 ), b = texture2D( uNwSurface, vNwWorld.xz * 0.21 );
+		float grit = texture2D( uNwSurface, vNwWorld.xz * 2.3 ).r + texture2D( uNwSurface, vNwWorld.zx * 5.1 ).g;
+		color *= max( 0.3, 1.0 + 1.5 * ( grit - 1.0 ) + 0.5 * ( a.b - 0.5 ) ) * ( 0.62 + 0.72 * b.a );
+		n = normalize( n + vec3( a.x + b.x - 1.0, 0.0, a.y + b.y - 1.0 ) * 0.55 ); nwFine = a.xy;
+	}
 	if ( up > 0.5 && vNwKind.x < 0.5 ) nwMid = texture2D( uNwSurface, vNwWorld.xz * 0.083 ).a;
 }
 // 물결에 모인 빛무늬. 무늬 둘이 엇갈려 흐르며 겹치는 곳만 밝다.
@@ -262,10 +269,11 @@ export const LIGHT_GLSL = /* glsl */`
 		float nwLeaf = 0.0;
 	#endif
 	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.06, 0.94, nwSun( vNwWorld, nwFlatN ) );
-	// 부드러운 셀 음영: 밝은 면과 그늘이 갈리되 경계가 물감처럼 번진다. 살과 옷은 경계에 붉은 띠가 얇게 남는다.
-	float nwBand = smoothstep( 0.0, 0.2, nwNL ) * 0.72 + smoothstep( 0.25, 0.85, nwNL ) * 0.28, nwOn = nwBand * nwShade;
+	// 해를 비스듬히 받을수록 서서히 어두워진다. 살과 옷은 그늘로 넘어가는 경계에 붉은 기가 얇게 남는다.
+	float nwBand = smoothstep( - 0.04, 0.45, nwNL ) * 0.5 + clamp( nwNL, 0.0, 1.0 ) * 0.5, nwOn = nwBand * nwShade;
 	reflectedLight.directDiffuse += uNwLightColor * nwOn * diffuseColor.rgb;
-	reflectedLight.indirectDiffuse += nwAmbient( nwN ) * diffuseColor.rgb;
+	vec3 nwNear = nwGlowAt( vNwWorld, nwN );
+	reflectedLight.indirectDiffuse += ( nwAmbient( nwN ) + nwNear ) * diffuseColor.rgb;
 	#ifdef NW_HERO
 		float nwEdge = smoothstep( - 0.1, - 0.02, nwNL ) * ( 1.0 - smoothstep( 0.03, 0.08, nwNL ) ) * nwShade;
 		reflectedLight.directDiffuse += vec3( 0.2, 0.03, 0.08 ) * nwEdge * diffuseColor.rgb;

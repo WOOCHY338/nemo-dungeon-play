@@ -51,12 +51,12 @@ function* draw(out,way,own,gen){
     }
   }
   // 횡단보도: 거리가 만나는 앞
-  if(city&&!way.closed)for(const s of[8,way.length-8]){const p=alongWay(way,s),c=Math.cos(p.yaw),q=Math.sin(p.yaw);if(!own(p.x,p.z))continue;for(let k=-4;k<=4;k++){const pt=(v,e)=>({x:p.x+c*v-q*e,z:p.z-q*v-c*e,h:p.y}),l=[pt(k*.92-.26,-1.3),pt(k*.92+.26,-1.3),pt(k*.92+.26,1.3),pt(k*.92-.26,1.3)];if(!l.some(a=>over(a,ROAD_HALF)))out.poly(l.map(a=>[a.x,a.h+.05,a.z]),[0,1,0],0xe8e6fa,.6);}}
+  if(city&&!way.closed)for(const s of[8,way.length-8]){const p=alongWay(way,s),c=Math.cos(p.yaw),q=Math.sin(p.yaw);if(!own(p.x,p.z))continue;for(let k=-4;k<=4;k++){const pt=(v,e)=>({x:p.x+c*v-q*e,z:p.z-q*v-c*e,h:p.y}),l=[pt(k*.92-.26,-1.3),pt(k*.92+.26,-1.3),pt(k*.92+.26,1.3),pt(k*.92-.26,1.3)];if(!l.some(a=>over(a,ROAD_HALF)))out.poly(l.map(a=>[a.x,a.h+.05,a.z]),[0,1,0],0xe8e6fa,.42);}}
 }
 // 한 칸(own)의 길을 도형 하나로. 길이 없으면 null
 export function* paveTile(gen,own){const out=new Pave();for(const way of[...ROADS,...HIGHWAYS]){if(!inTile(way,own))continue;yield;yield*draw(out,way,own,gen);}return out.p.length?out.build():null;}
 export function roadMaterials(gfx){
   const glow=(m,basic)=>{const old=m.onBeforeCompile;m.onBeforeCompile=shader=>{if(!basic)old(shader);shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute float aGlow;varying float vGlow;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGlow=aGlow;');
-    if(!basic)shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=vColor*vGlow*.95;diffuseColor.rgb*=1.0-vGlow*.9;').replace('smoothstep( 0.25, 0.7, max( vColor.r, max( vColor.g, vColor.b ) ) )','1.0');};m.customProgramCacheKey=()=>'nd-road-'+(basic?'basic':'high');return m;};
+    if(!basic)shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGlow;').replace('#include <emissivemap_fragment>','float nwWorn=vGlow>.01&&min(vColor.r,min(vColor.g,vColor.b))>.25?smoothstep(.3,.56,nwFine.x*.35+nwMid*.25+texture2D(uNwSurface,vNwWorld.xz*.31).b*.5):1.0;totalEmissiveRadiance+=vColor*vGlow*mix(.06,.95,nwWorn);diffuseColor.rgb*=1.0-vGlow*mix(.72,.9,nwWorn);').replace('smoothstep( 0.25, 0.7, max( vColor.r, max( vColor.g, vColor.b ) ) )','1.0');};m.customProgramCacheKey=()=>'nd-road-'+(basic?'basic':'high');return m;};
   return {basic:glow(new T.MeshBasicMaterial({vertexColors:true}),true),high:glow(gfx.litMaterial({vertexColors:true},'face'),false)};
 }

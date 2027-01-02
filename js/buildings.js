@@ -19,6 +19,7 @@ import { HANDHELD } from './device.js';
 import { roomInside } from './venue-rooms.js';
 import { paveTile,roadMaterials } from './road-mesh.js';
 import { softBox } from './toon-shape.js';
+import { bakeGlow } from './glow-map.js';
 export const TILE=78,REACH=330;
 const NEAR=165; // 거리의 물건과 방 안을 그리는 거리(칸 한가운데까지)
 // 고속도로 난간의 단면 [바깥쪽으로, 위로] 둘씩과 색. neon은 길마다 다른 빛이다. 울퉁불퉁한 블록 옆면을 매끈하게 덮는다.
@@ -27,7 +28,9 @@ const RAILS=new Map();
 const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1,.62,1.5,1.9],TALL=[1,3.2,3.4,3.1,7.5,5,1,1,1,1],c0=new T.Color(),c1=new T.Color(),_view=new T.Frustum(),_pv=new T.Matrix4();
 // 도형을 모으는 곳. at으로 놓을 자리와 방향을 정하고 u,y,v 좌표로 그린다.
 export class Shell{
-  constructor(){this.p=[];this.n=[];this.c=[];this.uv=[];this.f=[];this.i=[];this.lit=[];this.bits=[[],[],[]];this.shade=[];this.far=[];this.near=[];this.nearLit=[];}
+  constructor(){this.p=[];this.n=[];this.c=[];this.uv=[];this.f=[];this.i=[];this.lit=[];this.bits=[[],[],[]];this.shade=[];this.far=[];this.near=[];this.nearLit=[];this.lamps=[];}
+  // 둘레를 비추는 빛 하나를 적어 둔다(glow-map.js). 길에서 너무 높은 것은 땅에 닿지 않으므로 뺀다.
+  shine(u,y,v,color,power){const {fx,fz}=this,h=this.y+y,base=this.y||BEOM.floor;if(h-base>17||power<.02)return;c1.set(color);const k=Math.min(3,power);this.lamps.push(this.x+u*fz+v*fx,h,this.z-u*fx+v*fz,c1.r*k,c1.g*k,c1.b*k);}
   // 가까이서 보는 모양(fine)과 멀리서 보는 간단한 모양(rough)을 함께 담는다. 둘 가운데 하나만 그려진다(trim).
   lod(fine,rough){const {i,lit,bits,shade}=this;this.i=this.near;this.lit=this.nearLit;this.bits=null;fine(this);this.i=this.far;this.lit=this.far;rough(this);Object.assign(this,{i,lit,bits,shade});return this;}
   at(x,y,z,[fx,fz],q){Object.assign(this,{x,y,z,fx,fz,seed:Math.floor(q.r*997)+1,hue:Math.max(0,NEONS.indexOf(q.neon)),main:q.main});return this;}
@@ -37,11 +40,23 @@ export class Shell{
   // 물건을 그리는 파일(light-props.js, venue-rooms.js)이 three를 따로 읽지 않게 넘겨준다.
   get T(){return T;}
   soft(w,h,d){return softBox(w,h,d,4,3);}
+  // 잎 뭉치 하나(반지름 r). 공 겉면을 따라 작은 잎 다발을 바깥으로 세워 붙인다. 안쪽 잎은 어둡고 위쪽 잎은 밝다.
+  leaves(u,y,v,r,color,top,flat=.8){return this.lod(b=>b.sprig(u,y,v,r,color,top,flat),b=>{const g=new T.IcosahedronGeometry(r*.98,1);g.scale(1,flat,1);b.geo(g,c1.set(color).multiplyScalar(.85).getHex(),{u,y,v});});}
+  sprig(u,y,v,r,color,top,flat){
+    const core=new T.IcosahedronGeometry(r*.72,1);core.scale(1,flat,1);this.geo(core,c1.set(color).multiplyScalar(.5).getHex(),{u,y,v});
+    const g=new T.BufferGeometry(),p=[],n=[],idx=[],cs=[],many=HANDHELD?26:46,s=r*.36,seed=this.seed+Math.round(u*31+y*17+v*13);let q=Math.abs(seed*7919)%233280;const rnd=()=>(q=(q*9301+49297)%233280)/233280;
+    for(let i=0;i<many;i++){const h=1-2*(i+.5)/many,a=i*2.39996+rnd()*.5,w=Math.sqrt(1-h*h),N=[w*Math.cos(a),h,w*Math.sin(a)],k=r*(.74+.3*rnd()),cx=N[0]*k,cy=N[1]*k*flat,cz=N[2]*k,t=[-Math.sin(a),0,Math.cos(a)],b=[N[1]*t[2],N[2]*t[0]-N[0]*t[2],-N[1]*t[0]],roll=rnd()*6.3,L=s*(.7+.6*rnd());
+      // 잎 세 장이 한 점에서 벌어진다
+      for(let j=0;j<3;j++){const e=roll+j*2.1,d=[0,1,2].map(m=>t[m]*Math.cos(e)+b[m]*Math.sin(e)+N[m]*.55),o=[0,1,2].map(m=>-t[m]*Math.sin(e)+b[m]*Math.cos(e)),f=p.length/3,C=[cx,cy,cz];for(const [x,z]of[[0,0],[.5,.34],[1.15,0],[.5,-.34]]){for(let m=0;m<3;m++)p.push(C[m]+(d[m]*x+o[m]*z)*L);n.push(...N);}idx.push(f,f+1,f+2,f,f+2,f+3,f,f+2,f+1,f,f+3,f+2);cs.push(N[1]*.5+.5+rnd()*.35);}}
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('normal',new T.Float32BufferAttribute(n,3));g.setIndex(idx);const first=this.p.length/3;this.geo(g,color,{u,y,v});
+    c0.set(color);const A=c0.clone(),B=c1.set(top).clone();for(let i=0;i<p.length/3;i++){const k=Math.min(1,Math.max(0,cs[i>>2]-.15)),at=(first+i)*3,dark=.62+.45*k;c0.copy(A).lerp(B,k);const sh=this.c[at+1]/Math.max(1e-4,A.g);this.c[at]=c0.r*dark*sh;this.c[at+1]=c0.g*dark*sh;this.c[at+2]=c0.b*dark*sh;}return this;
+  }
   // 도형을 옮겨 붙인다. at은 (u,y,v) 자리
   geo(g,color,{u=0,y=0,v=0,rx=0,ry=0,rz=0,glow=0,kind=PLAIN,quat=null}={}){
     g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(u,y,v),quat??new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')),new T.Vector3(1,1,1)));const {position:p,normal:n,uv}=g.attributes,first=this.p.length/3;
     // 크기에 따라 나눠 담는다. 멀어지면 작은 조각부터 그리지 않고(LOD), 빛나는 것과 작은 조각은 그림자를 드리우지 않는다.
     g.computeBoundingBox();const {min,max}=g.boundingBox,size=Math.max(max.x-min.x,max.y-min.y,max.z-min.z),part=this.bits&&size<SIZES[2]?size<SIZES[1]?size<SIZES[0]?2:1:0:-1,list=part<0?glow>.5?this.lit:this.i:this.bits[part],from=list.length;
+    if(glow>.5||kind===LED){const a=max.x-min.x,b=max.y-min.y,c=max.z-min.z;this.shine((min.x+max.x)/2,(min.y+max.y)/2,(min.z+max.z)/2,color,Math.max(a*b,b*c,a*c)*(kind===LED?.1:.22)+.03*Math.max(a,b,c));}
     for(let i=0;i<p.count;i++)this.put(p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i),uv?.getX(i)??0,uv?.getY(i)??0,color,kind,glow);if(g.index)for(const i of g.index.array)list.push(first+i);else for(let i=0;i<p.count;i++)list.push(first+i);if(part===0&&glow<=.5)for(let i=from;i<list.length;i++)this.shade.push(list[i]);g.dispose();return this;
   }
   box(u,y,v,w,h,d,color,o={}){return this.geo(new T.BoxGeometry(w,h,d),color,{u,y,v,...o});}
@@ -61,6 +76,9 @@ export class Shell{
     for(let j=0;j<=t.n;j++){const k=j/t.n;cut(t,k,q);const cs=Math.cos(q.t),sn=Math.sin(q.t),y=t.y0+(t.y1-t.y0)*k,k1=Math.min(1,k+.05),k0=Math.max(0,k-.05),wa=cut(t,k1,{}),wb=cut(t,k0,{}),lean=-((wa.w-wb.w)/((k1-k0)*(t.y1-t.y0))),row=[];
       for(const e of m){const a=e.sx*(q.w-q.c)+e.a*q.c,b=e.sz*(q.d-q.c)+e.b*q.c,l=Math.hypot(1,lean),yy=y+(j===t.n&&t.tilt?t.tilt*b/q.d:0);
         row.push(this.put(q.u+a*cs-b*sn,yy,q.v+a*sn+b*cs,(e.a*cs-e.b*sn)/l,lean/l,(e.a*sn+e.b*cs)/l,e.U,t.kind===SHOP||t.kind>6?k:yy/TALL[t.kind],color,t.kind,t.glow));}rows.push(row);}
+    // 가게 앞과 네온 띠는 둘레를 따라 빛을 낸다
+    if(t.kind===SHOP||t.kind===9||t.glow>.5){const y=(t.y0+t.y1)/2,out=t.kind===SHOP?1.3:.6;for(let i=0;i+1<m.length;i++){const A=rows[0][i]*3,B=rows[0][i+1]*3,ax=this.p[A],az=this.p[A+2],dx=this.p[B]-ax,dz=this.p[B+2]-az,l=Math.hypot(dx,dz),n=Math.ceil(l/3);if(l<.3)continue;const nx=dz/l,nz=-dx/l;for(let k=0;k<n;k++){const X=ax+dx*(k+.5)/n-this.x,Z=az+dz*(k+.5)/n-this.z,mid=((ax-this.x)*nx+(az-this.z)*nz)>0?1:-1,wx=X+nx*out*mid,wz=Z+nz*out*mid;
+      this.shine(wx*this.fz-wz*this.fx,t.kind===SHOP?2.3:y,wx*this.fx+wz*this.fz,t.kind===SHOP?k%3?0xffb070:NEONS[(this.hue+k)%4]:t.kind===9?0xffa050:color,l/n*(t.kind===SHOP?.42:t.kind===9?.16:.2));}}}
     for(let j=0;j<t.n;j++)for(let i=0;i+1<m.length;i++){const a=rows[j][i],b=rows[j][i+1],d=rows[j+1][i],c=rows[j+1][i+1];this.i.push(a,d,c,a,c,b);}
     const lid=(row,up,col)=>{const at=row.slice(0,-1).map(i=>[this.p[i*3],this.p[i*3+1],this.p[i*3+2]]),first=this.p.length/3,l=Math.hypot(1,t.tilt/q.d||0),x=this.x,y=this.y,z=this.z,fx=this.fx,fz=this.fz;
       for(const [X,Y,Z]of at){const dx=X-x,dz=Z-z;this.put(dx*fz-dz*fx,Y-y,dx*fx+dz*fz,0,up/l,up>0?-(t.tilt/q.d||0)/l:0,0,0,col,PLAIN,t.glow);}for(let i=1;i+1<at.length;i++)up>0?this.i.push(first,first+i+1,first+i):this.i.push(first,first+i,first+i+1);};
@@ -97,9 +115,37 @@ float nwH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
 float nwBand(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.0-smoothstep(b-w,b+w,x));}
 float nwN2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(nwH(i),nwH(i+vec2(1.0,0.0)),f.x),mix(nwH(i+vec2(0.0,1.0)),nwH(i+vec2(1.0)),f.x),f.y);}
 vec3 nwNeon(float i){return i<.5?vec3(.02,.76,1.0):i<1.5?vec3(1.0,.03,.29):i<2.5?vec3(1.0,.72,.02):vec3(.37,.11,1.0);}`;
+
+// 고화질에서만 쓰는 벽의 재질: 창 안쪽의 방, 유리에 비친 도시, 판과 콘크리트의 결
+const REAL=`uniform sampler2D uNwSurface;vec2 nwBump=vec2(0.0);
+// 창 너머의 방. r은 방 안에서의 자리(0~1), d는 방 크기로 나눈 눈길. 눈길이 벽, 바닥, 천장 가운데 어디에 닿는지 셈해서 깊이가 보인다.
+vec3 nwRoom(vec2 r,vec3 d,float h,vec3 light,float shop){
+  vec3 k=1.0/max(abs(d),vec3(1e-3));float tx=(d.x>0.0?1.0-r.x:r.x)*k.x,ty=(d.y>0.0?1.0-r.y:r.y)*k.y,tz=k.z,t=min(tz,min(tx,ty));vec2 p=clamp(r+d.xy*t,0.0,1.0);float z=min(t*d.z,1.0);vec3 c;
+  vec3 wallc=mix(vec3(.62,.58,.55),vec3(.5,.56,.66),step(.5,fract(h*19.0)));
+  if(ty<=min(tx,tz)){if(d.y>0.0)c=vec3(.5)+1.5*step(abs(fract(p.x*2.0)-.5),.09)*step(.12,z)*step(z,.85);else c=vec3(.2,.16,.14)+.1*step(.5,fract(p.x*5.0));}
+  else if(tx<=tz){c=wallc*.62;c*=1.0-.35*step(.45,p.y)*step(p.y,.8)*step(abs(z-.5),.18);if(shop>.5)c=mix(c,vec3(.5)*(.35+1.1*nwH(floor(vec2(z*9.0,p.y*5.0))+h)),step(.12,fract(p.y*5.0)));}
+  else{c=wallc*.9;
+    if(shop>.5){float type=fract(h*29.0);
+      if(type<.45){vec2 s=vec2(p.x*22.0,p.y*7.0),i=floor(s),f=fract(s);float g=nwH(i+h*9.0),row=nwH(vec2(i.y,h*5.0));vec3 good=mix(mix(vec3(.85,.32,.25),vec3(.9,.78,.4),row),mix(vec3(.3,.62,.75),vec3(.8,.78,.74),g),step(.5,nwH(vec2(floor(i.x/4.0),i.y+h))));c=mix(vec3(.12,.11,.14),good*(.5+.5*g),step(.16,f.y)*step(f.y,.55+.35*g)*step(.12,f.x)*step(p.y,.8));}
+      else if(type<.75){float shelf=step(.48,p.y)*step(p.y,.82);vec2 s=vec2(p.x*30.0,(p.y-.48)*9.0),i=floor(s),f=fract(s);float g=nwH(i+h);vec3 glass=mix(vec3(.2,.6,.45),vec3(.9,.5,.2),g);c=mix(c*.55,glass*(.5+.8*(1.0-f.y)),shelf*step(.25,f.x)*step(f.x,.75)*step(f.y,.5+.3*g));c=mix(c,vec3(.17,.1,.07),step(p.y,.34));c+=vec3(.6,.4,.2)*(1.0-smoothstep(.0,.02,abs(p.y-.345)));}
+      else{vec2 s=vec2(p.x*9.0,0.0);float i=floor(s.x),f=fract(s.x)-.5,g=nwH(vec2(i,h*7.0));float cloth=step(abs(f),.28+.1*p.y)*step(.3,p.y)*step(p.y,.62);c=mix(c*.8,mix(vec3(.16,.17,.24),mix(vec3(.75,.25,.3),vec3(.8,.76,.7),step(.5,fract(g*7.0))),step(.35,g)),cloth);c=mix(c,vec3(.75),1.0-smoothstep(.0,.012,abs(p.y-.66)));}}
+    else{float desk=step(p.y,.3+.16*fract(h*7.0))*step(abs(p.x-.2-.6*fract(h*23.0)),.2);c=mix(c,vec3(.13,.1,.12),desk);float art=step(abs(p.y-.62),.14)*step(abs(p.x-.25-.5*fract(h*41.0)),.13);c=mix(c,nwNeon(floor(fract(h*67.0)*4.0))*.9,art*step(.45,fract(h*83.0)));}
+  }
+  return c*light*(1.45-.7*z);
+}
+// 유리에 비친 도시: 하늘 앞에 선 건물들과 그 창불. 실제로 한 번 더 그리지 않고 방향만으로 만들어 낸다.
+vec3 nwCity(vec3 r,vec3 p){
+  vec3 sky=nwSkyBase(vec3(r.x,abs(r.y),r.z));float a=atan(r.z,r.x)*4.5+(p.x+p.z)*.013,i=floor(a),h=.1+.5*nwH(vec2(i,3.0)),y=abs(r.y);if(y>h)return sky*.9;
+  vec2 w=vec2(fract(a)*4.0,(y+p.y*.004)*26.0),c=floor(w),f=fract(w);float on=step(.6,nwH(c+i*7.0))*smoothstep(.05,.3,f.x)*smoothstep(.95,.7,f.x)*smoothstep(.1,.4,f.y)*smoothstep(.95,.7,f.y);vec3 lamp=mix(vec3(.95,.66,.42),nwNeon(mod(i,4.0)),.2);
+  return mix(sky*.35,vec3(.02,.02,.05),.6)+lamp*on*.3+nwNeon(mod(i+1.0,4.0))*(1.0-smoothstep(.0,.05,abs(fract(a)-.5)))*step(.45,nwH(vec2(i,9.0)))*.3;
+}
+`;
 const WALL=(basic)=>`{
   float kind=floor(vFace.x+.5),seed=floor(vFace.y+.5);vec3 bake=diffuse*${basic?'vBake':'1.0'};
-  if(kind<.5){if(vFace.w>.5){nwGlow=vColor*${basic?'1.0':'0.95'};diffuseColor.rgb=vec3(0.0);nwLit=1.0;}}
+  ${basic?'':`vec3 wN=normalize(vNwNormal),wV=normalize(vNwWorld-cameraPosition),wT=vec3(-wN.z,0.0,wN.x);float wNV=max(-dot(wN,wV),.02);`}
+  if(kind<.5){if(vFace.w>.5){nwGlow=vColor*${basic?'1.0':'(.72+.3*wNV)+vec3(.3)*wNV*wNV*wNV'};diffuseColor.rgb=vec3(0.0);nwLit=1.0;}
+    ${basic?'':`else{vec2 g=abs(wN.y)>.6?vNwWorld.xz:vec2(dot(vNwWorld,wT),vNwWorld.y);vec4 a=texture2D(uNwSurface,g*.19),b=texture2D(uNwSurface,vec2(g.x*.6,g.y*.045));if(wN.y<-.7&&vTall>4.0){vec2 e=abs(fract(vNwWorld.xz/vec2(4.0,4.0))-.5);diffuseColor.rgb*=1.0-.5*smoothstep(.485,.492,max(e.x,e.y));}diffuseColor.rgb*=(.74+.3*a.a)*(1.0-.16*smoothstep(.5,.8,b.b));nwBump=(a.xy-.5)*.35;}`}
+  }
   else if(kind>6.5){
     vec2 q=vWall,f=fract(q),w=fwidth(q)*.8+.002;float blur=clamp((max(w.x,w.y)-.3)*2.2,0.0,1.0);
     if(kind<7.5){ // 기와: 둥근 수키와 줄과 겹친 자국. 처마 쪽은 네온에 젖어 빛난다
@@ -135,7 +181,25 @@ const WALL=(basic)=>`{
       glass=vec3(.13,.13,.2)*(.7+.3*step(.5,fract(f.y*22.0)));on=1.0-shut;float awn=nwBand(f.y,.7,.79,w.y)*nwBand(f.x,.03,.97,w.x);wallc=mix(wallc,(step(.5,fract(f.x*8.0))>.5?a:vec3(.85,.83,.95))*bake,awn);
       float board=nwBand(f.y,.81,.95,w.y)*nwBand(f.x,.08,.92,w.x);wallc=mix(wallc,vec3(.012,.014,.04)*bake,board);nwGlow+=a*board*(nwBand(f.y,.81,.825,w.y)+nwBand(f.y,.935,.95,w.y))*.9;
     }else{float slab=nwBand(f.y,.0,.045,w.y)*(1.0-blur);wallc*=1.0-.35*slab;wallc*=.93+.14*nwH(floor(q/vec2(4.0,5.0))+seed);}
-    diffuseColor.rgb=mix(wallc,glass*bake,pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;nwGlow+=light*pane*on*.92;nwLit=pane*on;
+    ${basic?`diffuseColor.rgb=mix(wallc,glass*bake,pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;nwGlow+=light*pane*on*.92;nwLit=pane*on;`:`
+    vec2 size=kind<1.5?vec2(1.9,3.2):kind<2.5?vec2(3.2,3.4):kind<3.5?vec2(2.5,3.1):kind<4.5?vec2(1.5,7.5):vec2(5.0,5.0),m=q*size;float near=1.0-blur;
+    // 벽: 건물마다 금속판, 콘크리트, 작은 타일 가운데 하나. 이음매, 판마다 다른 색, 빗물이 흘러내린 자국이 남는다.
+    float style=fract(seed*.377),tone2=dot(wallc,vec3(.3,.59,.11));vec4 grain=texture2D(uNwSurface,m*.23),stain=texture2D(uNwSurface,vec2(m.x*.31,m.y*.021)+seed*.07);vec2 plate=style<.4?vec2(1.9,1.07):style<.75?vec2(3.2,3.4):vec2(.6,.3),pq=m/plate;if(style>=.75)pq.x+=.5*mod(floor(pq.y),2.0);
+    vec2 pw=fwidth(pq)+.001,pf=fract(pq),pe=min(pf,1.0-pf)*plate;float seam=(1.0-smoothstep(.0,style<.75?.035:.02,min(pe.x,pe.y)))*(1.0-clamp(max(pw.x,pw.y)*3.0,0.0,1.0)),each=nwH(floor(pq)+seed);
+    wallc=mix(vec3(tone2),wallc,.62)*(.8+.3*each*(1.0-clamp(max(pw.x,pw.y)*1.5-.2,0.0,1.0)))*(.78+.4*grain.a);wallc*=1.0-.42*smoothstep(.46,.78,stain.b)*(style<.4?.6:1.0);wallc*=1.0-.6*seam;wallc*=.72+.28*smoothstep(0.0,5.0,vTall+.5);
+    nwBump=(grain.xy-.5)*(style<.4?.12:.5)*near+(style<.4?(vec2(each,fract(each*9.0))-.5)*.05:vec2(0.0));
+    if(kind>.5&&kind<4.5&&style>.4){vec2 o=abs(pf-.5)*plate;wallc*=1.0-.5*near*(1.0-smoothstep(.05,.07,length(o-vec2(plate.x*.5-.5,plate.y*.5-.6))));}
+    // 창: 벽보다 안으로 들어가 있어 위와 옆에 그늘이 지고, 아래에는 턱이 있다
+    float room=kind<1.5?2.0:kind<2.5?3.0:1.0,shop=step(4.5,kind);vec2 wide=vec2(size.x*room,size.y*(kind>3.5&&kind<4.5?.5:1.0)),r=vec2(fract(q.x/room),fract(q.y*(kind>3.5&&kind<4.5?2.0:1.0)));vec3 d=vec3(dot(wV,wT)/wide.x,wV.y/wide.y,wNV/(shop>.5?4.5:3.4));
+    vec2 rim=min(f-lo,hi-f)*size;float deep=smoothstep(.0,.16,min(rim.x,(hi.y-f.y)*size.y));
+    if(blur<.95&&on+shop>.01){vec3 in3=nwRoom(r,d,h,kind>4.5?mix(vec3(1.0,.72,.45),nwNeon(floor(fract(h*13.0)*4.0)),.3)*1.1:tone<.4?vec3(1.0,.6,.28):tone<.92?mix(light,vec3(max(light.r,max(light.g,light.b))),.25)*1.5:vec3(1.0,.8,.58),shop);
+      in3=mix(in3,light*.8,blind*step(.35,g.y)*(1.0-shop)*step(.3,fract(g.y*9.0))*.85);if(shop>.5){float fr=max(nwBand(fract(f.x*4.0),.0,.05,w.x*4.0),max(nwBand(f.y,.37,.4,w.y),max(nwBand(f.x,.39,.41,w.x),nwBand(f.x,.59,.61,w.x))));in3*=1.0-fr*.94;}
+      else{float fr=kind<1.5?nwBand(f.x,.48,.52,w.x):kind<3.5?nwBand(fract(g.x*2.0),.0,.05,w.x*3.0):0.0;in3*=1.0-.85*fr;}light=mix(in3,light*.62,blur);}else light*=.62;
+    vec3 ref=reflect(wV,normalize(wN+wT*(nwH(floor(q)+seed)-.5)*.035+vec3(0.0,(nwH(floor(q)+seed+5.0)-.5)*.03,0.0)));float fr=min(1.0,(kind<1.5?.2:.1)+.8*pow(1.0-wNV,3.0));vec3 back=vFogDepth<190.0?nwCity(ref,vNwWorld):nwSkyBase(ref)*.5;
+    float clear=pane*(shop>.5?on:1.0);if(shop>.5){glass=mix(vec3(tone2),glass,.5);}
+    diffuseColor.rgb=mix(wallc,shop>.5?glass*bake:vec3(.006,.008,.016),pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;
+    nwGlow+=light*pane*on*mix(.35,1.0,deep)*(1.0-fr*.7)*.95+back*fr*clear*mix(.3,1.0,deep)*(1.0-.5*on);nwLit=pane*on;
+    if(kind<4.5)diffuseColor.rgb+=bake*wallc*near*(1.0-pane)*smoothstep(.1,.0,abs((f.y-lo.y)*size.y+.05))*step(lo.x,f.x)*step(f.x,hi.x)*.9;`}
   }
 }`;
 const FOG=basic=>`{float d=vFogDepth,near=smoothstep(fogNear,fogFar,d),haze=smoothstep(fogNear,uEnd,d)*.74+.16*near;haze=mix(haze,near,1.0-smoothstep(3.0,30.0,vTall));haze=max(haze*(1.0-.3*nwLit),smoothstep(uEnd*.78,uEnd,d));
@@ -146,9 +210,10 @@ function dressed(m,u,basic,flip=false){
   const lit=m.onBeforeCompile;m.onBeforeCompile=shader=>{if(!basic)lit(shader);Object.assign(shader.uniforms,u);
     shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aFace;varying vec4 vFace;varying vec2 vWall;varying float vBake;varying float vTall;').replace('#include <begin_vertex>',`#include <begin_vertex>\nvFace=aFace;vWall=uv;vBake=${SHADE.base}+${SHADE.y}*normal.y+${SHADE.z}*normal.z;vTall=position.y-67.0;`);
     let f=shader.fragmentShader.replace('#include <common>','#include <common>\n'+PARS).replace('#include <color_fragment>','#include <color_fragment>\n'+WALL(basic));
+    if(!basic){const at=f.indexOf('void main()');f=f.slice(0,at)+REAL+f.slice(at);}
     if(basic)f=f.replace('#include <opaque_fragment>','outgoingLight+=nwGlow;\n#include <opaque_fragment>').replace('#include <fog_fragment>',flip?'if(vTall+67.0<uY-.02)discard;gl_FragColor=vec4(sqrt(min(gl_FragColor.rgb,1.0)),1.0-smoothstep(90.0,150.0,vAway));':FOG(true));
     if(flip){f='uniform float uY;varying float vAway;\n'+f;shader.vertexShader='uniform vec3 uEye;varying float vAway;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvAway=distance(position.xz,uEye.xz);');}
-    else if(!basic){f=f.replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=nwGlow;');const i=f.lastIndexOf('#ifdef USE_FOG'),j=f.indexOf('#endif',i)+6;f=f.slice(0,i)+FOG(false)+f.slice(j);}
+    else if(!basic){f=f.replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=nwGlow;').replace('vec3 nwFlatN = nwN;','vec3 nwFlatN = nwN;nwN=normalize(nwN+vec3(-nwN.z,0.0,nwN.x)*nwBump.x+vec3(0.0,nwBump.y,0.0));');const i=f.lastIndexOf('#ifdef USE_FOG'),j=f.indexOf('#endif',i)+6;f=f.slice(0,i)+FOG(false)+f.slice(j);}
     shader.fragmentShader=f;};
   const key=m.customProgramCacheKey();m.customProgramCacheKey=()=>'nd-building-'+(flip?'mirror':basic?'basic':key);return m;
 }
@@ -177,7 +242,7 @@ export function* tileShapes(gen,i,j){
   if(beomGap(x0+TILE/2,z0+TILE/2)<TILE){const c=beom();drawWall(shell,own);yield;drawFence(shell,own);yield;for(const p of c.props)if(own(p.x,p.z)){const near=part(p.x,p.z);near.at(p.x,BEOM.floor+1,p.z,p.face,p.q);p.draw(near,p.q);if(near.p.length%5<1)yield;}yield;for(const q of quarters)drawCanal(q,(x,z)=>own(x,z)&&part(x,z)===q);yield;for(const w of c.wires)if(own(w.x,w.z)){drawLanterns(part(w.x,w.z),w);yield;}}
   const road=yield*paveTile(gen,own);
   if(!shell.p.length&&!quarters.some(q=>q.p.length)&&!road)return null;yield;
-  const body=shell.build();yield;const out={body,shade:shell.cast(body),board:signs.length?boardShape(signs):null,detail:[],road};yield;
+  const glow=bakeGlow([shell,...quarters].flatMap(s=>s.lamps),x0,z0);yield;const body=shell.build();yield;const out={glow,body,shade:shell.cast(body),board:signs.length?boardShape(signs):null,detail:[],road};yield;
   for(const near of quarters)if(near.p.length){const g=near.build();yield;out.detail.push({g,shade:near.cast(g)});yield;}
   return out;
 }
@@ -196,7 +261,7 @@ export class Buildings{
   // 도형들을 장면에 올린다.
   place(s){
     if(!s)return null;const put=(g,m,light=true)=>{spare(g);const o=new T.Mesh(g,m);o.receiveShadow=light;o.matrixAutoUpdate=false;this.root.add(o);return o;},shade=g=>{const o=put(g,this.shadeMaterial,false);o.castShadow=true;o.layers=this.shadeLayers;o.visible=false;return o;};
-    const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic):null;return {mesh,board,detail,pave,shade:[shade(s.shade),...s.detail.map(d=>shade(d.shade))]};
+    const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic):null;this.gfx.glow.fresh=true;return {mesh,board,detail,pave,glow:s.glow,shade:[shade(s.shade),...s.detail.map(d=>shade(d.shade))]};
   }
   // 멀리 떠나온 구역은 지워서 메모리를 돌려준다. 돌아오면 다시 만든다. 경계를 오가며 지었다 헐었다 하지 않게 한 칸 반 더 멀어져야 지운다.
   leave(eye){for(const [key,t]of this.tiles){const [i,j]=key.split(',').map(Number);if(eye&&Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z)<REACH+TILE*1.5)continue;if(t)for(const o of[t.mesh,t.board,t.pave,...t.detail,...t.shade])if(o){this.root.remove(o);o.geometry.dispose();}this.tiles.delete(key);}}
@@ -213,6 +278,7 @@ export class Buildings{
     // 화면에 걸치지 않는 구역은 뺀다.
     _view.setFromProjectionMatrix(_pv.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));const seen=m=>_view.intersectsBox(m.geometry.boundingBox);
     const trim=m=>{const b=m.geometry.boundingBox,d=Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)),{ends:e,far}=m.geometry.userData,close=d<GONE[0],from=close?far:0;m.geometry.setDrawRange(from,e[close?3:d<GONE[1]?2:d<GONE[2]?1:0]-from);};
+    if(high)this.gfx.glow.update(eye,this.tiles,TILE);
     this.early.begin();for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=t.ij??=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.userData.near=d<REACH+TILE*.7;t.mesh.visible=t.mesh.userData.near&&seen(t.mesh);if(t.mesh.userData.near)trim(t.mesh);t.shade[0].visible=high&&d<TILE*1.6;for(let k=1;k<t.shade.length;k++)t.shade[k].visible=high&&d<TILE;t.mesh.material=material;t.mesh.renderOrder=1+Math.round(d);if(t.mesh.userData.near)this.early.look(t.mesh,d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}for(const m of t.detail){const b=m.geometry.boundingBox,near=d<NEAR;m.userData.near=near;m.visible=near&&seen(m);if(near)trim(m);m.material=material;if(near)this.early.look(m,d);m.renderOrder=1+Math.round(Math.hypot((b.min.x+b.max.x)/2-eye.x,(b.min.z+b.max.z)/2-eye.z));}}this.early.end();
   }
 }

@@ -2,6 +2,7 @@
 // 기본: 기존 화면 그대로(단색 하늘·단색 안개·낮밤 밝기 틴트·톤 매핑 없음).
 // 고화질: 하늘 셰이더(해 고도에 따른 그라데이션·노을·해·달·별·구름) + 바라보는 방향의 하늘색으로 녹아드는 안개
 //         + 햇빛(밤에는 달빛) 조명·그림자·하늘색 그늘(lighting.js) + 톤 매핑. 물·텍스처는 이후 단계에서 더한다.
+import { GlowMap } from './glow-map.js';
 import * as THREE from '../lib/three.module.js';
 import { Early } from './early.js';
 import { CHUNK, worldMaterialOptions } from './world.js';
@@ -202,7 +203,7 @@ const FOG_GLSL = /* glsl */`
 const UP_Z = new THREE.Vector3(0, 0, 1); // 해 궤도는 +Z축과 늘 39°(밤에는 141°)를 이룬다 → 그림자 카메라 up으로 쓰면 퇴화하지 않는다
 const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _frustum = new THREE.Frustum(), _view = new THREE.Matrix4(), _inverse = new THREE.Matrix4();
 const LIT_UNIFORMS = ['uSunDir', 'uZenith', 'uHorizon', 'uGlow', 'uHalo', 'uTime',
-  'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY', 'uNwMirrorOn', 'uNwWet', 'uNwRain', 'uNwNeon'];
+  'uNwAmbSky', 'uNwAmbGround', 'uNwAmbSide', 'uNwAzimuth', 'uNwShadowFade', 'uNwLightDir', 'uNwLightColor', 'uNwShadow0', 'uNwShadow1', 'uNwShadowM', 'uNwShadowW', 'uNwSurface', 'uNwMirror', 'uNwMirrorM', 'uNwMirrorY', 'uNwMirrorOn', 'uNwWet', 'uNwRain', 'uNwNeon', 'uNwGlow', 'uNwGlowAt'];
 
 // 깊이만 담는 그림자 맵. 그래픽 카드가 네 칸을 한 번에 견줘 주므로(sampler2DShadow) 적게 읽어도 테두리가 부드럽다.
 function shadowTarget(renderer) {
@@ -234,6 +235,7 @@ export class Graphics {
       uNwLightDir: { value: l.dir }, uNwLightColor: { value: new THREE.Color(0, 0, 0) }, uNwSurface: { value: surfaceTexture() },
       uNwShadow0: { value: null }, uNwShadow1: { value: null }, uNwShadowM: { value: [new THREE.Matrix4(), new THREE.Matrix4()] }, uNwShadowW: { value: new THREE.Vector2() },
       uNwMirror: { value: null }, uNwMirrorM: { value: new THREE.Matrix4() }, uNwMirrorY: { value: -1 }, uNwMirrorOn: { value: 0 }, uNwWet: { value: 0 }, uNwRain: { value: 0 }, uNwNeon: { value: 1 },
+      uNwGlow: { value: (this.glow = new GlowMap()).texture }, uNwGlowAt: { value: new THREE.Vector3() },
     };
 
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
@@ -352,7 +354,7 @@ export class Graphics {
     this.background.copy(c); this.sky.visible = false;
     if (this.quality === 'high') {
       s.zenith.copy(c); s.horizon.copy(c); s.glow.setRGB(0, 0, 0); s.halo.setRGB(0, 0, 0);
-      l.intensity = 0; this.uniforms.uNwNeon.value = 0; this.uniforms.uNwLightColor.value.setRGB(0, 0, 0); this.uniforms.uNwShadowW.value.set(0, 0); this.uniforms.uTime.value = this.time; l.ambSky.setRGB(1, 1, 1).multiplyScalar(0.8); l.ambGround.setRGB(1, 1, 1).multiplyScalar(0.5); l.ambSide.setRGB(1, 1, 1).multiplyScalar(0.16);
+      l.intensity = 0; this.uniforms.uNwNeon.value = 0; this.uniforms.uNwGlowAt.value.z = 0; this.uniforms.uNwLightColor.value.setRGB(0, 0, 0); this.uniforms.uNwShadowW.value.set(0, 0); this.uniforms.uTime.value = this.time; l.ambSky.setRGB(1, 1, 1).multiplyScalar(0.8); l.ambGround.setRGB(1, 1, 1).multiplyScalar(0.5); l.ambSide.setRGB(1, 1, 1).multiplyScalar(0.16);
       for (const sun of this.suns) sun.intensity = 0; // 그림자 맵도 더 그리지 않는다
     } else if (world) { world.matOpaque.color.setRGB(1, 1, 1); world.matTransparent.color.setRGB(1, 1, 1); }
     if (this.scene.fog) this.scene.fog.color.copy(c);
@@ -373,6 +375,7 @@ export class Graphics {
       const l = lightState(s, this.light);
       this.uniforms.uTime.value = this.time;
       this.uniforms.uStars.value = s.stars; this.uniforms.uNwNeon.value = 1 - 0.5 * s.day;
+      this.uniforms.uNwGlowAt.value.copy(this.glow.at); this.uniforms.uNwGlowAt.value.z *= 1 - 0.55 * s.day; // 낮에는 햇빛에 묻힌다
       this.background.copy(s.horizon);
       this._frame++;
       const st = shadowSteps(l.dir, this._steps); st.f = smooth(1 - SHADOW.blend, 1, st.f);
