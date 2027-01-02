@@ -11,17 +11,19 @@ import { signMesh,Smoke } from './cyber.js';
 import { LANES } from './sky-lanes.js';
 import { SkyCars } from './sky-cars.js';
 import { screenMesh } from './screens.js';
+import { signMap } from './signs.js';
 import { Keepers } from './keepers.js';
 import { CityLife } from './city-view.js';
 import { reducedMotion } from './effects.js';
 const _m=new T.Matrix4();
-// 네온 글자판. 도시 어귀의 문과 광장에서 쓴다.
-export function letters(text,color,{size=150,back=null}={}){
-  const cv=document.createElement('canvas'),c=cv.getContext('2d'),font=`900 ${size}px "Arial Black","Malgun Gothic",sans-serif`;c.font=font;cv.width=Math.ceil(c.measureText(text).width+90);cv.height=size+80;c.font=font;c.textAlign='center';c.textBaseline='middle';
-  if(back){c.fillStyle=back;c.fillRect(0,0,cv.width,cv.height);c.strokeStyle=color;c.lineWidth=10;c.strokeRect(12,12,cv.width-24,cv.height-24);}c.lineJoin='round';c.lineWidth=16;c.strokeStyle=color;c.strokeText(text,cv.width/2,cv.height/2+4);c.fillStyle='#fffdf0';c.fillText(text,cv.width/2,cv.height/2+4);
-  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return {map,ratio:cv.width/cv.height};
+// 홀로그램 이름. 그림(assets/signs/holo.webp)은 네 줄이고 줄마다 글자가 차지하는 너비가 다르다.
+const ROWS={'LIGHT CITY':[0,6.2],'라이트 시티':[1,5.6],'BEOM CITY':[2,5.8],'범 시티':[3,3.4],'虎':[4,1.2]};
+export function holoName(text,color,h,time){
+  const [row,ratio]=ROWS[text],g=new T.PlaneGeometry(h*ratio,h),uv=g.attributes.uv,w=ratio/8;for(let i=0;i<4;i++)uv.setXY(i,.5+(uv.getX(i)-.5)*w,1-(row+1-uv.getY(i))/5);
+  return new T.Mesh(g,new T.ShaderMaterial({uniforms:{uMap:{value:signMap('holo')},uTime:time,uTint:{value:new T.Color(color)},uSpan:{value:w}},vertexShader:UV,fragmentShader:HOLO,transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false}));
 }
-export const HOLO=`varying vec2 vUv;uniform float uTime;uniform sampler2D uMap;void main(){vec2 u=vUv;if(!gl_FrontFacing)u.x=1.0-u.x;u.x+=step(.985,fract(uTime*.37+floor(vUv.y*14.0)*.13))*.02;vec4 t=texture2D(uMap,u);float line=.78+.22*step(.5,fract(vUv.y*46.0-uTime*2.0));gl_FragColor=vec4(t.rgb*1.15,t.a*line*.94);if(gl_FragColor.a<.03)discard;
+export const HOLO=`varying vec2 vUv;uniform float uTime,uSpan;uniform vec3 uTint;uniform sampler2D uMap;void main(){vec2 u=vUv;if(!gl_FrontFacing)u.x=1.0-u.x;u.x+=step(.985,fract(uTime*.37+floor(vUv.y*14.0)*.13))*.02;// 그림의 빨강은 하얗게 달아오른 가운데, 초록은 색이 도는 둘레다
+vec4 q=texture2D(uMap,u);vec4 t=vec4(mix(uTint,vec3(1.0,.98,.92),q.r),max(q.r,q.g));float line=.78+.22*step(.5,fract(vUv.y*230.0-uTime*2.0));gl_FragColor=vec4(t.rgb*1.15,t.a*line*.94);if(gl_FragColor.a<.03)discard;
 #include <colorspace_fragment>
 }`;export const UV='varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}';
 // 홀로그램으로 빛나는 살갗. s는 {c: 위 색, d: 아래 색, y: 발 높이, h: 키}
@@ -40,7 +42,7 @@ export class LightCity{
   }
   near(eye){return lightGap(eye.x,eye.z)<(this.shown?170:150);}
   set visible(on){if(this.shown===on)return;this.shown=on;this.root.visible=this.root.matrixWorldAutoUpdate=this.keepers.visible=this.smoke.mesh.visible=on;}
-  holo(text,color,h){const {map,ratio}=letters(text,color),m=new T.Mesh(new T.PlaneGeometry(h*ratio,h),new T.ShaderMaterial({uniforms:{uMap:{value:map},uTime:this.time},vertexShader:UV,fragmentShader:HOLO,transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false}));this.root.add(m);return m;}
+  holo(text,color,h){const m=holoName(text,color,h,this.time);this.root.add(m);return m;}
   // 광장 한가운데 위에 도는 이름과 고리 셋
   plaza(){
     const {x,y,z}=LIGHT.camp;this.names=[0,1,2].map(i=>{const m=this.holo(i===1?LIGHT.name:LIGHT.english,['#ff2e92','#ffb400','#00b4e8'][i],2.6);m.userData.a=i/3*Math.PI*2;return m;});
@@ -49,7 +51,7 @@ export class LightCity{
   }
   // 큰길이 들어오는 곳마다 도로 위를 가로지르는 이름 간판
   gates(){
-    const {map,ratio}=letters(LIGHT.name+'  '+LIGHT.english,'#ff2e92',{back:'#0b0d20'}),board=new T.MeshBasicMaterial({map,toneMapped:false}),steel=new T.MeshBasicMaterial({color:0x4a5284}),neon=new T.MeshBasicMaterial({color:0xffdc1c,toneMapped:false}),box=new T.BoxGeometry(1,1,1),h=2.4,w=h*ratio;
+    const map=signMap('name-light'),ratio=2048/384,board=new T.MeshBasicMaterial({map,toneMapped:false}),steel=new T.MeshBasicMaterial({color:0x4a5284}),neon=new T.MeshBasicMaterial({color:0xffdc1c,toneMapped:false}),box=new T.BoxGeometry(1,1,1),h=2.4,w=h*ratio;
     for(const {x,z,turn}of LIGHT_GATES){const g=new T.Group(),add=(m,px,py,sx,sy,sz)=>{const b=new T.Mesh(box,m);b.position.set(px,py,0);b.scale.set(sx,sy,sz);g.add(b);};g.position.set(x,LIGHT.camp.y,z);g.rotation.y=turn;
       for(const s of[-1,1])add(steel,s*7.4,4.4,.7,8.8,.7),add(neon,s*7.4,5,.76,.2,.76),add(neon,s*7.4,8.9,.9,.3,.9);add(steel,0,7.2,15.4,3.2,.4);
       for(const s of[-1,1]){const m=new T.Mesh(new T.PlaneGeometry(Math.min(14,w),Math.min(14,w)/ratio),board);m.position.set(0,7.2,s*.26);m.rotation.y=s<0?Math.PI:0;g.add(m);}this.root.add(g);}
@@ -87,7 +89,7 @@ export class LightCity{
   // 도시를 크게 도는 광고 비행선
   blimp(){
     const b=new Shell().at(0,0,0,[0,1],{r:.5,neon:NEONS[1],main:0x4a5284});b.geo(new T.SphereGeometry(1,20,12).scale(11,3.6,3.6),0x5a5f9c).box(1,-4,0,5,1.3,1.8,0x2c3058).box(1,-4,0,4.6,.4,1.86,0xffd28a);for(const [y,z]of[[3,0],[-3,0],[0,3],[0,-3]])b.box(-9.6,y,z,3.4,z?.2:2.8,z?2.8:.2,NEONS[0]);
-    this.ship=new T.Group();this.metals.push(new T.Mesh(b.build(),this.metal.current));this.ship.add(this.metals.at(-1));for(const s of[-1,1]){const {map,ratio}=letters(['네온 오락실에서 놀자','오늘 밤도 라이트 시티'][s<0?0:1],s<0?'#ff2e92':'#26e2ff',{back:'#0b0d20'}),w=13,m=new T.Mesh(new T.PlaneGeometry(w,w/ratio),new T.MeshBasicMaterial({map,toneMapped:false}));m.position.set(0,.1,s*3.75);m.rotation.y=s<0?Math.PI:0;this.ship.add(m);}this.root.add(this.ship);
+    this.ship=new T.Group();this.metals.push(new T.Mesh(b.build(),this.metal.current));this.ship.add(this.metals.at(-1));for(const s of[-1,1]){const map=signMap(s<0?'name-arcade':'name-tonight'),ratio=1600/256,w=13,m=new T.Mesh(new T.PlaneGeometry(w,w/ratio),new T.MeshBasicMaterial({map,toneMapped:false}));m.position.set(0,.1,s*3.75);m.rotation.y=s<0?Math.PI:0;this.ship.add(m);}this.root.add(this.ship);
   }
   hit(p){return this.shown&&this.sky.hit(p);}
   update(time,camera,eye){

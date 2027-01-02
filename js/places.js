@@ -30,10 +30,14 @@ void main(){float d=distance(vWorld,uEye),near=1.0-smoothstep(3.0,15.0,d);if(nea
 gl_FragColor=vec4(.15,.88,1.0,near*(.08+line*.34));
 #include <colorspace_fragment>
 }`;
+// 공중에 뜬 이름표. 화면의 안내판과 같은 초록 도로 표지판 모양이다. 글꼴이 늦게 오면 그때 다시 그린다.
 export function sign(lines,{width=512,scale=4.4}={}){
-  const cv=document.createElement('canvas'),c=cv.getContext('2d');cv.width=width;cv.height=lines.length*54+20;c.textAlign='center';c.fillStyle='#0c0d1af0';c.fillRect(0,0,width,cv.height);c.strokeStyle='#26e2ff';c.lineWidth=5;c.strokeRect(5,5,width-10,cv.height-10);c.fillStyle='#ff2e92';c.fillRect(5,5,34,9);
-  lines.forEach((text,i)=>{c.font=(i?'600 30px':'bold 38px')+' sans-serif';c.fillStyle=i?'#26e2ff':'#fade34';c.fillText(text,width/2,48+i*50);});
-  const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(cv),transparent:true,toneMapped:false,fog:false,depthWrite:false}));s.scale.set(scale,scale*cv.height/width,1);return s;
+  const cv=document.createElement('canvas'),c=cv.getContext('2d'),W=width,H=lines.length>1?132:92;cv.width=W*2;cv.height=H*2;const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
+  const draw=()=>{c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,W,H);c.textAlign='center';c.textBaseline='middle';const font=(s,t,max)=>{c.font=`${s}px "Do Hyeon","Malgun Gothic",sans-serif`;const w=c.measureText(t).width;if(w>max)c.font=`${s*max/w}px "Do Hyeon","Malgun Gothic",sans-serif`;return Math.min(w,max);};
+    const wide=Math.min(W,Math.max(font(52,lines[0],W-76),lines[1]?font(31,lines[1],W-76):0)+76),x=(W-wide)/2;const g=c.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0f7a5a');g.addColorStop(1,'#08503a');c.fillStyle=g;c.beginPath();c.roundRect(x,0,wide,H,18);c.fill();c.strokeStyle='#f4f7f4';c.lineWidth=4;c.beginPath();c.roundRect(x+7,7,wide-14,H-14,12);c.stroke();
+    font(52,lines[0],W-76);c.fillStyle='#ffffff';c.fillText(lines[0],W/2,lines[1]?49:H/2+2);if(lines[1]){font(31,lines[1],W-76);c.fillStyle='#ffd66a';c.fillText(lines[1],W/2,95);}map.needsUpdate=true;};
+  draw();document.fonts?.load('52px "Do Hyeon"',lines.join('')).then(f=>f.length&&draw()).catch(()=>{});
+  const s=new T.Sprite(new T.SpriteMaterial({map,transparent:true,toneMapped:false,fog:false,depthWrite:false}));s.scale.set(scale,scale*H/W,1);return s;
 }
 const portalMesh=(color,w,h)=>new T.Mesh(new T.PlaneGeometry(w,h),new T.ShaderMaterial({uniforms:{uTime:{value:0},uColor:{value:color},uCells:{value:new T.Vector2(w*4,h*4)},uAlpha:{value:.94}},vertexShader:UV_VERT,fragmentShader:PORTAL_FRAG,transparent:true,side:T.DoubleSide,toneMapped:false}));
 const BOX=new T.BoxGeometry(1,1,1),_o=new T.Object3D(),_c=new T.Color();

@@ -2,6 +2,7 @@
 // 모두 눈에 보이기만 한다. 충돌과 전투 판정은 바뀌지 않는다.
 import * as T from '../lib/three.module.js';
 import { screenMesh,fadeAway } from './screens.js';
+import { signMap,signBox } from './signs.js';
 import { reducedMotion } from './effects.js';
 import { softBox } from './toon-shape.js';
 import { islandGap } from '../shared/regions.js';
@@ -75,17 +76,11 @@ export const car=k=>shape('car'+k,p=>{const body=[0xffdc1c,0xff3a6a,0xf2f0ff][k]
   hull(0,0,0,4.4,.85,2,body);hull(-.35,.42,0,2.5,.85,1.6,0x101a34);hull(1.75,-.12,0,1.3,.5,1.9,body);p.box(2.2,.02,0,.12,.14,1.3,0xf4fbff).box(-2.14,.06,0,.12,.14,1.4,0xff2430).box(0,-.42,0,3,.08,1.3,glow);
   for(const s of[-1,1]){p.geo(softBox(1.5,.1,.5,3,3),body,{x:-1.9,y:.62,z:s*.75,rz:-.35});for(const x of[-1.35,1.35])p.tube(x,-.16,s*1.1,.42,.24,METAL.dark,{sides:12}).tube(x,-.3,s*1.1,.36,.06,glow,{sides:12});}});
 
-// 네온 간판: 낱말 열여섯 개를 한 그림에 세로로 그려 두고, 한 구역의 간판을 도형 하나로 합친다.
-const WORDS=['신경접속','의체','電腦','기억거래','義體','무중력','인공안구','未來','궤도행','양자뇌','복제금지','夢','산소충전','꿈판매','不眠','전뇌'],TINT=['#26e2ff','#ff2e92','#fade34'],COLS=WORDS.length;let board=null;
-function signBoard(){
-  if(board)return board;const cv=document.createElement('canvas');cv.width=128*COLS;cv.height=512;const c=cv.getContext('2d');c.textAlign='center';c.textBaseline='middle';
-  WORDS.forEach((w,i)=>{const x=i*128,tint=TINT[i%3],solid=i%4===1,n=[...w].length,step=Math.min(150,440/n);c.fillStyle=solid?tint:'#0c0d1a';c.fillRect(x,0,128,512);c.strokeStyle=solid?'#0c0d1a':tint;c.lineWidth=8;c.strokeRect(x+9,9,110,494);c.fillStyle=solid?'#0c0d1a':tint;c.font=`900 ${Math.min(92,step*.86)|0}px "Malgun Gothic",sans-serif`;[...w].forEach((ch,k)=>c.fillText(ch,x+64,256+(k-(n-1)/2)*step));});
-  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return board=fadeAway(new T.MeshBasicMaterial({map,toneMapped:false,side:T.DoubleSide}));
-}
+// 세로 간판 열여섯 가지(assets/signs/blades.webp, 여덟 칸씩 두 줄). 벽에서 튀어나온 상자이고 앞뒤에 그림이 있다. 한 구역의 간판을 도형 하나로 합친다.
+let board=null;const signBoard=()=>board??=fadeAway(new T.MeshBasicMaterial({map:signMap('blades'),toneMapped:false}));
 export function signMesh(spots){
-  const p=[],uv=[];for(const {x,y,z,f:[fx,fz],text,size=1} of spots){const w=.95*size,h=3.8*size,u=(text%COLS)/COLS,v=1/COLS;
-    for(const s of[1,-1]){const nx=-fz*s*.09,nz=fx*s*.09,q=(a,b)=>[x+fx*a*w*s+nx,y+b*h,z+fz*a*w*s+nz],A=q(-1,-1),B=q(1,-1),D=q(1,1),E=q(-1,1);p.push(...A,...B,...D,...A,...D,...E);uv.push(u,0,u+v,0,u+v,1,u,0,u+v,1,u,1);}}
-  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeBoundingSphere();const m=new T.Mesh(g,signBoard());return m;
+  const p=[],uv=[];for(const {x,y,z,f:[fx,fz],text,size=1} of spots){const i=text%16;signBox(p,uv,[x,y,z],[fx,fz],[-fz,fx],.95*size,3.8*size,.17*size,[(i%8)/8,i<8?.5:0,1/8,.5],true);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeBoundingSphere();return new T.Mesh(g,signBoard());
 }
 
 // 안개 너머로 비치는 먼 도시의 그림자. 카메라를 따라다니는 둥근 띠 두 겹이고 뒤쪽이 더 옅다.

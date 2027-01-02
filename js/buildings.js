@@ -5,6 +5,7 @@ import * as T from '../lib/three.module.js';
 import { buildingsIn } from './city.js';
 import { cut,NEONS,PLAIN,LED,SHOP,GLASSY,RIBBON,FINS } from './building-shapes.js';
 import { fadeAway } from './screens.js';
+import { signMap,signBox,poster } from './signs.js';
 import { townHouses,shopsOf } from './town-blocks.js';
 import { TOWNS } from '../shared/towns.js';
 import { LAMPS,alongWay,roadHits,VERGE } from '../shared/roads.js';
@@ -66,7 +67,8 @@ export class Shell{
   disc(u,y,v,r,inner,color){const g=new T.RingGeometry(inner,r,28);g.rotateX(-Math.PI/2);return this.geo(g,color,{u,y,v,glow:.9});}
   beam(a,b,t,color,glow=0){const p=new T.Vector3(...a),q=new T.Vector3(...b),d=q.clone().sub(p),l=d.length();return this.geo(new T.BoxGeometry(t,l,t),color,{u:(a[0]+b[0])/2,y:(a[1]+b[1])/2,v:(a[2]+b[2])/2,glow,quat:new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize())});}
   // 색이 흐르는 전광판. w, h는 반 너비와 반 높이
-  panel(u,y,v,w,h,color,other,ry=0){return this.geo(new T.PlaneGeometry(w*2,h*2),color,{u,y,v,ry,kind:LED,glow:Math.max(0,NEONS.indexOf(other))+.1});}
+  // 포스터 판. 그림(assets/signs/posters.webp)에서 모양이 맞는 칸을 고른다
+  panel(u,y,v,w,h,color,other,ry=0){const g=new T.PlaneGeometry(w*2,h*2),t=g.attributes.uv,[a,b,c,d]=poster(w/h,Math.abs(Math.round(this.x*3+this.z*5+u*7+v*11+y)));for(let i=0;i<t.count;i++)t.setXY(i,a+t.getX(i)*c,b+t.getY(i)*d);return this.geo(g,color,{u,y,v,ry,kind:LED,glow:Math.max(0,NEONS.indexOf(other))+.1});}
   tier(t){
     const color=t.color??this.main,q={},m=[],round=Math.min(t.c,t.w0,t.d0)>Math.min(t.w0,t.d0)*.9,seg=round?6:t.c<.8&&t.glow?1:3,cell=NARROW[t.kind],rows=[];
     // 둘레의 점. 평평한 벽마다 창이 딱 맞게 들어가고 모서리는 벽으로 남는다.
@@ -145,7 +147,7 @@ const RISE=HANDHELD?28:46,AWNING=[0x8c2f3c,0x2c5a6e,0x3c5c48,0x9a6a2c,0x4a4f86];
 const SHOWN=HANDHELD?26:42; // 벽의 깊이를 그리는 거리
 const SIZES=[.35,.9,2],GONE=(HANDHELD?[45,95,190]:[75,150,300]);
 // ---------- 벽 무늬 ----------
-const PARS=`varying vec4 vFace;varying vec2 vWall;varying float vBake;varying float vTall;uniform float uCity;uniform float uEnd;vec3 nwGlow=vec3(0.0);float nwLit=0.0;
+const PARS=`varying vec4 vFace;varying vec2 vWall;varying float vBake;varying float vTall;uniform sampler2D uPosters,uShops;uniform float uCity;uniform float uEnd;vec3 nwGlow=vec3(0.0);float nwLit=0.0;
 float nwH(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float nwBand(float x,float a,float b,float w){return smoothstep(a-w,a+w,x)*(1.0-smoothstep(b-w,b+w,x));}
 float nwN2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(nwH(i),nwH(i+vec2(1.0,0.0)),f.x),mix(nwH(i+vec2(0.0,1.0)),nwH(i+vec2(1.0)),f.x),f.y);}
@@ -193,8 +195,7 @@ const WALL=(basic)=>`{
       float lit=pane*on*(1.0-max(bars,door));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.08,.12)*${basic?'vBake':'1.0'},pane*(1.0-on)*(1.0-bars));diffuseColor.rgb*=1.0-lit;nwGlow+=light*lit*.95;nwLit=lit;
     }
   }else if(kind>5.5){
-    vec2 q=vWall;float t=uCity*.12+seed*.1,s=fract(q.x*.9+q.y*1.4-t),w=fwidth(q.x*.9+q.y*1.4)*1.2+.004;vec3 a=vColor,b=nwNeon(floor(vFace.w+.5));
-    vec3 c=mix(a,b,nwBand(s,.45,.95,w));c=mix(c,vec3(1.0),nwBand(s,.45,.49,w)*.8);float r=distance(q,vec2(.5+.22*sin(t*1.7),.5+.2*cos(t*1.3)));c=mix(c,vec3(1.0,.95,.9),(1.0-smoothstep(.13,.13+w*2.0,r)));c=mix(c,a*.25,nwBand(r,.16,.19,w));
+    vec3 c=texture2D(uPosters,vWall).rgb; // 뒤에서 불이 비치는 포스터
     nwGlow=c*.9;diffuseColor.rgb=vec3(0.0);nwLit=1.0;
   }else{
     // 벽 좌표가 칸 경계에 딱 걸리면 점마다 다른 칸으로 읽혀 창문에 잡티가 생긴다. 아주 조금 비켜 읽는다.
@@ -214,7 +215,7 @@ const WALL=(basic)=>`{
       float shop=nwH(vec2(id.x,seed)),shut=step(.86,shop);vec3 a=nwNeon(floor(fract(shop*13.0)*4.0));vec3 warm=mix(vec3(1.0,.6,.28),a,.45);float door=nwBand(f.x,.4,.6,w.x)*step(f.y,.6),bars=max(nwBand(fract(f.x*4.0),.0,.06,w.x*4.0),nwBand(f.y,.38,.41,w.y));
       light=warm*mix(.65,1.0,g.y);light=mix(light,warm*.28,step(fract(f.x*3.0+shop),.5)*step(f.y,.24+.16*fract(shop*51.0)));light=mix(light,vec3(.02,.03,.09),clamp(bars+nwBand(f.x,.395,.41,w.x)+nwBand(f.x,.59,.605,w.x),0.0,1.0));light=mix(light,mix(warm,vec3(1.0),.35),door*.6);
       glass=vec3(.13,.13,.2)*(.7+.3*step(.5,fract(f.y*22.0)));on=1.0-shut;float awn=nwBand(f.y,.7,.79,w.y)*nwBand(f.x,.03,.97,w.x);wallc=mix(wallc,(step(.5,fract(f.x*8.0))>.5?a:vec3(.85,.83,.95))*bake,awn);
-      float board=nwBand(f.y,.81,.95,w.y)*nwBand(f.x,.08,.92,w.x);wallc=mix(wallc,vec3(.012,.014,.04)*bake,board);nwGlow+=a*board*(nwBand(f.y,.81,.825,w.y)+nwBand(f.y,.935,.95,w.y))*.9;
+      float board=nwBand(f.y,.81,.95,w.y)*nwBand(f.x,.08,.92,w.x);wallc=mix(wallc,vec3(.012,.014,.04)*bake,board);nwGlow+=a*board*(nwBand(f.y,.81,.825,w.y)+nwBand(f.y,.935,.95,w.y))*.9;vec2 sg=vec2((f.x-.5)/.384+.5,(f.y-.825)/.11);if(board>.0&&blur<.9&&abs(sg.x-.5)<.5&&abs(sg.y-.5)<.5){float pick=floor(shop*15.99);nwGlow+=textureLod(uShops,(vec2(mod(pick,4.0),3.0-floor(pick/4.0))+clamp(sg,.02,.98))*.25,log2(max(1.0,max(w.x*900.0,w.y*1100.0)))).rgb*(1.0-blur)*.9;}
     }else{float slab=nwBand(f.y,.0,.045,w.y)*(1.0-blur);wallc*=1.0-.35*slab;wallc*=.93+.14*nwH(floor(q/vec2(4.0,5.0))+seed);}
     ${basic?`diffuseColor.rgb=mix(wallc,glass*bake,pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;nwGlow+=light*pane*on*.92;nwLit=pane*on;`:`
     vec2 size=kind<1.5?vec2(1.9,3.2):kind<2.5?vec2(3.2,3.4):kind<3.5?vec2(2.5,3.1):kind<4.5?vec2(1.5,7.5):vec2(5.0,5.0),m=q*size;float near=1.0-blur;
@@ -253,14 +254,10 @@ function dressed(m,u,basic,flip=false){
   const key=m.customProgramCacheKey();m.customProgramCacheKey=()=>'nd-building-'+(flip?'mirror':basic?'basic':key);return m;
 }
 // ---------- 가게 간판 ----------
-const SHOPS=['라면 24시','네온 카페','의체 수리','전자상가','노래방','야시장','약국','피자','편의점','오락실','초밥','헬스장','꽃집','기억 상점','만둣집','드론 택배'],INKS=['#26e2ff','#ff2e92','#ffdc1c','#f4f2ff'];let boards=null;
-function shopBoard(){
-  if(boards)return boards;const cv=document.createElement('canvas');cv.width=1024;cv.height=512;const c=cv.getContext('2d');c.textAlign='center';c.textBaseline='middle';
-  SHOPS.forEach((s,i)=>{const x=(i%4)*256,y=(i>>2)*128,ink=INKS[(i*3+(i>>2))%4],solid=i%3===0;c.save();c.beginPath();c.roundRect(x+6,y+6,244,116,18);c.fillStyle=solid?ink:'#10122a';c.fill();c.lineWidth=7;c.strokeStyle=solid?'#10122a':ink;c.beginPath();c.roundRect(x+14,y+14,228,100,12);c.stroke();c.fillStyle=solid?'#10122a':ink;c.font=`900 ${Math.min(64,205/[...s].length*1.05)|0}px "Malgun Gothic",sans-serif`;c.fillText(s,x+128,y+68);c.restore();});
-  const map=new T.CanvasTexture(cv);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;return boards=fadeAway(new T.MeshBasicMaterial({map,toneMapped:false,alphaTest:.3}));
-}
+// 그림은 assets/signs/shops.webp(네 칸씩 네 줄)이고, 벽에서 조금 튀어나온 상자다.
+let boards=null;const shopBoard=()=>boards??=fadeAway(new T.MeshBasicMaterial({map:signMap('shops'),toneMapped:false}));
 function boardShape(spots){
-  const p=[],uv=[];for(const {x,y,z,f:[fx,fz],w=1.9,h=.95,i}of spots){const q=(a,b)=>[x+fz*a*w,y+b*h,z-fx*a*w],A=q(-1,-1),B=q(1,-1),C=q(1,1),D=q(-1,1),u=(i%4)/4,v=1-((i>>2)%4+1)/4;p.push(...A,...B,...C,...A,...C,...D);uv.push(u,v,u+.25,v,u+.25,v+.25,u,v,u+.25,v+.25,u,v+.25);}
+  const p=[],uv=[];for(const {x,y,z,f:[fx,fz],w,h,i}of spots)signBox(p,uv,[x,y,z],[fz,-fx],[fx,fz],w,h,.16,[(i%4)/4,1-((i>>2)%4+1)/4,.25,.25],false);
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeBoundingSphere();return g;
 }
 // 한 칸의 건물을 모두 합친 도형들. 건물이 없으면 null. 일꾼(build-worker.js)에서도 돌기 때문에 화면이나 재질은 여기서 만지지 않는다.
@@ -286,21 +283,24 @@ function gone(){this.array=new this.array.constructor(0);}
 function spare(g){if(!g.boundingBox)g.computeBoundingBox();if(!g.boundingSphere)g.computeBoundingSphere();for(const a of[...Object.values(g.attributes),g.index])if(a)(a.data??a).onUploadCallback=gone;}
 export class Buildings{
   constructor({scene,world,gfx}){
-    Object.assign(this,{scene,world,gfx});this.uniforms={uCity:{value:0},uEnd:{value:REACH}};this.basic=dressed(new T.MeshBasicMaterial({vertexColors:true}),this.uniforms,true);this.high=dressed(gfx.litMaterial({vertexColors:true},SHADE),this.uniforms,false);
+    Object.assign(this,{scene,world,gfx});this.uniforms={uCity:{value:0},uEnd:{value:REACH},uPosters:{value:signMap('posters')},uShops:{value:signMap('shops')}};this.basic=dressed(new T.MeshBasicMaterial({vertexColors:true}),this.uniforms,true);this.high=dressed(gfx.litMaterial({vertexColors:true},SHADE),this.uniforms,false);
     this.road=roadMaterials(gfx);this.root=new T.Group();this.root.name='buildings';this.root.userData.deep=true;this.root.matrixWorldAutoUpdate=false;scene.add(this.root);this.tiles=new Map();
     this.early=new Early();this.shadeMaterial=new T.MeshBasicMaterial();const maps=gfx.suns.map(s=>s.shadow),r=gfx.renderer;this.shadeLayers=Object.assign(new T.Layers(),{test:()=>{const t=r?.getRenderTarget();return !!t&&maps.some(s=>s.map===t);}}); // 그림자 맵을 그릴 때만 보인다
   }
   set visible(on){this.root.visible=on;}
+  // 벽의 셰이더는 무겁다. 건물의 깊이만 먼저 깔아 두면 다른 건물에 가린 벽은 색칠하지 않는다. 깊이를 아주 조금 뒤로 밀어 제 벽은 가리지 않게 한다.
+  // 손으로 드는 기기의 그래픽 칩은 가린 면을 스스로 걸러 내므로 오히려 손해라 쓰지 않는다.
+  first(o){if(HANDHELD)return;const q=o.userData.first=new T.Mesh(o.geometry,this.depth??=new T.MeshBasicMaterial({colorWrite:false,fog:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:2}));q.matrixAutoUpdate=false;q.visible=false;q.renderOrder=-1000;this.root.add(q);}
   // 그래픽 카드가 그림을 잃었다가(휴대폰에서 다른 앱을 쓸 때) 돌아오면 지운 배열 대신 건물을 새로 만든다
   again(){this.leave(null);this.home='';}
   // 도형들을 장면에 올린다.
   place(s){
-    if(!s)return null;const put=(g,m,light=true)=>{spare(g);const o=new T.Mesh(g,m);o.receiveShadow=light;o.matrixAutoUpdate=false;this.root.add(o);return o;},shade=g=>{const o=put(g,this.shadeMaterial,false);o.castShadow=true;o.layers=this.shadeLayers;o.visible=false;return o;};
-    const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic):null;if(pave)pave.renderOrder=-1; // 길을 땅보다 먼저 그려서 길 밑에 깔린 땅은 칠하지 않는다
+    if(!s)return null;const put=(g,m,light=true,first=light)=>{spare(g);const o=new T.Mesh(g,m);o.receiveShadow=light;o.matrixAutoUpdate=false;this.root.add(o);if(first)this.first(o);return o;},shade=g=>{const o=put(g,this.shadeMaterial,false);o.castShadow=true;o.layers=this.shadeLayers;o.visible=false;return o;};
+    const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic,true,false):null;if(pave)pave.renderOrder=-1; // 길을 땅보다 먼저 그려서 길 밑에 깔린 땅은 칠하지 않는다
     this.gfx.glow.fresh=true;return {mesh,board,detail,pave,glow:s.glow,shade:[shade(s.shade),...s.detail.map(d=>shade(d.shade))]};
   }
   // 멀리 떠나온 구역은 지워서 메모리를 돌려준다. 돌아오면 다시 만든다. 경계를 오가며 지었다 헐었다 하지 않게 한 칸 반 더 멀어져야 지운다.
-  leave(eye){for(const [key,t]of this.tiles){const [i,j]=key.split(',').map(Number);if(eye&&Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z)<REACH+TILE*1.5)continue;if(t)for(const o of[t.mesh,t.board,t.pave,...t.detail,...t.shade])if(o){this.root.remove(o);o.geometry.dispose();}this.tiles.delete(key);}}
+  leave(eye){for(const [key,t]of this.tiles){const [i,j]=key.split(',').map(Number);if(eye&&Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z)<REACH+TILE*1.5)continue;if(t)for(const o of[t.mesh,t.board,t.pave,...t.detail,...t.shade])if(o){this.root.remove(o);if(o.userData.first)this.root.remove(o.userData.first);o.geometry.dispose();}this.tiles.delete(key);}}
   // 멈칫하지 않게 한 프레임에 조금씩(1.5ms, 가까운 칸은 2.6ms, 처음 몇 칸은 8ms) 나눠 만든다.
   // 순간이동한 뒤 불러오는 화면에서 기다릴 일: 둘레 건물이 다 만들어졌는가. 기다리는 동안에는 rush로 더 빨리 만든다.
   built(p){if(!this.visible)return true;this.rush=true;const i=Math.floor(p.x/TILE),j=Math.floor(p.z/TILE);for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)if(!this.tiles.has((i+a)+','+(j+b)))return false;return true;}
@@ -313,8 +313,9 @@ export class Buildings{
     if(this.home!==ci+','+cj){this.home=ci+','+cj;this.leave(eye);}
     // 화면에 걸치지 않는 구역은 뺀다.
     _view.setFromProjectionMatrix(_pv.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));const seen=m=>_view.intersectsBox(m.geometry.boundingBox);
-    const trim=m=>{const b=m.geometry.boundingBox,d=Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)),{ends:e,far}=m.geometry.userData,close=d<GONE[0],from=close?far:0;m.geometry.setDrawRange(from,e[close?d<SHOWN?4:3:d<GONE[1]?2:d<GONE[2]?1:0]-from);};
+    const trim=m=>{const b=m.geometry.boundingBox,d=m.userData.gap=Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)),{ends:e,far}=m.geometry.userData,close=d<GONE[0],from=close?far:0;m.geometry.setDrawRange(from,e[close?d<SHOWN?4:3:d<GONE[1]?2:d<GONE[2]?1:0]-from);};
     if(high)this.gfx.glow.update(eye,this.tiles,TILE);
     this.early.begin();for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=t.ij??=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.userData.near=d<REACH+TILE*.7;t.mesh.visible=t.mesh.userData.near&&seen(t.mesh);if(t.mesh.userData.near)trim(t.mesh);t.shade[0].visible=high&&d<TILE*1.6;for(let k=1;k<t.shade.length;k++)t.shade[k].visible=high&&d<TILE;t.mesh.material=material;t.mesh.renderOrder=1+Math.round(d);if(t.mesh.userData.near)this.early.look(t.mesh,d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}for(const m of t.detail){const b=m.geometry.boundingBox,near=d<NEAR;m.userData.near=near;m.visible=near&&seen(m);if(near)trim(m);m.material=material;if(near)this.early.look(m,d);m.renderOrder=1+Math.round(Math.hypot((b.min.x+b.max.x)/2-eye.x,(b.min.z+b.max.z)/2-eye.z));}}this.early.end();
+    if(!HANDHELD)for(const t of this.tiles.values())if(t)for(const m of[t.mesh,...t.detail]){const q=m.userData.first;q.visible=high&&m.visible&&m.userData.gap<90;q.renderOrder=m.renderOrder-1000;}
   }
 }

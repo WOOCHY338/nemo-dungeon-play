@@ -10,7 +10,7 @@ import { screenMesh } from './screens.js';
 import { Keepers } from './keepers.js';
 import { SkyCars } from './sky-cars.js';
 import { BEOM_SKY } from './sky-lanes.js';
-import { letters,HOLO,UV,BEAM,holoSkin } from './light-view.js';
+import { holoName,UV,BEAM,holoSkin } from './light-view.js';
 import { guardian,dragonParts,guardPaint } from './guardians.js';
 import { reducedMotion } from './effects.js';
 import { HANDHELD } from './device.js';
@@ -35,7 +35,7 @@ export class BeomCity{
   // 광장 위를 천천히 걷는 커다란 홀로그램 호랑이
   tiger(){const h=13,c={c:0xffb43a,d:0x28f0e0,y:BEOM.camp.y+12,h},a=this.beast=guardian(this.library,'friend',holoSkin(this.time,c,null));a.root.scale.setScalar(h/2.66);a.meshes[0].renderOrder=4;this.root.add(a.root);}
   names_(){
-    const {x,y,z}=BEOM.camp,holo=(text,color,h)=>{const {map,ratio}=letters(text,color);return this.add(new T.PlaneGeometry(h*ratio,h),new T.ShaderMaterial({uniforms:{uMap:{value:map},uTime:this.time},vertexShader:UV,fragmentShader:HOLO,transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:false}));};
+    const {x,y,z}=BEOM.camp,holo=(text,color,h)=>{const m=holoName(text,color,h,this.time);this.root.add(m);return m;};
     this.names=['범 시티','虎','BEOM CITY','虎'].map((text,i)=>{const m=holo(text,['#ff5a2e','#ffb400','#00c8d8','#ff2e92'][i],i%2?4:2.8);m.userData.a=i/4*TAU;return m;});
     this.rings=[[5.4,.14,0xffb43a],[4.4,.12,0x2ff0e0],[3.4,.1,0xff3a6a]].map(([r,t,c])=>this.add(new T.TorusGeometry(r,t,6,44),new T.MeshBasicMaterial({color:c,toneMapped:false,fog:false}),x,y+9,z));
     // 태극 모양의 구슬

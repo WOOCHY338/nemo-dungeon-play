@@ -10,3 +10,8 @@
 | [fflate 0.8.2](https://github.com/101arrowz/fflate) | `lib/fflate.js` (오래된 브라우저에서 눌러 담은 파일을 푼다) | Arjun Barrett | MIT |
 
 CC0는 출처를 밝히지 않아도 자유롭게 쓸 수 있지만, 고마운 마음으로 적어 둔다.
+
+## 간판 그림에 쓴 글꼴
+
+`assets/signs`와 `assets/entry/ads.webp`의 글자는 아래 글꼴로 그려 그림으로 구웠다. 글꼴 파일은 게임에 들어 있지 않다. 모두 SIL OFL 1.1이며 Google Fonts와 [Fontsource](https://fontsource.org)에서 받을 수 있다.
+Black Han Sans, Jua, Do Hyeon, Nanum Pen Script, Nanum Brush Script, East Sea Dokdo, Yeon Sung, Gugi, Song Myung, Gasoek One, Bagel Fat One, Tilt Neon, Dela Gothic One, Yuji Boku
