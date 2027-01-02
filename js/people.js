@@ -11,6 +11,8 @@ const WIDE=/^(arm|forearm|hand|fingers|tips)_/;
 // 장비 단계(1~4)의 쇠 색과 가죽 색
 const PLATE=[null,{metal:0x8a5a34,leather:0x4a2f20},{metal:0xc07a48,leather:0x50301c},{metal:0x9aa6ba,leather:0x3a3440},{metal:0xd8c078,leather:0x2c2a3a}];
 
+// 눌러 담은 파일을 푼다. 오래된 브라우저에서는 작은 도구(lib/fflate.js)를 그때 불러 쓴다.
+export async function unpack(response){if(globalThis.DecompressionStream)return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();const {gunzipSync}=await import('../lib/fflate.js'),d=gunzipSync(new Uint8Array(await response.arrayBuffer()));return d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength);}
 export class People{
   constructor(buffer,map){
     const size=new DataView(buffer).getUint32(0,true),meta=this.meta=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size))),base=4+size;this.map=map;this.made=new Map();this.bones=meta.bones;this.stride=meta.stride;
@@ -36,7 +38,7 @@ export class People{
   // whole은 몸과 빛을 한 덩이로 합친 것이다(탈것에 탄 사람과 행인). aGlow가 1인 꼭짓점은 빛난다.
   build(look,gear={},tone=0){
     const girl=look.face>=10?1:0,key=[look.face,look.color,gear.head?1:0,Math.min(4,gear.chest||0),tone].join();let made=this.made.get(key);if(made)return made;
-    const h=HEADS[look.face],[body,sign]=this.meta.wear[look.color],armor=gear.chest>0?'knight':body,names=['head'+girl,...(gear.head>0?['hair:helmet'+girl]:['hair:'+h.cut,'hair:brow'+girl,...(h.beard?['hair:beard']:[])]),'body:'+armor+girl],lights=[...(gear.chest>0?[]:[`sign:${body}${girl}:${sign}`]),...(gear.head>0||!h.mark?[]:[`mark:${h.mark}${girl}`])];
+    const h=HEADS[look.face],[body,sign]=this.meta.wear[look.color],armor=gear.chest>0?'exo':body,names=['head'+girl,...(gear.head>0?['hair:helmet'+girl]:['hair:'+h.cut,'hair:brow'+girl,...(h.beard?['hair:beard']:[])]),'body:'+armor+girl],lights=[...(gear.chest>0?[]:[`sign:${body}${girl}:${sign}`]),...(gear.head>0||!h.mark?[]:[`mark:${h.mark}${girl}`])];
     made={girl,...this.pack(names,lights,this.palette(look.face,look.color,gear,tone),h,girl)};this.made.set(key,made);return made;
   }
   pack(names,lights,colors,h,girl){

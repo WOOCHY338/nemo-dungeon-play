@@ -6,7 +6,7 @@ import { appearance } from '../shared/appearance.js';
 import { WeaponModels } from './weapon-models.js';
 import { MetalMaterials,steelTexture } from './cyber.js';
 import { OUTFIT_SHADE } from './player-style.js';
-import { People,Outfit,TALL,TEXEL } from './people.js';
+import { People,Outfit,unpack,TALL,TEXEL } from './people.js';
 import { puff,toonTexture,beastTexture } from './toon-shape.js';
 
 const BASE = new URL('../assets/models/', import.meta.url);
@@ -45,7 +45,7 @@ export class ModelLibrary {
     const total=4+this.manifest.textures.length+this.manifest.models.length,done=()=>report(++completed/total);report(completed/total);
     const textures=new T.TextureLoader(),loader=new GLTFLoader(),errors=[];
     const queue=[async()=>{this.items=await json('items.json');},async()=>{this.heroCatalog=await json('hero-catalog.json');},
-      async()=>{if(this.people)return;const [r,map]=await Promise.all([fetch(new URL('people.bin',BASE)),textures.loadAsync(new URL('people.webp',BASE).href)]);if(!r.ok)throw Error('Asset '+r.status+': people.bin');map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;this.people=new People(await r.arrayBuffer(),map);this.templates.set('player',{animations:this.people.clips,entry:{id:'player',bounds:{min:[-.5,0,-.3],max:[.5,TALL,.3]}}});},
+      async()=>{if(this.people)return;const [r,map]=await Promise.all([fetch(new URL('people.bin',BASE)),textures.loadAsync(new URL('people.webp',BASE).href)]);if(!r.ok)throw Error('Asset '+r.status+': people.bin');map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;this.people=new People(await unpack(r),map);this.templates.set('player',{animations:this.people.clips,entry:{id:'player',bounds:{min:[-.5,0,-.3],max:[.5,TALL,.3]}}});},
       ...this.manifest.textures.map(t=>async()=>{if(this.textures.has(t.file))return;let map=await textures.loadAsync(new URL(t.file,BASE).href);map.colorSpace=T.SRGBColorSpace;map=/^(roster|fire)-/.test(t.file)?beastTexture(map,t.file[0]==='f'):toonTexture(steelTexture(map,.16),{vivid:1.5});this.textures.set(t.file,map);}),
       ...this.manifest.models.map(entry=>async()=>{if(this.templates.has(entry.id))return;const gltf=await loader.loadAsync(new URL(entry.file,BASE).href);tidy(gltf,true);gltf.scene.traverse(m=>{if(m.isMesh)m.geometry=puff(m.geometry,{power:3,grow:1.12});});this.templates.set(entry.id,{...gltf,entry});})];
     await Promise.all(Array.from({length:4},async()=>{while(queue.length){try{await queue.shift()();done();}catch(e){errors.push(e);}}}));

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const [src,deps]=process.argv.slice(2),need=createRequire(path.resolve(deps,'x.js')),load=n=>import(pathToFileURL(need.resolve(n)).href);
 const T=await load('three'),{MeshBVH}=await load('three-mesh-bvh'),{MeshoptSimplifier:S}=await load('meshoptimizer'),sharp=need('sharp');await S.ready;
+const {tailor}=await import('./people-wear.mjs');
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),smooth=(a,b,v)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t);};
 const out=path.resolve(import.meta.dirname,'../assets/models');
 
@@ -104,7 +105,7 @@ function shadow(m,others=[]){
 // 줄이기: 꼭짓점은 첫 단계의 것만 쓰고 단계마다 삼각형 목록만 다르다
 function levels(m,counts){
   const n=m.p.length,pos=new Float32Array(n*3),A=7,attr=new Float32Array(n*A);m.p.forEach((p,i)=>{p.toArray(pos,i*3);m.n[i].toArray(attr,i*A);attr[i*A+3]=m.slot[i]*3;attr[i*A+4]=m.k?.[i]??1;attr[i*A+5]=m.uv[i]?.[0]??0;attr[i*A+6]=m.uv[i]?.[1]??0;});
-  const lods=[];let base=new Uint32Array(m.tri);for(const c of counts){const want=Math.min(base.length,Math.round(c)*3);const [r]=S.simplifyWithAttributes(base,pos,3,attr,A,[.25,.25,.25,1,.3,1,1],null,want,.2,lods.length>1?['Permissive']:[]);lods.push(r);}
+  const lods=[];let base=new Uint32Array(m.tri);for(const c of counts){const want=Math.min(base.length,Math.round(c)*3);const [r]=S.simplifyWithAttributes(base,pos,3,attr,A,[.25,.25,.25,1,.3,1,1],null,want,.2,lods.length>0?['Permissive']:[]);lods.push(r);}
   const use=new Map(),keep=[];for(const i of lods[0])if(!use.has(i)){use.set(i,keep.length);keep.push(i);}for(const l of lods)for(const i of l)if(!use.has(i)){use.set(i,keep.length);keep.push(i);}
   return {...m,p:keep.map(i=>m.p[i]),n:keep.map(i=>m.n[i]),uv:keep.map(i=>m.uv[i]),bone:keep.map(i=>m.bone[i]),slot:keep.map(i=>m.slot[i]),k:keep.map(i=>m.k?.[i]??1),lods:lods.map(l=>Array.from(l,i=>use.get(i)))};
 }
@@ -185,52 +186,11 @@ for(const [name,file,g,mats]of[['spiky','men/Beach',0,/Hair/],['wavy','men/Casua
 for(const g of[0,1]){const all=soup(path.join(src,'men/Swat.glb'),QM,n=>/_Head/.test(n)).list,b=box(all.flatMap(l=>l.pos)),sk=skulls[g].box,k=(sk.max.x-sk.min.x+.045)/(b.max.x-b.min.x);let m=join(all,l=>/Visor/.test(l.mat)?SL.glow:/Black/.test(l.mat)?SL.dark:SL.metal);const c=b.getCenter(V()),d=sk.getCenter(V());m.p=m.p.map(p=>V(d.x+(p.x-c.x)*k,sk.max.y+.03+(p.y-b.max.y)*k,d.z+(p.z-c.z)*k));m.bone=m.p.map(()=>({[ID.head]:1}));m.uv=m.uv.map(()=>null);m=creased(m,.8);m=rounder(m,.03);m=creased(m,.8);shadow(m);add('hair:helmet'+g,levels(m,[3000,1100,400]));}
 
 // ---------- 몸과 옷 ----------
-const MAT={Skin:'skin',Skin_Darker:'skin',Black:'dark',Grey:'boots',Gold:'metal',Metal:'metal',Metal_Dark:'metal',Brown:'legs',Brown2:'leather',Brown_02:'legs',White:'shirt',Red_Dark:'trim',LightBlue:'legs',Blue:'cloth',Purple:'cloth',Green:'cloth',LightGreen:'trim',LightBrown:'shirt',DarkBrown:'leather',Orange:'legs',Pink:'cloth',LimeGreen:'cloth',Red:'trim',Suit:'cloth',Tie:'glow',Swat:'cloth',Swat_Black:'trim',Worker_Yellow:'glow',Worker_Vest:'cloth',SciFi_Light:'cloth',SciFi_MainDark:'dark',SciFi_Light_Accent:'trim',SciFi_Main:'legs',Beige:'shirt',Earrings:'metal'};
-// [이름, 성별, 파일, 재질별로 바꿀 색 자리]
-const MODULAR=[
-  ['swat',0,'men/Swat',{Skin:'dark'}],['swat',1,'women/Soldier',{Swat:'legs',Black:'cloth',Grey:'boots'},'sleeves'],
-  ['hoodie',0,'men/Casual',{'Legs/Skin':'legs','Feet/Purple':'boots'}],['hoodie',1,'women/SciFi',{'Body/Black':'legs','Legs/Black':'legs',LightBlue:'trim',Metal:'metal','Feet/Black':'boots'}],
-  ['tee',0,'men/Punk',{Black:'cloth','Legs/LightBlue':'legs','Feet/Black':'boots','Feet/Skin':'boots'}],['tee',1,'women/Punk',{Black:'legs','Feet/Black':'boots','Body/Black':'shirt'},'waist'],
-  ['work',0,'men/Worker',{Worker_Yellow:'glow',Black:'boots'}],['work',1,'women/Worker',{'Feet/Skin':'boots',Black:'boots',Brown2:'leather'}],
-  ['coat',0,'men/Suit',{Black:'boots'}],['coat',1,'women/Suit',{Black:'cloth','Legs/Black':'legs','Feet/Black':'boots','Feet/Skin':'boots'}],
-  ['space',0,'men/Spacesuit',{}],['space',1,'men/Spacesuit',{}],
-  ['knight',0,'men/King',{Blue:'cloth',Beige:'trim',DarkBrown:'leather'}],['knight',1,'men/King',{Blue:'cloth',Beige:'trim',DarkBrown:'leather'}],
-];
-// 살을 평면 planes(점 → 떨어진 거리)에서 반듯하게 자르고 삼각형마다 꼭짓점을 따로 둔다. mid는 그 삼각형의 가운데다.
-function level(m,planes){let list=[];for(let f=0;f<m.tri.length;f+=3)list.push(m.tri.slice(f,f+3).map(i=>({p:m.p[i],n:m.n[i],bone:m.bone[i],slot:m.slot[i]})));
-  const cut=(a,b,d,e)=>{const t=d/(d-e),bone={};for(const j in a.bone)bone[j]=(bone[j]??0)+a.bone[j]*(1-t);for(const j in b.bone)bone[j]=(bone[j]??0)+b.bone[j]*t;return {p:a.p.clone().lerp(b.p,t),n:a.n.clone().lerp(b.n,t),bone,slot:a.slot};};
-  for(const far of planes)list=list.flatMap(t=>{const d=t.map(v=>far(v.p));if(t[0].slot!==SL.skin||d.every(v=>v<=1e-4)||d.every(v=>v>=-1e-4))return [t];const up=[],low=[];for(let i=0;i<3;i++){const j=(i+1)%3;if(d[i]>=0)up.push(t[i]);if(d[i]<=0)low.push(t[i]);if(d[i]*d[j]<0){const c=d[i]>0?cut(t[i],t[j],d[i],d[j]):cut(t[j],t[i],d[j],d[i]);up.push(c);low.push(c);}}return [up,low].flatMap(l=>l.length<3?[]:l.slice(2).map((_,i)=>[l[0],l[i+1],l[i+2]]));});
-  const r={p:[],n:[],uv:[],bone:[],slot:[],tri:[],mid:[]};for(const t of list){const c=t[0].p.clone().add(t[1].p).add(t[2].p).divideScalar(3);for(const v of t){r.tri.push(r.p.length);r.p.push(v.p.clone());r.n.push(v.n);r.uv.push(null);r.bone.push(v.bone);r.slot.push(v.slot);r.mid.push(c);}}return r;}
-for(const [name,g,file,swap,fix]of MODULAR){
-  const s=soup(path.join(src,file+'.glb'),QM,n=>!/_Head/.test(n)),rig=rigs[g];refit(s.list,rest(s.f,QMfirst),rig,1.02);
-  let m=join(s.list,l=>{const part=l.mesh.split('_')[1];return SL[swap[part+'/'+l.mat]??swap[l.mat]??MAT[l.mat]??'cloth'];});
-  // 드러난 배와 목둘레 살은 옷으로 덮는다
-  const NECK=1.455,SLEEVE=rig[ID.forearm_L].x+.02,centre=p=>Math.abs(p.x)<rig[ID.arm_L].x+.01;m=level(m,[...[NECK,.9,rig[ID.neck].y-.02].map(y=>p=>p.y-y),p=>Math.abs(p.x)-SLEEVE]);m.slot=m.slot.map((k,i)=>{const p=m.p[i];if(k!==SL.skin)return k;if(m.mid[i].y<NECK&&m.mid[i].y>.9&&centre(m.mid[i]))return SL.shirt;if(m.mid[i].y<.9&&Math.abs(p.x)<.3)return SL.legs;if(fix==='sleeves'&&Math.abs(m.mid[i].x)<SLEEVE&&p.y>1.2)return SL.shirt;return k;});
-  // 목에 붙은 원래 살은 새 목과 겹치므로 뺀다
-  const tri=[];for(let f=0;f<m.tri.length;f+=3){const t=m.tri.slice(f,f+3);if(t.every(i=>m.slot[i]===SL.skin&&m.p[i].y>rig[ID.neck].y-.02&&Math.abs(m.p[i].x)<.09))continue;tri.push(...t);}m.tri=tri;
-  m.uv=m.uv.map(()=>null);m=creased(m,.96);const soft=f=>m.slot[m.tri[f*3]]!==SL.skin;m=rounder(m,.034,soft);m=creased(m,.96);if(m.tri.length<36000)m=rounder(m,.03,f=>m.slot[m.tri[f*3]]!==SL.skin);m=creased(m,1.0);
-  wrinkle(m,rig,[SL.cloth,SL.shirt,SL.legs],1);shadow(m,[{p:heads[g].p,tri:heads[g].lods[0]}]);add(`body:${name}${g}`,levels(m,[7600,2600,900]));
-}
-// 가죽 옷: 원본이 촘촘하고 그림이 있다. 그림의 색으로 색 자리를 나눈다
-{
-  const img=await pixels('outfits/T_Ranger_BaseColor.png',1024),orm=await pixels('outfits/T_Ranger_ORM.png',1024),at=(d,[u,v])=>{const q=(clamp(Math.floor((v%1+1)%1*1024),0,1023)*1024+clamp(Math.floor((u%1+1)%1*1024),0,1023))*3;return [d[q]/255,d[q+1]/255,d[q+2]/255];};
-  let shared=null;
-  for(const g of[0,1]){
-    const s=soup(path.join(src,`outfits/${g?'Female':'Male'}_Ranger.gltf`),UE,n=>!/Hood/.test(n)),d=rigs[g][ID.leg_L].z-rest(s.f,UEfirst)[ID.leg_L].z;for(const l of s.list)for(const p of l.pos)p.z+=d;
-    let m=join(s.list,l=>/Regular/.test(l.mat)?SL.skin:SL.cloth);
-    // 삼각형마다 한 자리로 정한다
-    const vote=new Map(),F=m.tri.length/3,kind=[];for(let f=0;f<F;f++){const t=m.tri.slice(f*3,f*3+3);if(m.slot[t[0]]===SL.skin){kind.push(SL.skin);continue;}const uv=[0,1].map(k=>(m.uv[t[0]][k]+m.uv[t[1]][k]+m.uv[t[2]][k])/3),c=at(img,uv),o=at(orm,uv),y=(m.p[t[0]].y);let k;if(o[2]>.45)k=SL.metal;else if(c[1]>c[0]*1.12)k=y<1.0&&lum(c)<.2?SL.legs:lum(c)<.13?SL.shirt:SL.cloth;else k=y<.56?SL.leather:y>.86&&y<1.06?SL.trim:SL.leather;const ax=Math.abs((m.p[t[0]].x+m.p[t[1]].x+m.p[t[2]].x)/3);if(ax>.23&&(k===SL.cloth||k===SL.shirt))k=SL.shirt;kind.push(k);}
-    const r={p:[],n:[],uv:[],bone:[],slot:[],tri:[]},seen=new Map();for(let f=0;f<F;f++)for(let j=0;j<3;j++){const i=m.tri[f*3+j],q=i+'|'+kind[f];let k=seen.get(q);if(k===undefined){seen.set(q,k=r.p.length);r.p.push(m.p[i]);r.n.push(m.n[i]);r.uv.push(kind[f]===SL.skin?null:m.uv[i]);r.bone.push(m.bone[i]);r.slot.push(kind[f]);}r.tri.push(k);}
-    {const near={p:r.p.filter(p=>p.y>rigs[g][ID.neck].y-.035&&Math.abs(p.x)<.12)};outside(near,skulls[g],.013);}
-    shadow(r,[{p:heads[g].p,tri:heads[g].lods[0]}]);const fix=levels(r,[9000,3200,1100]);fix.raw=fix.uv.map(u=>u&&[...u]);
-    if(!shared){ // 그림 전체를 한 번만 담는다
-      const SZ=760,[c,o,n]=await Promise.all(['outfits/T_Ranger_BaseColor.png','outfits/T_Ranger_ORM.png','outfits/T_Ranger_Normal.png'].map(f=>pixels(f,SZ))),[X,Y]=place(SZ,SZ),mean={};shared=[X,Y,SZ];
-      // 가까운 색끼리의 평균으로 나눠 결만 남긴다
-      const L=new Float32Array(SZ*SZ);for(let i=0;i<SZ*SZ;i++)L[i]=lum([c[i*3],c[i*3+1],c[i*3+2]])/255;const blur=await sharp(Buffer.from(Float32Array.from(L,v=>v*255).map(Math.round)),{raw:{width:SZ,height:SZ,channels:1}}).blur(26).raw().toColourspace('b-w').toBuffer();
-      for(let i=0;i<SZ*SZ;i++){const k=clamp(L[i]/Math.max(.03,blur[i]/255),.35,1.9),ao=.5+.5*o[i*3]/255,ny=n[i*3+1]/255-.5,nz=n[i*3+2]/255,v=clamp(k**1.25*ao*(.66+.34*nz+1.0*ny),.06,1.4),x=i%SZ,y=i/SZ|0,q=((Y+y)*AW+X+x)*3;atlas[q]=atlas[q+1]=atlas[q+2]=v;}}
-    const [X,Y,SZ]=shared;fix.uv=fix.uv.map(u=>u&&[(((u[0]%1+1)%1)*SZ+X)/AW,(((u[1]%1+1)%1)*SZ+Y)/AH]);add('body:hunt'+g,fix);
-  }
-}
+// 사이버펑크 옷 열 벌과 강화 갑옷. 옷본은 people-wear.mjs에 있다. ONLY=이름을 주면 그 옷만 짓는다(옷을 고칠 때 빨리 보려고).
+const WARDROBE=['patrol','rider','scout','hacker','dj','fixer','courier','pop','pilot','shadow','exo'];
+for(const g of[0,1]){const {list,from}=BASE[g],rig=rigs[g],shift=rig[ID.leg_L].clone().sub(from[ID.leg_L]);shift.x=0;
+  const t=tailor({T,V,ID,SL,clamp,smooth,rig,g,body:list.find(l=>/superhero/i.test(l.mesh)),shift,finish:m=>{m=creased(m,.8);wrinkle(m,rig,[SL.cloth,SL.shirt,SL.legs],.8);shadow(m,[{p:heads[g].p,tri:heads[g].lods[0]}]);return m;}});
+  for(const name of WARDROBE){const m=t.make(name);add(`body:${name}${g}`,levels(m,[8200,3000,1100]));}}
 
 // ---------- 빛나는 선 ----------
 // 등 무늬와 얼굴의 이음새를 몸 겉에 붙인다. 몸마다 등이 다르므로 몸마다 굽는다.
@@ -246,8 +206,8 @@ function strokes(target,rows,dir,bone,lift=.004){ // rows: [점(x,y)…, 굵기]
 const ring=(r,n=18,a=0,b=1)=>[...Array(n+1)].map((_,i)=>{const t=(a+(b-a)*i/n)*Math.PI*2;return [Math.sin(t)*r,Math.cos(t)*r];});
 const SIGNS={up:[[[-.8,-.1],[0,.75],[.8,-.1]],[[-.8,-.75],[0,.1],[.8,-.75]]],bolt:[[[.35,.95],[-.45,.05],[.35,.05],[-.3,-.95]]],tree:[[[0,-.95],[0,.9]],[[-.75,.7],[-.75,.2],[0,-.3],[.75,.2],[.75,.7]]],ring:[ring(.95),ring(.5)],beat:[[[-.95,0],[-.5,0],[-.25,.8],[.1,-.8],[.35,.35],[.5,0],[.95,0]]],gear:[ring(.62,12),...[0,1,2,3,4,5].map(i=>[.68,1].map(r=>[Math.sin(i*1.047)*r,Math.cos(i*1.047)*r]))],go:[[[-.9,.7],[-.2,0],[-.9,-.7]],[[-.25,.7],[.45,0],[-.25,-.7]]],heart:[[[0,-.9],[-.9,.1],[-.75,.7],[-.3,.8],[0,.4],[.3,.8],[.75,.7],[.9,.1],[0,-.9]]],wings:[[[0,-.3],[-.5,.1],[-1,.8]],[[0,-.3],[.5,.1],[1,.8]]],star:[[[0,1],[-.6,-.8],[.95,.3],[-.95,.3],[.6,-.8],[0,1]]]};
 // 옷 열 벌(js/player-style.js의 OUTFITS 순서)이 쓰는 몸과 무늬
-const WEAR=[['swat','up'],['hunt','bolt'],['hunt','tree'],['hoodie','ring'],['tee','beat'],['work','gear'],['hunt','go'],['hoodie','heart'],['space','wings'],['coat','star']];
-const made=new Set();for(const [body,sign]of WEAR)for(const g of[0,1]){const name=`sign:${body}${g}:${sign}`;if(made.has(name))continue;made.add(name);const t=parts.find(p=>p.name===`body:${body}${g}`),y=rigs[g][ID.chest].y+.03,s=.075;add(name,strokes(t,SIGNS[sign].map(at=>({at:at.map(([u,v])=>[u*s,y+v*s]),w:.011})),V(0,0,-1),()=>({[ID.chest]:1})));}
+const SIGN=['up','bolt','tree','ring','beat','gear','go','heart','wings','star'],WEAR=SIGN.map((s,i)=>[WARDROBE[i],s]);
+const made=new Set();for(const [body,sign]of WEAR)for(const g of[0,1]){const name=`sign:${body}${g}:${sign}`;if(made.has(name))continue;made.add(name);const t=parts.find(p=>p.name===`body:${body}${g}`),y=rigs[g][ID.chest].y+.03,s=.07;add(name,strokes(t,SIGNS[sign].map(at=>({at:at.map(([u,v])=>[u*s,y+v*s]),w:.011})),V(0,0,-1),()=>({[ID.chest]:1})));}
 // 얼굴의 이음새: 뺨, 턱, 관자놀이, 이마
 const eyesAt=[];
 const MARKS={cheek:[[[.038,-.062],[.058,-.05],[.066,-.03]],[[.034,-.072],[.058,-.062]]],jaw:[[[.02,-.118],[.046,-.1],[.06,-.07]]],temple:[[[.05,.03],[.06,.01],[.062,-.012]],[[.044,.04],[.05,.03]]],scar:[[[.03,.045],[.036,.012]],[[.038,-.03],[.046,-.062]]],line:[[[0,-.1],[0,-.118]],[[.012,-.1],[.014,-.116]],[[-.012,-.1],[-.014,-.116]]]};
@@ -285,7 +245,7 @@ for(const m of parts){const n=m.p.length,P=new Int16Array(n*3),N=new Int8Array(n
   meta.parts[m.name]={n,p:put(P),m:put(N),j:put(J),w:put(W),c:put(C),...(X&&{u:put(X)}),l:m.lods.map(l=>[put(Uint16Array.from(l)),l.length])};}
 for(const k in clips){const c=clips[k];meta.clips[k]={t:+c.t.toFixed(4),n:c.n,q:put(Int16Array.from(c.q,v=>Math.round(v*32767))),p:put(Float32Array.from(c.p))};}
 meta.white=[2.5/AW,2.5/AH];const head=Buffer.from(JSON.stringify(meta)),h=Buffer.concat([head,Buffer.alloc((4-(head.length+4)%4)%4,32)]),first=Buffer.alloc(4);first.writeUInt32LE(h.length);
-fs.writeFileSync(path.join(out,'people.bin'),Buffer.concat([first,h,...chunks]));
+fs.writeFileSync(path.join(out,'people.bin'),need('node:zlib').gzipSync(Buffer.concat([first,h,...chunks]),{level:9})); // 눌러 담는다. js/people.js의 unpack이 푼다
 // 그림은 1.4배까지 밝은 값을 담으려고 1/1.4로 눌러 담는다(js/people.js가 되돌린다)
 await sharp(Buffer.from(Uint8Array.from(atlas,v=>clamp(Math.round(v/1.4*255),0,255))),{raw:{width:AW,height:AH,channels:3}}).webp({quality:88}).toFile(path.join(out,'people.webp'));
 console.log('people.bin',(fs.statSync(path.join(out,'people.bin')).size/1e6).toFixed(2)+'MB','people.webp',(fs.statSync(path.join(out,'people.webp')).size/1e6).toFixed(2)+'MB','그림 높이',penY+row);

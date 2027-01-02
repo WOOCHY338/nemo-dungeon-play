@@ -2,7 +2,10 @@
 
 | 무엇 | 어디에 | 만든 사람 | 라이선스 |
 |---|---|---|---|
-| [KayKit Adventurers Character Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) | `assets/models/motions.json` (달리기, 서 있기, 환호, 말하기, 바닥에 앉기 동작을 우리 뼈대로 옮겨 구움. 같은 파일의 걷기 동작은 직접 만든 것) | Kay Lousberg, www.kaylousberg.com | CC0 1.0 |
+| [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | `assets/models/people.bin` (사람의 몸과 얼굴. 옷은 이 몸에 맞춰 `tools/people-wear.mjs`로 직접 만든 것) | Quaternius, quaternius.com | CC0 1.0 |
+| [Ultimate Modular Men](https://quaternius.com/packs/ultimatemodularcharacters.html), [Ultimate Modular Women](https://quaternius.com/packs/ultimatemodularwomen.html) | `assets/models/people.bin` (머리 모양과 헬멧) | Quaternius, quaternius.com | CC0 1.0 |
+| [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | `assets/models/people.bin` (걷기, 달리기, 서 있기, 말하기 같은 동작) | Quaternius, quaternius.com | CC0 1.0 |
 | [KayKit Medieval Hexagon Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0) | `assets/models/rocks.json` (바위 다섯 개의 모양과 색) | Kay Lousberg, www.kaylousberg.com | CC0 1.0 |
+| [fflate 0.8.2](https://github.com/101arrowz/fflate) | `lib/fflate.js` (오래된 브라우저에서 눌러 담은 파일을 푼다) | Arjun Barrett | MIT |
 
 CC0는 출처를 밝히지 않아도 자유롭게 쓸 수 있지만, 고마운 마음으로 적어 둔다.

@@ -6,15 +6,15 @@ const CYAN=0x2ee6ff,PINK=0xff3fa4,LIME=0x8dff4a,GOLD=0xffd23e,RED=0xff4050;
 // 몸의 모양과 등 무늬는 tools/people.mjs의 WEAR가 정한다. mech: 1인칭에서 기계 팔, gloves: 장갑, vest: 소매 없는 옷
 export const OUTFITS=[
   {id:'patrol', cloth:0x34507e,trim:0x1c2436,legs:0x2a3550,a:CYAN,mech:'R',gloves:1},
-  {id:'rider',  cloth:0x8e2a2e,trim:0x3c2420,legs:0x24222a,leather:0x5e3424,shirt:0x1e1c24,a:GOLD,gloves:1},
-  {id:'scout',  cloth:0x3f6a48,trim:0x4a3420,legs:0x1e2c24,leather:0x6a4a2c,shirt:0x1f2e28,a:LIME,mech:'L'},
+  {id:'rider',  cloth:0x8e2a2e,trim:0x2c2630,legs:0x24222a,leather:0x3a2a34,shirt:0x1e1c24,a:GOLD,gloves:1},
+  {id:'scout',  cloth:0x3f6a48,trim:0x2c3a34,legs:0x26332e,leather:0x4a4636,shirt:0x1f2e28,a:LIME,mech:'L'},
   {id:'hacker', cloth:0x1f6e78,trim:0x9fc4cc,legs:0x20303c,shirt:0x1c2a34,a:0x3dffd2},
   {id:'dj',     cloth:0x5c3c8c,trim:0x2c2140,legs:0x24222e,shirt:0xb8aec8,a:PINK,vest:1},
-  {id:'fixer',  cloth:0xb0822c,trim:0x54402a,legs:0x3e3a34,a:GOLD,mech:'RL',shirt:0x34363e,vest:1},
-  {id:'courier',cloth:0xa8542a,trim:0x3a2c28,legs:0x262834,leather:0x5a4030,shirt:0x26242c,a:0xfff04a,gloves:1},
+  {id:'fixer',  cloth:0xb0822c,trim:0x35343c,legs:0x3e3a34,a:GOLD,mech:'RL',shirt:0x34363e,vest:1},
+  {id:'courier',cloth:0xa8542a,trim:0x2c2e3a,legs:0x2a2c38,leather:0x3c4250,shirt:0x26242c,a:0xfff04a,gloves:1},
   {id:'pop',    cloth:0xb86488,trim:0xe8dce4,legs:0x342e44,shirt:0x2a2634,a:0xff5fc0},
   {id:'pilot',  cloth:0xbcc4ce,trim:0x4a5468,legs:0x3c465c,leather:0x4a4440,shirt:0xe0e4ea,a:CYAN},
-  {id:'shadow', cloth:0x1e2029,trim:0x15161d,legs:0x191a22,shirt:0x8c93a2,a:RED,mech:'R'},
+  {id:'shadow', cloth:0x2b2e3c,trim:0x3c1a24,legs:0x1c1e28,shirt:0x8c93a2,a:RED,mech:'R'},
 ];
 // skin 살빛, hair 머리색, tip 물들인 머리, cut 머리 모양, beard 수염, mark 얼굴의 빛나는 이음새, eyes 눈동자(0 갈색, 1 파랑, 2 초록, 3 잿빛). 번호 10부터는 여자다.
 export const HEADS=[
