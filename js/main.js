@@ -74,7 +74,7 @@ visuals.onWindup=m=>{if(m.boss||Math.hypot(m.x-player.pos.x,m.z-player.pos.z)<(m
 visuals.onLand=(m,tele)=>landing({effects,audio,player},m,tele);
 let dustAt=0;visuals.onDash=(m,p)=>{if(effects.time-dustAt<.05)return;dustAt=effects.time;effects.burst(p.x,p.y+.2,p.z,{count:m.boss?3:1,color:[0xb9b09d,0xd6cfc0],speed:1,size:m.boss?.6:.3,life:.6,up:.6,alpha:.6});};
 const ink=new Ink(renderer);$('ink').checked=ink.on;$('ink').addEventListener('change',e=>ink.toggle(e.target.checked));
-const places=new Places({scene,world,gfx,camera,library}),rides=new Rides({scene,world,gfx,library}),trains=new TrainView({scene,world,gfx,camera});
+avatars.eye=camera.position;const places=new Places({scene,world,gfx,camera,library}),rides=new Rides({scene,world,gfx,library}),trains=new TrainView({scene,world,gfx,camera});
 canvas.addEventListener('webglcontextrestored',()=>places.buildings.again());
 const meadow=new Meadow({scene,world,gfx}),rain=new Rain(scene),farSea=new FarSea(scene);
 const traffic=new Traffic({scene,world,gfx,library,onTalk:(text,x,y,z)=>effects.label(text,x,y,z,'talk',3),onSound:(...a)=>audio.play(...a)});

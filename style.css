@@ -28,7 +28,8 @@ progress{appearance:none;width:100%;height:12px;border:0;border-radius:6px;overf
 .entry-splash h1,.entry-welcome h1,dialog>h2,.shop-head,.character-heading,.place-box,#banner,.panel>h2{background:var(--green);color:var(--white);border-radius:12px;box-shadow:inset 0 0 0 4px var(--green),inset 0 0 0 7px var(--white)}
 
 /* 첫 화면: 도로 위에 걸린 큰 표지판. 아래에 단추가 매달린다 */
-.entry-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:28px;overflow:auto;background:#5b2a7c url(assets/entry/title-city.jpg) center/cover}
+.entry-screen{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:28px;overflow:auto;background:#5b2a7c url(assets/entry/title-city.webp) 72% 50%/cover}
+@media(max-aspect-ratio:4/5){.entry-screen{background-image:url(assets/entry/title-tall.webp);background-position:60% 50%}}
 .entry-screen:is([data-phase=loading],[data-phase=welcome],[data-phase=error]){place-items:start;padding:0 0 32px clamp(20px,7vw,110px)}
 .entry-splash,.entry-welcome{position:relative;display:grid;justify-items:start;gap:14px;padding-top:clamp(64px,17vh,170px);width:min(560px,calc(100vw - 40px))}
 .entry-splash::before,.entry-welcome::before{content:"";position:absolute;top:0;left:52px;right:52px;height:clamp(64px,17vh,170px);background:linear-gradient(var(--ink),var(--ink)) left/12px 100% no-repeat,linear-gradient(var(--ink),var(--ink)) right/12px 100% no-repeat}
@@ -43,7 +44,7 @@ progress{appearance:none;width:100%;height:12px;border:0;border-radius:6px;overf
 .character-panel{width:min(980px,100%);padding:12px;border-radius:20px;background:var(--white)}
 .character-heading{padding:18px 26px 16px}.character-heading h1{font-size:32px}
 .character-layout{display:grid;grid-template-columns:minmax(250px,1fr) minmax(320px,1.15fr);gap:12px}
-.character-stage{position:relative;min-height:440px;margin-top:12px;border-radius:12px;overflow:hidden;background:linear-gradient(#b9d6e6 0 72%,#8d9a95 72% 73%,#a9b5b0 73%)}
+.character-stage{position:relative;min-height:440px;margin-top:12px;border-radius:12px;overflow:hidden;background:linear-gradient(#0b0f1c99,#0b0f1c33 45%,#0b0f1ccc),url(assets/entry/title-city.webp) 30% 40%/190%}
 #character-preview{height:100%;min-height:440px;touch-action:none}#character-preview canvas{position:absolute;inset:0;cursor:grab;touch-action:none}#character-preview canvas:active{cursor:grabbing}
 .rotate-controls{position:absolute;inset:auto 0 14px;display:flex;justify-content:center;gap:8px;pointer-events:none}.rotate-controls button{pointer-events:auto;min-width:56px;padding:4px 14px;font-size:24px;background:var(--white)}
 .character-options{display:grid;align-content:start;gap:20px;padding:20px 16px 12px}.name-field{display:grid;gap:8px;font-weight:700}.name-field input{width:100%;font-size:18px}.name-field input:read-only{background:var(--sunk);border-color:transparent;color:var(--mute)}
@@ -183,5 +184,5 @@ dl.controls{display:grid;gap:0;margin:0 0 8px}.controls div{display:flex;align-i
 @media(max-height:520px){#shop.wide-shop{padding-top:8px}#shop.wide-shop .shop-head{padding:8px 20px;margin-bottom:6px;font-size:22px}#shop.wide-shop .shop-head h2{font-size:22px}#shop.wide-shop #shop-talk{display:none}.arcade{height:calc(100dvh - 128px)}#shop.wide-shop #shop-message{margin:2px 0;min-height:0}#shop.wide-shop .wide{margin-top:4px}}
 
 /* 제트 모터스의 탈것 줄 */
-.ride-row{justify-content:flex-start}.ride-row img{flex:none;width:132px;height:88px;object-fit:contain}.ride-row>div:not(.shop-buttons){flex:1;min-width:0}.speed-bar{height:6px;margin-top:8px;max-width:220px;border-radius:3px;background:var(--rule)}.speed-bar i{display:block;height:100%;border-radius:3px;background:var(--yellow)}
+.ride-row{justify-content:flex-start}.ride-row img{flex:none;width:132px;height:88px;object-fit:cover;border-radius:6px}.ride-row>div:not(.shop-buttons){flex:1;min-width:0}.speed-bar{height:6px;margin-top:8px;max-width:220px;border-radius:3px;background:var(--rule)}.speed-bar i{display:block;height:100%;border-radius:3px;background:var(--yellow)}
 @media(max-width:560px){.ride-row img{width:96px;height:64px}.ride-row .shop-buttons{width:100%}}

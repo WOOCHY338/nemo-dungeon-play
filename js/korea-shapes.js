@@ -1,7 +1,7 @@
 // korea-shapes.js — 코리아 아일랜드의 건물: 기와지붕, 단청, 창호지 창을 쓰는 한옥과, 그 위로 솟은 네온 탑. 도형을 적는 법은 building-shapes.js와 같다.
 import { tier,PLAIN,GLASSY,RIBBON,FLATS,FINS,SHOP,NEONS,GIWA,DAN,HANJI } from './building-shapes.js';
 export const TILE_COLORS=[0x39415f,0x2c3a5c,0x473a63,0x2b4a58];
-const RED=0x8e2a2c,WOOD=0x5e2f2a,STONE=0x9a97a8,DARK=0x1a1c30,GOLD=0xffcf5a,PALE=0xe9e4da,JADE=0x2aa08a;
+const RED=0x8e2a2c,WOOD=0x5e2f2a,STONE=0x9a97a8,DARK=0x1b1d28,GOLD=0xffcf5a,PALE=0xe9e4da,JADE=0x2aa08a;
 // 처마가 들린 기와지붕. y는 처마 높이, w와 d는 처마 끝까지의 반 너비, rise는 용마루까지의 높이다.
 // stop(0~1)이 1보다 작으면 꼭대기를 비운 치마 지붕이 되어 탑의 허리에 두를 수 있다. neon은 처마 끝 네온 줄의 색이다.
 export function giwa(b,o){b.lod(()=>tiles(b,o),()=>tiles(b,{...o,cols:4,rows:o.stop<.6?1:2,rough:true}));return o.rise*(o.stop??1)**1.35;}
@@ -17,6 +17,9 @@ function tiles(b,{rough=false,u=0,y,v=0,w,d,rise,stop=1,lift=.5,color=TILE_COLOR
     for(const [h0,h1,c,glow,o]of[[-.34,0,ridge,0,0],...(neon?[[-.5,-.34,neon,.95,.03]]:[])]){const s=[];for(let i=0;i<=cols;i++){const a=i/cols*2-1,p=at(f,a,0),n=[f[0],0,f[1]];for(const h of[h0,h1])s.push(b.put(u+p[0]+n[0]*o,y+p[1]+h,v+p[2]+n[2]*o,...n,0,0,c,PLAIN,glow));}
       for(let i=0;i<cols;i++){const A=s[i*2],C=s[i*2+1],B=s[i*2+2],E=s[i*2+3];b.i.push(A,B,E,A,E,C);}}
   }
+  // 서까래: 가까이서만 보이는 처마 밑의 나무 끝
+  if(!rough&&w+d>4)for(const f of faces){const half=f[1]?w:d,n=Math.max(4,Math.round(half*2/.75));for(let i=1;i<n;i++){const a=i/n*2-1,p=at(f,a,0),r=.075,X=u+p[0],Y=y+p[1]-.44,Z=v+p[2],[fu,fv]=f,V=(s,h,o,N)=>b.put(X+fv*s-fu*o,Y+h,Z-fu*s-fv*o,...N,0,0,o<.1?0xb98a5c:0x7a3a2c,PLAIN,0),q=(A,B,C,D)=>b.i.push(A,B,C,A,C,D),F=[fu,0,fv],S=[fv,0,-fu];
+    q(V(-r,-r,-.02,F),V(r,-r,-.02,F),V(r,r,-.02,F),V(-r,r,-.02,F));q(V(-r,-r,1.1,[0,-1,0]),V(r,-r,1.1,[0,-1,0]),V(r,-r,-.02,[0,-1,0]),V(-r,-r,-.02,[0,-1,0]));q(V(r,-r,-.02,S),V(r,-r,1.1,S),V(r,r,1.1,S),V(r,r,-.02,S));q(V(-r,-r,1.1,S.map(e=>-e)),V(-r,-r,-.02,S.map(e=>-e)),V(-r,r,-.02,S.map(e=>-e)),V(-r,r,1.1,S.map(e=>-e)));}}
   // 처마 밑면
   {const n=[[w,d],[-w,d],[-w,-d],[w,-d]].map(([a,c])=>b.put(u+a,y-.3+lift*.5,v+c,0,-1,0,0,0,JADE,PLAIN,0));b.i.push(n[0],n[1],n[2],n[0],n[2],n[3]);}
   // 추녀마루 넷과 용마루

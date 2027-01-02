@@ -9,7 +9,7 @@ const bottles=()=>shape('bottles',p=>{[[-1.4,METAL.green],[-.95,METAL.purple],[-
 const tools=()=>shape('tools',p=>p.box(-1.2,.2,0,.5,.34,.3,METAL.iron).box(-1.2,.42,0,.78,.14,.34,METAL.iron).ring(1.2,.4,0,.28,.12));
 export class Keepers{
   constructor({scene,world,library,sign,metal}){Object.assign(this,{scene,world,library,sign,metal});this.root=new T.Group();this.goods=new T.Group();this.root.add(this.goods);scene.add(this.root);this.actors=[];this.arms=[];this.props=[];this.signs=[];this.show3=null;}
-  set visible(on){this.root.visible=this.root.matrixWorldAutoUpdate=on;}
+  set visible(on){this.shown=on;this.root.visible=this.root.matrixWorldAutoUpdate=on;}
   clear(){this.show3?.dispose();this.show3=null;for(const a of this.actors)a.model.dispose();for(const s of this.signs){s.material.map.dispose();s.material.dispose();}this.root.clear();this.goods.clear();this.root.add(this.goods);this.actors=[];this.arms=[];this.props=[];this.signs=[];}
   show(region){
     this.clear();if(!this.library?.templates.has('player'))return;
@@ -25,12 +25,14 @@ export class Keepers{
     }
   }
   update(time,eye){
+    if(this.shown===false)return;
     if(!this.actors.length)return;
     // 주인과 물건은 안개에 완전히 묻히는 거리에서는 그리지 않는다. 간판은 안개를 받지 않으므로 그대로 둔다.
     const at=this.actors[0].at,far=Math.hypot(eye.x-at.x,eye.z-at.z)>(this.world.scene.fog?.far??Infinity)+14;this.goods.visible=this.goods.matrixWorldAutoUpdate=!far;if(far)return;const light=this.world.matOpaque.color,high=this.library.high;this.show3?.update(time,light,high);
     this.actors.forEach(({model,turn,at},i)=>{
+      const d=Math.hypot(eye.x-at.x,eye.z-at.z),seen=model.root.visible=model.root.matrixWorldAutoUpdate=d<60;if(!seen)return;model.outfit.from(d);
       // 가까이 가면 손님 쪽으로 몸을 돌린다.
-      const near=Math.hypot(eye.x-at.x,eye.z-at.z)<9,want=near?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-.7,Math.min(.7,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*.08;
+      const near=d<9,want=near?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-.7,Math.min(.7,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*.08;
       const say=(time+i*2.3)%8/3;if(near&&say<1)model.sample('talk',say);else model.sample('idle',(time/3+i*.4)%1);model.updateMaterial(light);});
     this.library.tint(this.library.weapons.pair,light);for(const m of this.arms)this.library.weapons.update(m,high,time);for(const m of this.props)m.material=this.metal.current;
   }

@@ -7,7 +7,7 @@ import { VENUES } from '../shared/light-venues.js';
 import { NEONS,LED,GLASSY } from './building-shapes.js';
 import { LIGHT_BUILDINGS,lightBuilt } from './city.js';
 import { PORTALS } from './light-bridge.js';
-const DARK=0x1a1c30,STEEL=0x59608c,PALE=0xe4e2f4,WOOD=0x8a5a3c,LEAF=0x2f8f6a,[CY,PK,YE,VI]=NEONS;
+const DARK=0x1b1d28,STEEL=0x5c6278,PALE=0xbcbdc8,WOOD=0x8a5a3c,LEAF=0x2f8f6a,[CY,PK,YE,VI]=NEONS;
 let seed=20261231;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;},pick=l=>l[rnd()*l.length|0];
 const legs=(b,w,d,h,c=STEEL)=>{for(const s of[-1,1])for(const e of[-1,1])b.box(s*w,h/2,e*d,.12,h,.12,c);};
 // 물건의 생김새. r은 차지하는 반지름, h는 막히는 높이(0이면 지나갈 수 있다)

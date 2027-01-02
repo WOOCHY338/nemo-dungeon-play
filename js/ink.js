@@ -84,7 +84,7 @@ void main(){vec3 m=texture2D(uMap,vUv).rgb;float nw=dot(texture2D(uMap,vUv+vec2(
 float crisp=uSharp*(c-(nw+ne+sw+se)*.25);if(hi-lo<max(.03,hi*.1)){gl_FragColor=vec4(m+crisp,1.0);return;}
 vec2 d=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se));d=clamp(d/(min(abs(d.x),abs(d.y))+max((nw+ne+sw+se)*.03,.008)),-6.0,6.0)*uStep;
 vec3 a=.5*(texture2D(uMap,vUv-d/6.0).rgb+texture2D(uMap,vUv+d/6.0).rgb),b=a*.5+.25*(texture2D(uMap,vUv-d*.5).rgb+texture2D(uMap,vUv+d*.5).rgb);float l=dot(b,L);gl_FragColor=vec4((l<lo||l>hi?a:b)+crisp,1.0);}`;
-// 느려지면(한 장에 20.5ms 넘게) 장면을 한 단계씩 작게 그린다. 끝까지 줄였는데 오히려 느려졌으면 그림 탓이 아니므로 되돌린다.
+// 느려지면(한 장에 18.6ms 넘게, 곧 60프레임을 못 지키면) 장면을 한 단계씩 작게 그린다. 끝까지 줄였는데 오히려 느려졌으면 그림 탓이 아니므로 되돌린다.
 // 빨라지면 다시 키워 보고, 키우자마자 느려지면 다음에 키울 때까지 두 배로 오래 기다린다. 글자와 단추는 늘 또렷하다. 마지막 단계는 아주 느릴 때(30ms 넘게)만 쓴다.
 // 손으로 드는 기기는 점이 아주 촘촘해서 처음부터 조금 작게 그려도 또렷하다.
 export const SCALES=HANDHELD?[.8,.7,.6,.5]:[1,.85,.72,.6];
@@ -96,7 +96,7 @@ export class Pace{
   tick(dt){
     if(!(dt>0)||dt>.25){this.sum=this.n=0;return;}this.stuck-=dt;this.hold-=dt;if(this.wait>0){this.wait-=dt;return;}
     this.sum+=dt;this.n++;if(this.sum<(this.sum/this.n>.024?.6:1.2))return;const ms=this.sum/this.n*1000,last=SCALES.length-(ms>30?1:2);this.sum=this.n=0;
-    if(ms<=20.5){this.trial=null;this.good=ms<17.3?this.good+1:0;if(this.good>=4&&this.level&&this.hold<=0){this.go(this.level-1);this.hold=20;}return;}
+    if(ms<=18.6){this.trial=null;this.good=ms<17.3?this.good+1:0;if(this.good>=4&&this.level&&this.hold<=0){this.go(this.level-1);this.hold=20;}return;}
     this.good=0;if(this.stuck>0)return;
     if(this.level<last){this.trial??={ms,level:this.level};if(this.hold>0)this.rest=Math.min(600,this.rest*2);this.hold=this.rest;this.go(this.level+1);}
     else if(this.trial&&this.level>=last){if(ms>this.trial.ms*.95){this.go(this.trial.level);this.stuck=90;}this.trial=null;}

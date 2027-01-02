@@ -4,7 +4,7 @@ import { roadDistance } from '../shared/roads.js';
 import { NEONS } from './building-shapes.js';
 import { giwa,TILE_COLORS } from './korea-shapes.js';
 import { wallAt,fenceAt } from './beom-build.js';
-const DARK=0x1a1c30,STONE=0xa7a3b6,PALE=0xe9e4da,WOOD=0x7a4a38,RED=0x8e2a2c,GOLD=0xffcf5a,[CY,PK,YE,VI]=NEONS;
+const DARK=0x1b1d28,STONE=0xa7a3b6,PALE=0xe9e4da,WOOD=0x7a4a38,RED=0x8e2a2c,GOLD=0xffcf5a,[CY,PK,YE,VI]=NEONS;
 const lantern=(b,u,y,v,c=0xff4a5a,s=1)=>b.tube(u,y,v,.19*s,.4*s,c,{sides:8,glow:.9}).tube(u,y+.24*s,v,.1*s,.08*s,DARK,{sides:6}).tube(u,y-.24*s,v,.1*s,.08*s,DARK,{sides:6});
 export const KOREA_KINDS={
   // 포장마차: 주황 천막과 등

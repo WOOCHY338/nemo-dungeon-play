@@ -6,7 +6,7 @@ import { roadDistance,alongWay,LAMPS } from '../shared/roads.js';
 import { VENUES } from '../shared/light-venues.js';
 import { NEONS } from './building-shapes.js';
 import { lightBuilt } from './city.js';
-const DARK=0x1a1c30,STEEL=0x59608c,PALE=0xdcdff6,[CY,PK,YE]=NEONS,half=BRIDGE.half;
+const DARK=0x1b1d28,STEEL=0x5c6278,PALE=0xdcdff6,[CY,PK,YE]=NEONS,half=BRIDGE.half;
 export const SPAN=[276,470]; // 바다 위에 떠 있는 구간. 여기에는 보통 기둥을 세우지 않는다
 const pose=s=>{const p=alongWay(BRIDGE,s);return {s,x:p.x,z:p.z,yaw:p.yaw,y:BRIDGE.smooth(s)+1,c:Math.cos(p.yaw),n:-Math.sin(p.yaw)};},off=(p,v)=>[p.x+p.c*v,p.z+p.n*v];
 // 주탑 셋. 다리 양옆에 선 두 기둥을 가로보 셋이 잇는다

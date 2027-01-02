@@ -24,7 +24,7 @@ function build(){
   const props=[],spots=new Map(),K={...KINDS,...KOREA_KINDS},lamps=LAMPS.filter(l=>beomGap(l.x,l.z)<4);
   const busy=(x,z,r)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const p of spots.get(cell(Math.floor(x)+a*16,Math.floor(z)+b*16))??[])if(Math.hypot(p.x-x,p.z-z)<p.r+r+.35)return true;return false;};
   const put=(kind,x,z,face,o={})=>{const k=K[kind],r=k.r;if(busy(x,z,r)||!o.force&&(beomGap(x,z)>-6-r||roadDistance(x,z)<6.55+r*.55||built(x,z,r*.6)||canalDistance(x,z)<5+r*.8||lamps.some(l=>Math.hypot(l.x+.5-x,l.z+.5-z)<r+.9)||Math.hypot(x-BEOM.x,z-BEOM.z)<12+r))return false;
-    const n=pick(NEONS),p={kind,x,z,r,h:k.h,face,q:{r:rnd(),neon:n,main:0x1a1c30,n,n2:pick(NEONS.filter(c=>c!==n)),c:pick([0x8e2a2c,0x2f5a7a,0x5d4a8c,0xc9a45a,0x2aa08a,0xe9e4da]),k:rnd()*7|0},draw:k.draw};props.push(p);const c=cell(Math.floor(x),Math.floor(z));(spots.get(c)??spots.set(c,[]).get(c)).push(p);return true;};
+    const n=pick(NEONS),p={kind,x,z,r,h:k.h,face,q:{r:rnd(),neon:n,main:0x1b1d28,n,n2:pick(NEONS.filter(c=>c!==n)),c:pick([0x8e2a2c,0x2f5a7a,0x5d4a8c,0xc9a45a,0x2aa08a,0xe9e4da]),k:rnd()*7|0},draw:k.draw};props.push(p);const c=cell(Math.floor(x),Math.floor(z));(spots.get(c)??spots.set(c,[]).get(c)).push(p);return true;};
   const X=BEOM.x,Z=BEOM.z,at={x:0,y:0,z:0,yaw:0};
   // 궁궐 안과 앞: 해태, 석등, 나무
   for(const s of[-1,1]){put('haetae',X+s*14.5,Z-50.9,[0,1],{force:true});for(const z of[-64,-69,-79,-83])put('stonelamp',X+s*(z<-75?8:5.5),Z+z,[0,1],{force:true});put('blossom',X+s*18,Z-81,[0,1],{force:true});put('drum',X+s*15.5,Z-80.5,[0,1],{force:true});}

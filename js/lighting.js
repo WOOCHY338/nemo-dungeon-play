@@ -230,7 +230,7 @@ void nwGround( inout vec3 n, inout float rough, inout vec3 color ) {
 	rough = vNwKind.z;
 	if ( up > 0.5 && vNwKind.x < 0.5 ) nwMid = texture2D( uNwSurface, vNwWorld.xz * 0.083 ).a; // 물웅덩이 자리
 	// 가까운 면의 결. 아스팔트는 자잘한 알갱이와 닳은 얼룩, 흙과 돌과 벽은 거친 굴곡이다. 멀면 보이지 않으므로 셈하지 않는다.
-	float close = 1.0 - smoothstep( 22.0, 34.0, distance( vNwWorld, cameraPosition ) );
+	float close = 1.0 - smoothstep( 17.0, 27.0, distance( vNwWorld, cameraPosition ) );
 	if ( close > 0.0 && vNwKind.x < 0.5 ) {
 		vec2 q = nwFlat( n, vNwWorld ); bool road = up > 0.5 && vNwKind.z < 0.53;
 		vec4 a = texture2D( uNwSurface, q * ( road ? 0.9 : 0.47 ) ), b = texture2D( uNwSurface, q * ( road ? 3.1 : 1.9 ) ); nwFine = mix( vec2( 0.5 ), a.xy, close );
@@ -285,9 +285,10 @@ export const LIGHT_GLSL = /* glsl */`
 		if ( nwLeaf > 0.0 ) reflectedLight.directDiffuse += uNwLightColor * diffuseColor.rgb * nwLeaf * ( 1.0 - nwOn ) * 0.22;
 		if ( vNwKind.x > 0.5 && nwFlatN.y > - 0.5 ) reflectedLight.directDiffuse += ( uNwLightColor * 0.6 + uNwAmbSky * 0.8 ) * step( 0.5, nwCaustic( vNwWorld ) ) * 0.4 * diffuseColor.rgb;
 		// 매끈한 바닥과 창에는 해가 또렷한 조각으로 비친다
-		if ( nwRough < 0.45 ) reflectedLight.directDiffuse += uNwLightColor * nwShade * step( 0.965 + nwRough * 0.05, max( dot( nwN, normalize( nwV + uNwLightDir ) ), 0.0 ) ) * 0.22;
+		if ( nwRough < 0.45 ) reflectedLight.directDiffuse += uNwLightColor * nwShade * smoothstep( 0.93, 1.0, dot( nwN, normalize( nwV + uNwLightDir ) ) ) * 0.2;
 	#endif
 	#ifdef NW_GLOSS
+	if ( vFogDepth < 60.0 ) { // 멀면 비친 그림이 점 하나보다 작다
 		// 도장한 차체와 쇠: 하늘, 둘레의 네온, 해가 비친다. 비스듬히 볼수록 거울처럼 또렷하다.
 		vec3 nwBack = reflect( - nwV, nwN ); float nwFr = 0.07 + 0.7 * pow( 1.0 - nwNV, 4.0 );
 		vec3 nwSeen = mix( vec3( 0.012, 0.012, 0.03 ) + nwNear * 0.12, nwSkyBase( vec3( nwBack.x, max( nwBack.y, 0.0 ), nwBack.z ) ) * 0.9, smoothstep( - 0.08, 0.12, nwBack.y ) );
@@ -295,6 +296,7 @@ export const LIGHT_GLSL = /* glsl */`
 		nwSeen += uNwAmbSky * 1.6 * smoothstep( 0.55, 0.62, nwBack.y ) * ( 1.0 - smoothstep( 0.8, 0.86, nwBack.y ) ) * step( 0.25, fract( nwBack.x * 2.0 + 0.3 ) ); // 줄지어 선 등이 비친 밝은 띠
 		reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, nwSeen, nwFr );
 		reflectedLight.directDiffuse += uNwLightColor * nwShade * pow( max( dot( nwN, normalize( nwV + uNwLightDir ) ), 0.0 ), 140.0 ) * 1.6;
+	}
 	#endif
 	#ifdef NW_HERO
 		// 테두리 빛은 한쪽에만 얇고 은은하게 든다

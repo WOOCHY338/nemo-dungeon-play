@@ -39,7 +39,7 @@ export class Shop{
   rides(p){return Object.entries(RIDES).flatMap(([kind,{name,grades}])=>[el('h3',{textContent:name}),el('p',{className:'help',textContent:RIDE_NOTES[kind]}),...grades.map((g,i)=>{
     const mine=p.freeRides||p.rides[kind].includes(i),on=mine&&p.pick[kind]===i&&(p.freeRides||p.rides[kind].length),speed=Math.round(g.boost*KMH),bar=el('div',{className:'speed-bar'},el('i',{style:`width:${Math.round(g.boost/TOP*100)}%`}));
     const row=this.row(g.name,[`최고 시속 ${speed}km`],this.button(`ride-${kind}-${i}`,on?'지금 타는 탈것':mine?'이걸로 바꾸기':`${won(g.price)}에 사기`,g.name,!on&&(mine||p.gold>=g.price),()=>this.action('buy-ride',[kind,i],mine?`${toward(g.name)} 바꿨어요.`:`${josa(g.name,'을','를')} 샀어요. ${RIDE_KEYS[kind]} 누르면 타요.`,mine?'switch':'buy')));
-    row.firstChild.append(bar);row.classList.add('ride-row');row.prepend(el('img',{src:`assets/rides/${kind}-${i}.png`,alt:'',width:132,height:88}));return row;})]);}
+    row.firstChild.append(bar);row.classList.add('ride-row');row.prepend(el('img',{src:`assets/rides/${kind}-${i}.webp`,alt:'',width:132,height:88}));return row;})]);}
   goods(p){
     const total=lootValue(p.loot),room=config.potion.stock-p.potions,count=Math.min(room,Math.floor(p.gold/config.potion.price)),rows=[el('h3',{textContent:'부품 팔기'})];
     LOOT.forEach((l,i)=>{const n=p.loot[i];if(n)rows.push(this.row(`${l.name} ${n}개`,[`1개 ${won(l.price)}`],this.button('loot-'+i,`${won(n*l.price)}에 모두 팔기`,l.name+' 팔기',true,()=>this.action('sell-loot',i,`${l.name} ${n}개를 팔고 ${won(n*l.price)}을 받았어요.`,'buy'))));});

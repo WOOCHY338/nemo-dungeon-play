@@ -245,6 +245,7 @@ export class RemoteModels {
       else if(hit<.22){clip='hit';t=hit/.22;}
       else if(p.onGround===false){clip=p.vy>0?'jump':'fall';t=.5;}
       else if(speed>.1){clip=speed>2.6?'run':'walk';t=a.pace=((a.pace??0)+speed*dt/(clip==='run'?RUN:STRIDE))%1;} // 나아간 거리만큼 발을 옮긴다
+      const eye=this.eye;if(eye)a.model.outfit.from(Math.hypot(eye.x-a.position.x,eye.y-a.position.y,eye.z-a.position.z));
       this.equipment(a);a.model.glide(clip,t,dt);a.model.updateMaterial(bright(this.world),hit<.12);this.library.tint(this.library.weapons.pair,bright(this.world));if(a.held)this.library.weapons.update(a.held,this.library.high,this.time);
       if(a.head&&Number.isFinite(p.pitch))a.head.rotation.x-=p.pitch;
       const ground=this.world.floorBelow(a.position.x,a.position.y+.1,a.position.z),height=ground==null?4:a.position.y-ground;a.blob.visible=this.library.high&&height<4&&p.hp>0;a.blob.position.y=(ground??a.position.y)-a.position.y+.02;a.blob.scale.setScalar(Math.max(0,1-height/4));

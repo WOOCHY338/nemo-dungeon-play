@@ -32,7 +32,7 @@ export class CityLife{
     if(field){
       for(const {s,p}of this.signs)s.visible=Math.hypot(eye.x-p.x,eye.z-p.z)<75;
       this.people.forEach(({model,at,turn,move},i)=>{
-        const d=Math.hypot(eye.x-at.x,eye.z-at.z);model.root.visible=model.root.matrixWorldAutoUpdate=d<38;if(d>=38)return;
+        const d=Math.hypot(eye.x-at.x,eye.z-at.z);model.root.visible=model.root.matrixWorldAutoUpdate=d<38;if(d>=38)return;model.outfit.from(d);
         if(move){const b=time*2.1+i*.13;model.root.position.y=at.y+Math.abs(Math.sin(b*Math.PI))*.06;model.root.rotation.y=turn+Math.sin(b*Math.PI*.5)*.7;model.sample('cheer',(b*.5)%1);}
         else{const want=d<7?Math.atan2(eye.x-at.x,eye.z-at.z):turn,off=Math.max(-1,Math.min(1,Math.atan2(Math.sin(want-turn),Math.cos(want-turn))));model.root.rotation.y+=(turn+off-model.root.rotation.y)*ease(dt,5);model.sample('idle',(time/3+i*.37)%1);}
         model.updateMaterial(light);});

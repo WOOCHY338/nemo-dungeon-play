@@ -2,7 +2,7 @@
 // 자리와 막히는 가구는 shared/light-venues.js의 boxes와 맞춘다. b는 buildings.js의 Shell이고 (u, 높이, v)로 적는다. v가 +인 쪽이 문이다.
 import { NEONS } from './building-shapes.js';
 import { ROOM_H,DOOR_HALF,DECK } from '../shared/light-venues.js';
-const [CY,PK,YE,VI]=NEONS,DARK=0x1a1c30,STEEL=0x59608c,PALE=0xe4e2f4,WOOD=0x8a5a3c,INKY=0x10122a,LEAF=0x3fae7c,T=.75;
+const [CY,PK,YE,VI]=NEONS,DARK=0x1b1d28,STEEL=0x5c6278,PALE=0xe4e2f4,WOOD=0x8a5a3c,INKY=0x10122a,LEAF=0x3fae7c,T=.75;
 export function roomShell(v,spec){
   const {w,d}=v,H=ROOM_H,main=spec.main,n=spec.neon,m=spec.neon2;
   return b=>{
@@ -12,9 +12,13 @@ export function roomShell(v,spec){
     for(const s of[-1,1]){b.box(s*(w-.65),H/2,z,1.3,H,T,main).box(s*mid,.4,z,span,.8,T,main).box(s*mid,.84,z,span,.1,T+.12,n,{glow:.9}).box(s*(DOOR_HALF+.15),2,z,.4,4,T+.2,DARK).box(s*(DOOR_HALF+.15),2,z+T/2+.12,.14,3.9,.06,n,{glow:.95});
       for(let i=1;i<4;i++)b.box(s*(left+span*i/4),2.4,z,.07,3.1,.1,DARK);b.box(s*mid,2.6,z,span,.07,.1,DARK);}
     b.box(0,4.5,z,w*2-1,1,T,main).box(0,4,z+.1,DOOR_HALF*2+.7,.2,T+.2,n,{glow:.95}).box(0,H-.06,0,w*2-.1,.12,d*2-.1,DARK).box(0,.03,d+.9,DOOR_HALF*2,.06,1.7,n,{glow:.55});
-    // 지붕 둘레의 네온 띠와 문 위 차양
-    for(const s of[-1,1])b.box(s*(w+.05),H+.25,0,.3,.5,d*2+.4,n,{glow:.95});for(const s of[-1,1])b.box(0,H+.25,s*(d+.05),w*2+.4,.5,.3,n,{glow:.95});b.box(0,H+.1,0,w*2,.2,d*2,DARK);
-    b.box(0,4.25,d+.9,w*1.2,.16,1.9,DARK).box(0,4.25,d+1.86,w*1.2,.2,.08,m,{glow:.95});for(const s of[-1,1])b.box(s*(w-.6),2.6,d+.08,.3,3.6,.1,m,{glow:.9});
+    // 바깥벽: 기둥과 받침돌, 판 사이의 홈, 배관, 환기구
+    const TRIM=0x343a4e,side=Math.max(2,Math.round(d*2/3)),back=Math.max(2,Math.round(w*2/3));
+    for(const s of[-1,1]){for(let i=0;i<=side;i++)b.box(s*(w+.07),H/2,-d+.2+(d*2-.4)*i/side,.22,H,.36,TRIM);b.box(s*(w+.06),.28,0,.2,.56,d*2,TRIM).box(s*(w+.03),2.55,0,.1,.08,d*2,TRIM).box(s*(w+.12),1.5,-d*.4,.2,1.1,1.3,0x9a9ca8).box(s*(w+.2),H/2,d*.45,.13,H,.13,0x7d7468);for(let i=0;i<5;i++)b.box(s*(w+.23),1.15+i*.18,-d*.4,.02,.06,1.1,DARK);}
+    for(let i=0;i<=back;i++)b.box(-w+.2+(w*2-.4)*i/back,H/2,-d-.07,.36,H,.22,TRIM);b.box(0,.28,-d-.06,w*2,.56,.2,TRIM).box(0,2.55,-d-.03,w*2,.08,.1,TRIM);
+    // 지붕 둘레의 처마와 가는 네온 관, 문 위 차양
+    for(const s of[-1,1])b.box(s*(w+.1),H+.22,0,.4,.5,d*2+.6,TRIM).box(s*(w+.33),H+.22,0,.08,.13,d*2+.6,n,{glow:.95}).box(0,H+.22,s*(d+.1),w*2+.6,.5,.4,TRIM).box(0,H+.22,s*(d+.33),w*2+.6,.13,.08,n,{glow:.95});b.box(0,H+.1,0,w*2,.2,d*2,DARK);
+    b.box(0,4.25,d+.9,w*1.2,.16,1.9,DARK).box(0,4.25,d+1.86,w*1.2,.2,.08,m,{glow:.95});for(const s of[-1,1])b.box(s*(w-.6),2.6,d+.08,.1,3.6,.1,m,{glow:.9});
   };
 }
 // 가구 조각
@@ -35,13 +39,13 @@ function base(b,v,{floor,wall,trim,ceil=DARK,tiles=0}){
 const frame=(b,u,y,v,w,h,c,m,ry=0)=>{const x=Math.cos(ry),z=-Math.sin(ry),n=[Math.sin(ry),Math.cos(ry)];b.geo(new b.T.BoxGeometry(w*2+.2,h*2+.2,.08),DARK,{u,y,v,ry}).panel(u+n[0]*.06,y,v+n[1]*.06,w,h,c,m,ry);};
 const INSIDE={
   tower(b,v){
-    base(b,v,{floor:0x3a3f6c,wall:0xd4d0ec,trim:YE,tiles:0x4a5284});const d=v.d;
+    base(b,v,{floor:0x3e4458,wall:0xd4d0ec,trim:YE,tiles:0x4a5284});const d=v.d;
     b.box(0,2.5,-6.6,6,5,2,PALE).box(0,1.6,-5.56,2.6,3.2,.08,STEEL).box(0,1.6,-5.5,.05,3.2,.05,DARK).box(0,3.4,-5.5,3,.16,.1,YE,{glow:.95});for(const s of[-1,1])b.box(s*1.4,1.6,-5.5,.12,3.3,.1,CY,{glow:.95}).box(s*2.2,1.4,-5.5,.24,.4,.06,s<0?YE:PK,{glow:.9});frame(b,-0,4.3,-5.54,1.3,.35,CY,YE);
     for(const s of[-1,1]){sofa(b,s*5.5,.2,1.1,s<0?0x8c2f58:0x2f6a80,-s*Math.PI/2);counter(b,s*5.5,1.6,1.1,2.2,PALE,0x4a4f86,YE);frame(b,s*(v.w-T-.1),2.5,1.5,2.2,1.1,s<0?PK:CY,YE,-s*Math.PI/2);b.tube(s*6.2,.4,6,.5,.8,STEEL).ball(s*6.2,1.4,6,.8,LEAF).ball(s*6.5,2.1,6.1,.5,0x4fc28a);}
     // 로비 가운데에 매달린 라이트 타워 모형
     b.hoop(0,4.2,1.2,1.7,.07,YE).hoop(0,3.9,1.2,1.2,.05,CY).tube(0,3.2,1.2,.12,1.6,PALE,{top:.04}).ball(0,4.1,1.2,.26,YE,1);
     // 전망대: 바닥, 망원경, 의자, 안쪽 기둥의 화면
-    const y=DECK,r=v.w-1.6;b.tube(0,y+.03,0,r,.05,0x3a3f6c,{sides:40}).hoop(0,y+.06,0,r-.4,.05,YE).hoop(0,y+.06,0,4,.04,CY).tube(0,y+4.85,0,v.w-.4,.12,0x2c3058,{sides:36}).hoop(0,y+4.7,0,r-.5,.07,PK).hoop(0,y+4.7,0,3.4,.07,CY);
+    const y=DECK,r=v.w-1.6;b.tube(0,y+.03,0,r,.05,0x3e4458,{sides:40}).hoop(0,y+.06,0,r-.4,.05,YE).hoop(0,y+.06,0,4,.04,CY).tube(0,y+4.85,0,v.w-.4,.12,0x2e3240,{sides:36}).hoop(0,y+4.7,0,r-.5,.07,PK).hoop(0,y+4.7,0,3.4,.07,CY);
     b.tube(0,y+2.4,0,2.05,4.9,0x4a5284,{sides:20});b.box(0,y+1.5,2.06,1.9,3,.12,STEEL).box(0,y+3.1,2.12,2.1,.14,.1,YE,{glow:.95});for(const q of[1,2,3]){const a=q*Math.PI/2;b.panel(Math.sin(a)*2.12,y+2.2,Math.cos(a)*2.12,1,.8,[CY,PK,YE][q-1],[PK,YE,CY][q-1],a);}
     for(const s of[-1,1])b.tube(0,y+.6,s*7.1,.07,1.2,STEEL).geo(new b.T.CylinderGeometry(.16,.24,.9,10),PALE,{u:0,y:y+1.35,v:s*7.2,rx:s*(Math.PI/2+.1)}).tube(0,y+.05,s*7.1,.4,.1,DARK,{sides:12}).ball(0,y+1.38,s*7.66,.16,CY,.9);
     for(let i=0;i<8;i++){const a=(i+.5)/8*Math.PI*2;if(Math.abs(Math.cos(a))>.95)continue;b.tube(Math.sin(a)*4.6,y+.28,Math.cos(a)*4.6,.42,.5,i%2?0x8c2f58:0x2f6a80,{sides:12});}

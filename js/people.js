@@ -71,6 +71,8 @@ export class Outfit{
   }
   // 0은 가까이, 1은 중간, 2는 멀리
   detail(level){this.level=level;this.solid.geometry=this.shape.solid[level];this.glow.geometry=this.shape.glow[level];this.glow.visible=this.shape.glow[level].index.count>0;}
+  // 카메라까지의 거리에 맞는 모양을 고른다. 경계에서 왔다 갔다 하지 않게 돌아올 때는 조금 더 가까워야 한다.
+  from(d){const want=d<8?0:d<24?1:2;if(want>this.level||want<this.level&&d<(this.level>1?21:6.5))this.detail(want);}
   // 물건을 뼈에 매단다. 자리는 팔을 벌리고 선 모델 좌표로 적는다.
   pin(name,object){const i=this.people.bones.indexOf(name),pivot=new T.Group();pivot.matrixAutoUpdate=false;pivot.matrix.copy(this.rig.inverses[i]);pivot.add(object);this.bones[i].add(pivot);return pivot;}
   // 오른손에 무기를 쥔다. 무기는 손잡이가 +Y인 모양이다.

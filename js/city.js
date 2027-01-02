@@ -22,21 +22,21 @@ let beom = () => ({ buildings: [] });
 export const setBeom = (f) => { beom = f; };
 export const rand = (x, z, k) => { let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(k, 1440662683); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
-// 벽 색. 어두운 하늘 아래에서도 또렷한 색만 쓴다.
-const WALLS = [0x34365c, 0x42336a, 0x274a62, 0x4c4a7c, 0x5c2f52, 0x6a668e, 0x4a2a58, 0x20244a, 0x28505a, 0x5a3a5e];
+// 벽 색. 콘크리트, 벽돌, 석재, 청동, 흑연, 녹청처럼 실제 건물의 재료에서 따왔다.
+const WALLS = [0x80828c, 0x8f857a, 0x74493c, 0x484c58, 0x4a5a78, 0xa8a5a0, 0x77604a, 0x4a686c, 0x6a5266, 0x9c886c, 0x5e6470, 0x5f4038];
 // 뽑는 몫: 낮은 건물이 여덟에 하나, 나머지는 높은 탑이다.
 const KINDS = [['mall', .12], ['tower', .25], ['twins', .35], ['slab', .47], ['halo', .55], ['port', .63], ['round', .72], ['wedge', .8], ['stack', .89], ['mega', .95], ['bulb', 1]];
 // 라이트 시티 건물의 벽에 다닥다닥 붙은 것: 실외기, 배관, 발코니 방, 가로 네온, 지붕의 큰 전광판. 앞벽은 영상 화면 자리라 비워 둔다.
-const STEEL = 0x59608c, DARK = 0x1a1c30, FLAT = ['mega', 'slab', 'mono', 'stack'];
+const STEEL = 0x5c6278, DARK = 0x1b1d28, FLAT = ['mega', 'slab', 'mono', 'stack'];
 function clutter(b, walls, { w, d, H, neon, neon2 }, kind, r) {
   let k = 100; const next = () => r(k++);
   walls.forEach((q, j) => {
     const [fu, fv] = q.f, tall = q.hi - q.lo; if (!j || tall < 7 || q.half < 1.6) return; const put = (t, y, out, a, h, c, color, o) => b.box(q.ou + fu * (q.out + out) + fv * t, y, q.ov + fv * (q.out + out) + fu * t, fu ? c : a, h, fu ? a : c, color, o);
-    const side = next() < .5 ? -1 : 1, pipe = side * q.half * (.1 + next() * .25); put(pipe, (q.lo + q.hi) / 2, .2, .26, tall, .26, 0x3a3f6c); put(pipe + .42, (q.lo + q.hi) / 2, .16, .16, tall, .16, 0x8a5a4c);
+    const side = next() < .5 ? -1 : 1, pipe = side * q.half * (.1 + next() * .25); put(pipe, (q.lo + q.hi) / 2, .2, .26, tall, .26, 0x3e4458); put(pipe + .42, (q.lo + q.hi) / 2, .16, .16, tall, .16, 0x8a5a4c);
     for (let y = q.lo + 2 + next() * 4; y < q.hi - 2; y += 3.2 + next() * 3.6) { const t = (next() * 1.5 - .75) * q.half, p = next();
       if (p < .5) put(t, y, .4, 1.3, .95, .8, [0x8a8fb4, 0x6c7096, 0xa49fb8][(p * 6) | 0]), put(t, y, .82, .7, .7, .06, DARK);
-      else if (p < .72) { const a = Math.min(q.half * .8, 2.6); put(t * .4, y, .7, a, 2.5, 1.4, 0x474c78); put(t * .4, y + .1, 1.42, a * .8, 1.3, .06, p < .6 ? 0xffc27a : neon2, { glow: .85 }); put(t * .4, y - 1.34, .72, a + .2, .16, 1.55, STEEL); }
-      else if (p < .86) put(0, y, .16, q.half * 1.7, .16, .16, p < .8 ? neon : neon2, { glow: .95 });
+      else if (p < .72) { const a = Math.min(q.half * .8, 2.6); put(t * .4, y, .7, a, 2.5, 1.4, 0x4e5364); put(t * .4, y + .1, 1.42, a * .8, 1.3, .06, p < .6 ? 0xffc27a : neon2, { glow: .85 }); put(t * .4, y - 1.34, .72, a + .2, .16, 1.55, STEEL); }
+      else if (p < .86) put(0, y, .3, q.half * 1.7, .09, .09, p < .8 ? neon : neon2, { glow: .95 });
       else { put(t, y, 1, 1.7, .12, 2, STEEL); put(t, y + .45, 1.95, 1.7, .08, .08, neon, { glow: .9 }); } }
   });
   if (FLAT.includes(kind) && next() < .7) { const a = w * .8, h = a * .62, y = H + 2.2 + h; for (const s of [-1, 1]) b.beam([s * a * .7, H, -d * .1], [s * a * .7, y, .1], .3, STEEL).beam([s * a * .7, H, -d * .6], [s * a * .7, y, -.1], .22, STEEL); b.box(0, y, 0, a * 2 + .5, h * 2 + .5, .4, DARK).panel(0, y, .24, a, h, neon, neon2).panel(0, y, -.24, a, h, neon2, neon, Math.PI).box(0, y + h + .4, 0, a * 2 + .7, .16, .5, neon, { glow: .95 }); }
