@@ -27,7 +27,9 @@ const RAILS=new Map();
 const SHADE={base:.8,y:.16,z:.06},NARROW=[1,1.9,3.2,2.5,1.5,5,1,.62,1.5,1.9],TALL=[1,3.2,3.4,3.1,7.5,5,1,1,1,1],c0=new T.Color(),c1=new T.Color(),_view=new T.Frustum(),_pv=new T.Matrix4();
 // 도형을 모으는 곳. at으로 놓을 자리와 방향을 정하고 u,y,v 좌표로 그린다.
 export class Shell{
-  constructor(){this.p=[];this.n=[];this.c=[];this.uv=[];this.f=[];this.i=[];this.lit=[];this.bits=[[],[],[]];this.shade=[];}
+  constructor(){this.p=[];this.n=[];this.c=[];this.uv=[];this.f=[];this.i=[];this.lit=[];this.bits=[[],[],[]];this.shade=[];this.far=[];this.near=[];this.nearLit=[];}
+  // 가까이서 보는 모양(fine)과 멀리서 보는 간단한 모양(rough)을 함께 담는다. 둘 가운데 하나만 그려진다(trim).
+  lod(fine,rough){const {i,lit,bits,shade}=this;this.i=this.near;this.lit=this.nearLit;this.bits=null;fine(this);this.i=this.far;this.lit=this.far;rough(this);Object.assign(this,{i,lit,bits,shade});return this;}
   at(x,y,z,[fx,fz],q){Object.assign(this,{x,y,z,fx,fz,seed:Math.floor(q.r*997)+1,hue:Math.max(0,NEONS.indexOf(q.neon)),main:q.main});return this;}
   put(u,y,v,nu,ny,nv,U,V,color,kind,glow){
     const {fx,fz}=this,nx=nu*fz+nv*fx,nz=-nu*fx+nv*fz,k=glow>.5?1:SHADE.base+SHADE.y*ny+SHADE.z*nz;this.p.push(this.x+u*fz+v*fx,this.y+y,this.z-u*fx+v*fz);this.n.push(nx,ny,nz);c0.set(color);this.c.push(c0.r*k,c0.g*k,c0.b*k);this.uv.push(U,V);this.f.push(kind,this.seed,this.hue,glow);return this.p.length/3-1;
@@ -39,11 +41,11 @@ export class Shell{
   geo(g,color,{u=0,y=0,v=0,rx=0,ry=0,rz=0,glow=0,kind=PLAIN,quat=null}={}){
     g.applyMatrix4(new T.Matrix4().compose(new T.Vector3(u,y,v),quat??new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,'YXZ')),new T.Vector3(1,1,1)));const {position:p,normal:n,uv}=g.attributes,first=this.p.length/3;
     // 크기에 따라 나눠 담는다. 멀어지면 작은 조각부터 그리지 않고(LOD), 빛나는 것과 작은 조각은 그림자를 드리우지 않는다.
-    g.computeBoundingBox();const {min,max}=g.boundingBox,size=Math.max(max.x-min.x,max.y-min.y,max.z-min.z),part=size<SIZES[2]?size<SIZES[1]?size<SIZES[0]?2:1:0:-1,list=part<0?glow>.5?this.lit:this.i:this.bits[part],from=list.length;
+    g.computeBoundingBox();const {min,max}=g.boundingBox,size=Math.max(max.x-min.x,max.y-min.y,max.z-min.z),part=this.bits&&size<SIZES[2]?size<SIZES[1]?size<SIZES[0]?2:1:0:-1,list=part<0?glow>.5?this.lit:this.i:this.bits[part],from=list.length;
     for(let i=0;i<p.count;i++)this.put(p.getX(i),p.getY(i),p.getZ(i),n.getX(i),n.getY(i),n.getZ(i),uv?.getX(i)??0,uv?.getY(i)??0,color,kind,glow);if(g.index)for(const i of g.index.array)list.push(first+i);else for(let i=0;i<p.count;i++)list.push(first+i);if(part===0&&glow<=.5)for(let i=from;i<list.length;i++)this.shade.push(list[i]);g.dispose();return this;
   }
   box(u,y,v,w,h,d,color,o={}){return this.geo(new T.BoxGeometry(w,h,d),color,{u,y,v,...o});}
-  tube(u,y,v,r,h,color,o={}){return this.geo(new T.CylinderGeometry(o.top??r,r,h,o.sides??8),color,{u,y,v,...o});}
+  tube(u,y,v,r,h,color,o={}){return this.geo(new T.CylinderGeometry(o.top??r,r,h,o.sides??8,1,!!o.open),color,{u,y,v,...o});}
   ball(u,y,v,r,color,glow=0){return this.geo(new T.IcosahedronGeometry(r,r<.3?0:1),color,{u,y,v,glow});}
   hoop(u,y,v,r,t,color,tilt=0){const g=new T.TorusGeometry(r,t,r<.7?4:5,r<.7?16:28);if(!tilt)g.rotateX(Math.PI/2);return this.geo(g,color,{u,y,v,glow:.95});}
   disc(u,y,v,r,inner,color){const g=new T.RingGeometry(inner,r,28);g.rotateX(-Math.PI/2);return this.geo(g,color,{u,y,v,glow:.9});}
@@ -82,10 +84,10 @@ export class Shell{
   build(){
     const g=new T.BufferGeometry(),many=this.p.length/3,n=new Int8Array(many*4),c=new Uint16Array(many*4);for(const [k,a,s]of[['position',this.p,3],['uv',this.uv,2],['aFace',this.f,4]])g.setAttribute(k,new T.Float32BufferAttribute(a,s));
     for(let i=0;i<many;i++)for(let k=0;k<3;k++){n[i*4+k]=Math.round(this.n[i*3+k]*127);c[i*4+k]=Math.min(1,this.c[i*3+k])*65535;}g.setAttribute('normal',new T.BufferAttribute(n,4,true));g.setAttribute('color',new T.InterleavedBufferAttribute(new T.InterleavedBuffer(c,4),3,0,true));
-    const all=new Uint32Array(this.i.length+this.lit.length+this.bits[0].length+this.bits[1].length+this.bits[2].length),ends=[];let at=0;for(const l of[this.i,this.lit,...this.bits]){all.set(l,at);at+=l.length;ends.push(at);}g.setIndex(new T.BufferAttribute(all,1));g.userData.ends=ends.slice(1);g.computeBoundingBox();g.computeBoundingSphere();return g;
+    const lists=[this.far,this.i,this.lit,...this.bits,this.near,this.nearLit],all=new Uint32Array(lists.reduce((n,l)=>n+l.length,0)),ends=[];let at=0;for(const l of lists){all.set(l,at);at+=l.length;ends.push(at);}g.setIndex(new T.BufferAttribute(all,1));g.userData.ends=[...ends.slice(2,5),at];g.userData.far=this.far.length;g.setDrawRange(this.far.length,at-this.far.length);g.computeBoundingBox();g.computeBoundingSphere();return g;
   }
   // 그림자만 드리우는 덩어리. 자리는 본체와 같이 쓰고 큰 조각만 잇는다.
-  cast(g){const s=new T.BufferGeometry(),ix=new Uint32Array(this.i.length+this.shade.length);ix.set(this.i);ix.set(this.shade,this.i.length);s.setAttribute('position',g.attributes.position);s.setIndex(new T.BufferAttribute(ix,1));s.boundingBox=g.boundingBox;s.boundingSphere=g.boundingSphere;return s;}
+  cast(g){const s=new T.BufferGeometry(),ix=new Uint32Array(this.i.length+this.shade.length+this.near.length);ix.set(this.i);ix.set(this.shade,this.i.length);ix.set(this.near,this.i.length+this.shade.length);s.setAttribute('position',g.attributes.position);s.setIndex(new T.BufferAttribute(ix,1));s.boundingBox=g.boundingBox;s.boundingSphere=g.boundingSphere;return s;}
 }
 // 조각의 크기(칸)와, 그 크기보다 작은 조각을 빼는 거리. 화면에서 서너 점으로 보일 때 뺀다.
 const SIZES=[.35,.9,2],GONE=(HANDHELD?[45,95,190]:[75,150,300]);
@@ -210,7 +212,7 @@ export class Buildings{
     if(this.home!==ci+','+cj){this.home=ci+','+cj;this.leave(eye);}
     // 화면에 걸치지 않는 구역은 뺀다.
     _view.setFromProjectionMatrix(_pv.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix));const seen=m=>_view.intersectsBox(m.geometry.boundingBox);
-    const trim=m=>{const b=m.geometry.boundingBox,d=Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)),e=m.geometry.userData.ends;m.geometry.setDrawRange(0,e[d<GONE[0]?3:d<GONE[1]?2:d<GONE[2]?1:0]);};
+    const trim=m=>{const b=m.geometry.boundingBox,d=Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)),{ends:e,far}=m.geometry.userData,close=d<GONE[0],from=close?far:0;m.geometry.setDrawRange(from,e[close?3:d<GONE[1]?2:d<GONE[2]?1:0]-from);};
     this.early.begin();for(const [key,t]of this.tiles){if(!t)continue;const [i,j]=t.ij??=key.split(',').map(Number),d=Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z);t.mesh.userData.near=d<REACH+TILE*.7;t.mesh.visible=t.mesh.userData.near&&seen(t.mesh);if(t.mesh.userData.near)trim(t.mesh);t.shade[0].visible=high&&d<TILE*1.6;for(let k=1;k<t.shade.length;k++)t.shade[k].visible=high&&d<TILE;t.mesh.material=material;t.mesh.renderOrder=1+Math.round(d);if(t.mesh.userData.near)this.early.look(t.mesh,d);if(t.board)t.board.visible=d<150;if(t.pave){t.pave.visible=d<NEAR+20;t.pave.material=high?this.road.high:this.road.basic;}for(const m of t.detail){const b=m.geometry.boundingBox,near=d<NEAR;m.userData.near=near;m.visible=near&&seen(m);if(near)trim(m);m.material=material;if(near)this.early.look(m,d);m.renderOrder=1+Math.round(Math.hypot((b.min.x+b.max.x)/2-eye.x,(b.min.z+b.max.z)/2-eye.z));}}this.early.end();
   }
 }

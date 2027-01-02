@@ -4,7 +4,8 @@ export const TILE_COLORS=[0x39415f,0x2c3a5c,0x473a63,0x2b4a58];
 const RED=0x8e2a2c,WOOD=0x5e2f2a,STONE=0x9a97a8,DARK=0x1a1c30,GOLD=0xffcf5a,PALE=0xe9e4da,JADE=0x2aa08a;
 // 처마가 들린 기와지붕. y는 처마 높이, w와 d는 처마 끝까지의 반 너비, rise는 용마루까지의 높이다.
 // stop(0~1)이 1보다 작으면 꼭대기를 비운 치마 지붕이 되어 탑의 허리에 두를 수 있다. neon은 처마 끝 네온 줄의 색이다.
-export function giwa(b,{u=0,y,v=0,w,d,rise,stop=1,lift=.5,color=TILE_COLORS[0],neon=null,ridge=0x23283c,cols=6,rows=4}){
+export function giwa(b,o){b.lod(()=>tiles(b,o),()=>tiles(b,{...o,cols:4,rows:o.stop<.6?1:2,rough:true}));return o.rise*(o.stop??1)**1.35;}
+function tiles(b,{rough=false,u=0,y,v=0,w,d,rise,stop=1,lift=.5,color=TILE_COLORS[0],neon=null,ridge=0x23283c,cols=6,rows=4}){
   const D=Math.min(w,d),L=w>=d,top=rise*stop**1.35,faces=[[0,1],[0,-1],[1,0],[-1,0]],up=(a,t)=>lift*Math.abs(a)**3.2*(1-t)**2,hi=t=>rise*t**1.35;
   const at=([fu,fv],a,t)=>{const k=D*t,half=(fv?w:d)-k,out=(fv?d:w)-k;return [fv?a*half*fv:fu*out,hi(t)+up(a,t),fv?fv*out:-a*half*fu];};
   for(const f of faces){
@@ -19,12 +20,12 @@ export function giwa(b,{u=0,y,v=0,w,d,rise,stop=1,lift=.5,color=TILE_COLORS[0],n
   // 처마 밑면
   {const n=[[w,d],[-w,d],[-w,-d],[w,-d]].map(([a,c])=>b.put(u+a,y-.3+lift*.5,v+c,0,-1,0,0,0,JADE,PLAIN,0));b.i.push(n[0],n[1],n[2],n[0],n[2],n[3]);}
   // 추녀마루 넷과 용마루
-  for(const su of[-1,1])for(const sv of[-1,1]){let q=null;for(let k=0;k<=3;k++){const t=k/3*stop,p=[u+su*(w-D*t),y+hi(t)+up(1,t)+.14,v+sv*(d-D*t)];if(q)b.beam(q,p,.3,ridge);q=p;}}
+  for(const su of[-1,1])for(const sv of[-1,1]){let q=null;const K=rough?1:3;for(let k=0;k<=K;k++){const t=k/K*stop,p=[u+su*(w-D*t),y+hi(t)+up(1,t)+.14,v+sv*(d-D*t)];if(q)b.beam(q,p,.3,ridge);q=p;}}
   if(stop>=1){const half=Math.abs(w-d);if(half>.3){const a=s=>L?[u+s*half,y+rise+.24,v]:[u,y+rise+.24,v+s*half];b.beam(a(-1),a(1),.52,ridge);for(const s of[-1,1]){const p=a(s);b.box(p[0],p[1]+.42,p[2],.5,.9,.5,ridge);}}else b.tube(u,y+rise+.5,v,.34,1,GOLD,{sides:8,top:.1});}
   return top;
 }
 const wall=(f,out,half,lo,hi,ou=0,ov=0)=>({f,out,half,lo,hi,ou,ov}),around=(w,d,c,lo,hi)=>[wall([0,1],d,w-c,lo,hi),wall([1,0],w,d-c,lo,hi),wall([-1,0],w,d-c,lo,hi),wall([0,-1],d,w-c,lo,hi)];
-const tile=q=>TILE_COLORS[Math.floor(q.r*16)%4],posts=(b,w,d,y0,y1,n,m,c=RED)=>{for(let i=0;i<=n;i++)for(const s of[-1,1])b.tube(-w+w*2*i/n,(y0+y1)/2,s*d,.2,y1-y0,c,{sides:7});for(let i=1;i<m;i++)for(const s of[-1,1])b.tube(s*w,(y0+y1)/2,-d+d*2*i/m,.2,y1-y0,c,{sides:7});};
+const tile=q=>TILE_COLORS[Math.floor(q.r*16)%4],posts=(b,w,d,y0,y1,n,m,c=RED)=>{const put=(b,o)=>{for(let i=0;i<=n;i++)for(const s of[-1,1])b.tube(-w+w*2*i/n,(y0+y1)/2,s*d,.2,y1-y0,c,o);for(let i=1;i<m;i++)for(const s of[-1,1])b.tube(s*w,(y0+y1)/2,-d+d*2*i/m,.2,y1-y0,c,o);};b.lod(b=>put(b,{sides:7}),b=>put(b,{sides:4,open:true}));};
 // 처마 밑에 매단 청사초롱
 const lanterns=(b,w,d,y,n,q)=>{for(let i=0;i<=n;i++){const u=-w+w*2*i/n;b.tube(u,y,d,.17,.34,i%2?0xff4a5a:0x36a8ff,{sides:7,glow:.9}).box(u,y+.3,d,.03,.3,.03,DARK);}};
 // 집 한 층: 창호지 벽과 단청 띠
@@ -43,6 +44,15 @@ export const KOREAN={
         for(const s1 of[-1,1])for(const s2 of[-1,1])b.box(s1*w*.83,(a+ys[0])/2,s2*d*.83,.24,ys[0]-a-2,.24,s1*s2>0?q.neon:q.neon2,{glow:.95});lanterns(b,w*.9,d+.5,4.3,Math.max(3,Math.round(w/1.4)),q);
         // 벽에 세로로 내건 족자 모양 전광판
         b.box(0,(a+ys[0])/2,d*.84+.16,w*.62,Math.min(16,(ys[0]-a)*.7),.18,DARK).panel(0,(a+ys[0])/2,d*.84+.28,w*.27,Math.min(7.6,(ys[0]-a)*.33),q.neon,q.neon2);}};},
+  // 틈새탑: 건물 사이 좁은 틈에 끼어 선 가는 탑. 가게 위로 방을 쌓고 세로 간판을 건다
+  sliver(q){const {w,d,H}=q,col=tile(q),W=w-.3,D=d-.3,mid=Math.round(H*.55),last=H-2.4;
+    return {top:H+4,walls:[],tiers:[tier(0,4,W,D,.15,{kind:SHOP}),tier(4,4.6,W+.15,D+.15,.12,{kind:DAN,color:JADE}),tier(4.6,mid,W*.94,D*.94,.25,{kind:q.r<.5?FLATS:RIBBON}),tier(mid,mid+.7,W+.1,D+.1,.12,{kind:DAN,color:JADE}),tier(mid+.7,last,W*.86,D*.86,.25,{kind:q.kind}),tier(last,H,W*.9,D*.9,.12,{kind:HANJI,color:RED})],
+      bits:b=>{giwa(b,{y:mid+.7,w:W+.5,d:D+.5,rise:1.5,stop:.34,lift:.35,color:col,neon:q.neon2,cols:4,rows:2});giwa(b,{y:H,w:W*.9+.8,d:D*.9+.8,rise:Math.min(w,d)*.5+.7,lift:.55,color:col,neon:q.neon,cols:4,rows:3});
+        const h=Math.min(11,mid-7);if(h>3)b.box(W*.94+.5,5.6+h/2,D*.5,.9,h,.3,DARK).box(W*.94+.5,5.6+h/2,D*.5+.17,.66,h-.5,.04,q.neon,{glow:.9}).box(W*.94+.5,5.6+h/2,D*.5-.17,.66,h-.5,.04,q.neon2,{glow:.9});
+        b.box(0,4.9,D+.45,W*1.7,.1,1,DARK).box(0,5.3,D+.95,W*1.7,.07,.07,q.neon2,{glow:.95});lanterns(b,W*.8,D+.3,3.5,2,q);for(let y=7;y<last-2;y+=5.5)if(Math.abs(y-mid)>1.6)b.box(y%2<1?W*.3:-W*.3,y,D*.94+.35,1.1,.8,.6,0x8a8fb4);}};},
+  // 누리 다리: 탑과 탑을 잇는 기와 얹은 하늘 다리
+  nurigyo(q){const {w,d,H}=q;return {top:H+6,walls:[],tiers:[tier(H-.5,H,w,d+.2,.1,{color:DARK}),tier(H,H+.9,w,d,.1,{kind:DAN,color:JADE}),tier(H+.9,H+3.1,w,d-.25,.1,{kind:HANJI,color:RED}),tier(H+3.1,H+3.6,w,d+.1,.1,{kind:DAN,color:JADE})],
+    bits:b=>{giwa(b,{y:H+3.9,w:w-.2,d:d+.8,rise:1.5,lift:.2,color:tile(q),neon:q.neon2,cols:4,rows:2});for(const e of[-1,1])b.box(0,H-.25,e*(d+.24),w*2,.16,.1,q.neon,{glow:.95}).box(0,H-.54,e*d*.55,w*2,.06,.12,q.neon2,{glow:.9});for(let u=-w+2;u<=w-2;u+=3)b.tube(u,H-.95,0,.2,.44,(u|0)%2?0xff4a5a:0x36a8ff,{sides:7,glow:.9});}};},
   // 층층이 좁아지는 탑
   pagoda(q){const {H}=q,w=Math.min(q.w,q.d),n=q.big?9:Math.max(3,Math.min(7,Math.round(H/8))),h=(H*(q.big?.84:.88)-1.5)/n,ts=[tier(0,1.5,w,w,.3,{color:STONE})],rs=[],col=q.big?0x27406a:tile(q);let y=1.5;
     for(let i=0;i<n;i++){const s=(q.big?.74:.72)*(1-i*(q.big?.062:.08)),W=w*s;ts.push(tier(y,y+h*.74,W,W,.15,{kind:q.big&&i%3===2?GLASSY:HANJI,color:RED}),tier(y+h*.74,y+h*.92,W+.3,W+.3,.15,{kind:DAN,color:JADE}));rs.push([y+h*.92,W+Math.max(1.3,w*.16),i]);if(i<n-1)ts.push(tier(y+h*.9,y+h+.02,W*.94,W*.94,.15,{color:DARK}));y+=h;}

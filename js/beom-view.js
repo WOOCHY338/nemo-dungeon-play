@@ -21,7 +21,7 @@ const coil=(s,o)=>{const a=s*.052,r=17.5+2.2*Math.sin(a*1.7);return o.set(PAGODA
 export class BeomCity{
   constructor({scene,world,gfx,library,metal,sign,townSigns,grandGate}){
     Object.assign(this,{scene,world,gfx,library,metal});this.root=new T.Group();this.root.name='beom-city';this.root.userData.deep=true;scene.add(this.root);this.time={value:0};
-    const all=beom(),near=all.buildings.filter(b=>!['hall','pavilion','gate'].includes(b.kind)&&b.walls).sort((a,b)=>Math.hypot(a.cx-BEOM.x,a.cz-BEOM.z)-Math.hypot(b.cx-BEOM.x,b.cz-BEOM.z)),{signs,screens}=dressWalls(near,110);this.root.add(signMesh([...townSigns(BEOM.id),...signs]),screenMesh(screens));
+    const all=beom(),near=all.buildings.filter(b=>!b.hang&&!['hall','pavilion','gate'].includes(b.kind)&&b.walls).sort((a,b)=>Math.hypot(a.cx-BEOM.x,a.cz-BEOM.z)-Math.hypot(b.cx-BEOM.x,b.cz-BEOM.z)),{signs,screens}=dressWalls(near,110);this.root.add(signMesh([...townSigns(BEOM.id),...signs]),screenMesh(screens));
     this.keepers=new Keepers({scene,world,library,sign,metal});this.keepers.show(BEOM.id);this.smoke=new Smoke(scene,20);
     this.smoke.set(all.props.filter(p=>p.kind==='pojang').filter((_,i,l)=>i%Math.ceil(l.length/18)===0).map(p=>({x:p.x,y:BEOM.camp.y+1.5,z:p.z,size:.24,rise:2.6,drift:.4,speed:.3,color:0xffe0c8})));
     this.gate=grandGate(this.root,HQ_GATE,HQ_DUNGEON,'수호 구슬 셋을 모으면 열려요');
