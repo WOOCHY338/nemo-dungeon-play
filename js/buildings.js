@@ -16,6 +16,7 @@ import { BEOM,beomGap } from '../shared/beom-city.js';
 import { beom } from './beom-build.js';
 import { drawLanterns,drawWall,drawFence,drawCanal } from './korea-props.js';
 import { drawBridge } from './light-bridge.js';
+import { drawSeaBridge } from './sea-bridge.js';
 import { HANDHELD } from './device.js';
 import { roomInside } from './venue-rooms.js';
 import { paveTile,roadMaterials } from './road-mesh.js';
@@ -272,7 +273,7 @@ export function* tileShapes(gen,i,j){
   for(const t of TOWNS){const c=t.at(0,0);if(!own(c.x,c.z))continue;for(const b of townHouses(t)){yield;shell.building(b);}for(const s of shopsOf(t)){yield;s(shell);}}
   for(const l of LAMPS){if(!own(l.x,l.z))continue;const q=gen.columnInfo(l.x,l.z);if(q.waterTop>q.h&&lightGap(l.x,l.z)>0&&beomGap(l.x,l.z)>0||highwayGap(l.x+.5,l.z+.5)<=1.5)continue;const n=(l.x*7+l.z*3)&3;shell.at(l.x+.5,l.y+1,l.z+.5,l.out,{r:.5,neon:NEONS[n%2],main:0x4a5284}).lamp(NEONS[n%2]);}
   for(const [n,w]of HIGHWAYS.entries())for(const side of[-1,1]){yield;shell.rail(w,n,side,own);}
-  yield*drawBridge(shell,own);
+  yield*drawBridge(shell,own);yield*drawSeaBridge(shell,own);
   // 라이트 시티의 거리: 멀리서는 보이지 않는 작은 것들이라 따로 모아 가까울 때만 그린다.
   if(lightGap(x0+TILE/2,z0+TILE/2)<TILE){for(const p of PROPS)if(own(p.x,p.z)){const near=part(p.x,p.z);near.at(p.x,LIGHT.floor+1,p.z,p.face,p.q);p.draw(near,p.q);if(near.p.length%5<1)yield;}yield;for(const w of WIRES)if(own(w.x,w.z)){drawWire(part(w.x,w.z),w);yield;}for(const p of ARCHES)if(own(p.x,p.z))drawArch(shell,p);}
   if(beomGap(x0+TILE/2,z0+TILE/2)<TILE){const c=beom();drawWall(shell,own);yield;drawFence(shell,own);yield;for(const p of c.props)if(own(p.x,p.z)){const near=part(p.x,p.z);near.at(p.x,BEOM.floor+1,p.z,p.face,p.q);p.draw(near,p.q);if(near.p.length%5<1)yield;}yield;for(const q of quarters)drawCanal(q,(x,z)=>own(x,z)&&part(x,z)===q);yield;for(const w of c.wires)if(own(w.x,w.z)){drawLanterns(part(w.x,w.z),w);yield;}}

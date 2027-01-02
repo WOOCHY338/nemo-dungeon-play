@@ -38,7 +38,7 @@ const SPOTS=WAYS.flatMap((way,n)=>{const out=[];for(let s=10;s<way.length-10;s+=
 const JOINS=WAYS.flatMap((to,n)=>to.closed?[]:[0,to.length].flatMap(end=>{
   const p=alongWay(to,end),dir=end?-1:1,yaw=end?p.yaw+Math.PI:p.yaw;
   return [...roadHits(p.x,p.z,7),...highwayHits(p.x,p.z,7)].filter(h=>h.way!==to&&Math.abs(h.y+1-p.y)<=1.5).map(h=>({way:h.way,at:h.s,to,n,end,dir,yaw}));}));
-const laneOf=(way,fast)=>way===RING?fast?2:4.1:2.1;
+const laneOf=(way,fast)=>way.half>5?fast?2:4.1:2.1;
 // 계단처럼 오르는 바닥을 비탈처럼 고른 높이
 const smoothY=(way,s)=>way.smooth(way.closed?mod(s,way.length):s)+1;
 

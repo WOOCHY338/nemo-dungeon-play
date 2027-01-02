@@ -40,6 +40,7 @@ import { RIDES,RIDE_KINDS,WATERCRAFT,waterNear,rideSpec,carCrashAt,trainNear,lif
 import { trainAt,insidePoint,STATIONS,LINES,FARE } from '../shared/rail.js';
 import { isSolid,isLiquid } from './blocks.js';
 import { REGIONS,regionOf,confine,bearing,openSea } from '../shared/regions.js';
+import { overStrait } from '../shared/highway.js';
 import { BEOM,inBeom } from '../shared/beom-city.js';
 import { QuestView,favorGoal } from './quest-view.js';
 import { LIGHT, inLight } from '../shared/light-city.js';
@@ -157,9 +158,9 @@ function apply(s){
 const placeKey=q=>q.k==='field'?'f':'d'+q.id;
 let named=0,namedAt=-1e9; // 마지막으로 이름을 알려 준 구역
 // 지금 있는 곳. 라이트 시티는 어느 구역에 있든 라이트 시티다.
-const SEA_PLACE={id:'sea',name:'두 섬 사이의 바다',camp:{name:'바다'}};
-const whereNow=me=>{const p=me.body.pos;return me.place.k!=='field'?regionOf(me.place.region):inLight(p)?LIGHT:inBeom(p)?BEOM:openSea(p)?SEA_PLACE:regionOf(me.place.region);};
-const welcome=(r,text='')=>{named=r.id;namedAt=performance.now();effects.announce(r.name,text||(r===LIGHT?'이름표가 뜬 건물은 들어갈 수 있어요':r===BEOM?'궁궐과 범 타워가 있는 가장 큰 도시예요':r===SEA_PLACE?'바다 몬스터가 나와요. 공격을 누르면 포를 쏴요':`몬스터 레벨 ${r.levels[0]}~${r.levels[1]}`+(risky(self)?', 지금 레벨로는 위험해요':'')),'place',3);};
+const SEA_PLACE={id:'sea',name:'두 섬 사이의 바다',camp:{name:'바다'}},SPAN_PLACE={id:'strait',name:'해협 대교',camp:{name:'해협 대교'}};
+const whereNow=me=>{const p=me.body.pos;return me.place.k!=='field'?regionOf(me.place.region):inLight(p)?LIGHT:inBeom(p)?BEOM:openSea(p)?SEA_PLACE:overStrait(p)?SPAN_PLACE:regionOf(me.place.region);};
+const welcome=(r,text='')=>{named=r.id;namedAt=performance.now();effects.announce(r.name,text||(r===LIGHT?'이름표가 뜬 건물은 들어갈 수 있어요':r===BEOM?'궁궐과 범 타워가 있는 가장 큰 도시예요':r===SPAN_PLACE?'빈센트 아일랜드와 코리아 아일랜드를 잇는 다리예요':r===SEA_PLACE?'바다 몬스터가 나와요. 공격을 누르면 포를 쏴요':`몬스터 레벨 ${r.levels[0]}~${r.levels[1]}`+(risky(self)?', 지금 레벨로는 위험해요':'')),'place',3);};
 function arrive(before,now){
   const q=now.place,changed=!before||placeKey(before.place)!==placeKey(q),far=before&&Math.hypot(before.body.pos.x-now.body.pos.x,before.body.pos.z-now.body.pos.z)>20;
   const a=before?.progress.found,found=a?now.progress.found.findIndex((v,k)=>v&&!a[k]):-1,cheer=()=>{const r=found+1===BEOM.id?BEOM:regionOf(found+1);named=r.id;namedAt=performance.now();effects.announce(`${josa(r.camp.name,'을','를')} 찾았어요`,'이제 지도에서 바로 올 수 있어요','clear',4);audio.play('found');};

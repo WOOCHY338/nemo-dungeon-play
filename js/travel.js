@@ -6,7 +6,7 @@ import { BEOM,BEOM_SHAPE,PAGODA,PALACE,inBeom } from '../shared/beom-city.js';
 import { PIERS,mainQuest } from '../shared/quests.js';
 import { ROADS } from '../shared/roads.js';
 import { LIGHT,LIGHT_SHAPE,inLight } from '../shared/light-city.js';
-import { HIGHWAYS } from '../shared/highway.js';
+import { HIGHWAYS,SEA_BRIDGE,overStrait } from '../shared/highway.js';
 // 길 여러 개를 지도에 한 번에 그린다.
 const drawWays=(c,X,Z,ways,width,color)=>{c.lineJoin=c.lineCap='round';c.lineWidth=width;c.strokeStyle=color;c.beginPath();for(const q of ways)q.points.forEach((o,i)=>i?c.lineTo(X(o.x),Z(o.z)):c.moveTo(X(o.x),Z(o.z)));c.stroke();};
 import { DUNGEONS,dungeonOf } from '../shared/dungeons.js';
@@ -68,7 +68,7 @@ export class Travel{
   draw(){
     const cv=$('map-canvas'),c=cv.getContext('2d'),V=VIEWS[this.view],earth=this.view==='earth',W=cv.width=V.wide,k=W/(V.x1-V.x0),H=cv.height=Math.round((V.z1-V.z0)*k),X=x=>(x-V.x0)*k,Z=z=>(z-V.z0)*k,s=this.self,p=s.progress,thin=earth?.55:1;
     c.imageSmoothingEnabled=true;c.drawImage(this.background(this.view),0,0,W,H);c.textAlign='center';c.textBaseline='middle';
-    drawWays(c,X,Z,ROADS,7*thin,'#8b9892');drawWays(c,X,Z,ROADS,4.5*thin,WAY);if(this.view!=='korea'){drawWays(c,X,Z,HIGHWAYS,9*thin,'#a8590f');drawWays(c,X,Z,HIGHWAYS.slice(1),4*thin,FAST);drawWays(c,X,Z,HIGHWAYS.slice(0,1),6*thin,FAST);}
+    drawWays(c,X,Z,ROADS,7*thin,'#8b9892');drawWays(c,X,Z,ROADS,4.5*thin,WAY);if(this.view!=='korea'){drawWays(c,X,Z,HIGHWAYS,9*thin,'#a8590f');drawWays(c,X,Z,HIGHWAYS.slice(1),4*thin,FAST);drawWays(c,X,Z,HIGHWAYS.slice(0,1),6*thin,FAST);}else{drawWays(c,X,Z,[SEA_BRIDGE],9,'#a8590f');drawWays(c,X,Z,[SEA_BRIDGE],5,FAST);}
     // 바닷길
     if(earth){c.setLineDash([12,10]);c.lineWidth=4;c.strokeStyle=SAIL;c.beginPath();c.moveTo(X(PIERS.vincent.x),Z(PIERS.vincent.z));c.bezierCurveTo(X(-460),Z(-90),X(-780),Z(-150),X(PIERS.korea.x),Z(PIERS.korea.z));c.stroke();c.setLineDash([]);}
     for(const q of Object.values(PIERS)){const x=X(q.x),z=Z(q.z);if(x<-20||x>W+20)continue;c.fillStyle='#fff';c.strokeStyle=SAIL;c.lineWidth=3;c.beginPath();c.arc(x,z,9,0,7);c.fill();c.stroke();c.beginPath();c.moveTo(x-5,z+1);c.quadraticCurveTo(x,z+7,x+5,z+1);c.moveTo(x,z+3);c.lineTo(x,z-5);c.stroke();}
@@ -81,7 +81,7 @@ export class Travel{
     if(this.view==='vincent')for(const v of VENUES){c.fillStyle='#e0267a';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(v.door.x),Z(v.door.z),5,0,7);c.fill();c.stroke();}
     const city=(o,shape)=>{const x=X(o.x),z=Z(o.z);c.strokeStyle=SIGN;c.lineWidth=3;c.beginPath();for(const q of shape)c.lineTo(X(q.x),Z(q.z));c.closePath();c.stroke();c.font='22px '+SIGNFONT;const half=c.measureText(o.name).width/2+10;c.fillStyle=SIGN;c.beginPath();c.roundRect(x-half,z-17,half*2,34,7);c.fill();c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.roundRect(x-half+3,z-14,half*2-6,28,5);c.stroke();c.fillStyle='#fff';c.fillText(o.name,x,z+1);};
     if(this.view!=='korea')city(LIGHT,LIGHT_SHAPE);if(this.view!=='vincent')city(BEOM,BEOM_SHAPE);
-    if(earth){words('빈센트 아일랜드',X(0),Z(60),34);words('코리아 아일랜드',X(-1250),Z(60),34);}
+    if(earth){words('빈센트 아일랜드',X(0),Z(60),34);words('코리아 아일랜드',X(-1250),Z(60),34);words('해협 대교',X(-620),Z(-225),26);}
     if(this.view==='korea'){dot(HQ_GATE,p.seen2>=8,8);words('궁궐',X(PALACE.x),Z(PALACE.z),16);words('범 타워',X(PAGODA.x),Z(PAGODA.z),16);}
     if(this.view==='vincent'&&p.cleared>=REGIONS.length)dot(TOWER_GATE,p.zero,8);
     for(const f of this.friends)if(!f.dungeon){c.fillStyle='#1d5ea8';c.strokeStyle='#fff';c.lineWidth=2;c.beginPath();c.arc(X(f.x),Z(f.z),6,0,7);c.fill();c.stroke();}
@@ -95,7 +95,7 @@ export class Travel{
     c.fillStyle=field?'#9fcce0':'#dfe5e1';c.fillRect(0,0,w,h);c.imageSmoothingEnabled=true;if(field)for(const id of['vincent','korea']){const V=VIEWS[id];if(X(V.x0)<w&&X(V.x1)>0&&Z(V.z0)<h&&Z(V.z1)>0)c.drawImage(this.background(id),X(V.x0),Z(V.z0),(V.x1-V.x0)*k,(V.z1-V.z0)*k);}
     if(!field){c.fillStyle='#15201c14';for(let q=Math.floor((pos.x-w/k)/16)*16;X(q)<w;q+=16)c.fillRect(X(q),0,1,h);for(let q=Math.floor((pos.z-h/k)/16)*16;Z(q)<h;q+=16)c.fillRect(0,Z(q),w,1);}
     const pin=(o,color,r)=>{const x=Math.max(8,Math.min(w-8,X(o.x))),z=Math.max(8,Math.min(h-8,Z(o.z)));c.fillStyle='#fff';c.beginPath();c.arc(x,z,r+2,0,7);c.fill();c.fillStyle=color;c.beginPath();c.arc(x,z,r,0,7);c.fill();};
-    const west=inKorea(pos);if(field){const near=this.ways(pos);drawWays(c,X,Z,near,8,'#8b9892');drawWays(c,X,Z,near,6,WAY);if(!west){drawWays(c,X,Z,HIGHWAYS,8,'#a8590f');drawWays(c,X,Z,HIGHWAYS,5.5,FAST);
+    const west=inKorea(pos);if(field){const near=this.ways(pos);drawWays(c,X,Z,near,8,'#8b9892');drawWays(c,X,Z,near,6,WAY);const fast=west?[SEA_BRIDGE]:HIGHWAYS;drawWays(c,X,Z,fast,8,'#a8590f');drawWays(c,X,Z,fast,5.5,FAST);if(!west){
       drawRail(c,X,Z,2);for(const q of STATIONS)pin(q,LINES[q.line].color,3);for(let i=0;i<TRAINS;i++){const a=trainAt(self.body.clock,i),t=poseAt(a.s,a.line);c.fillStyle=INK;c.beginPath();c.arc(X(t.x),Z(t.z),3,0,7);c.fill();}}
       pin(west?BEOM.camp:LIGHT.camp,'#ffc629',4);if(Math.hypot(pos.x-LIGHT.x,pos.z-LIGHT.z)<LIGHT.reach+40){c.font='15px '+SIGNFONT;c.textAlign='center';c.textBaseline='middle';for(const v of VENUES){const x=X(v.door.x),z=Z(v.door.z);if(x<4||x>w-4||z<4||z>h-4)continue;pin(v.door,'#e0267a',4);const tx=Math.max(34,Math.min(w-34,x)),tz=z<20?z+14:z-13;c.lineWidth=4;c.strokeStyle='#ffffffe0';c.strokeText(v.name,tx,tz);c.fillStyle=INK;c.fillText(v.name,tx,tz);}}if(self.city.goal?.target&&!self.city.goal.zone)pin(self.city.goal.target,'#ff8a1e',5);const r=regionOf(self.place.region);pin(r.camp,p.found[r.id-1]?'#ffc629':'#6c7a74',4);pin(r.gate,p.done[r.id-1]?SIGN:'#d5362c',4);if(!west&&p.cleared>=REGIONS.length)pin(TOWER_GATE,p.zero?SIGN:'#d5362c',4);if(west&&p.seen2>5)pin(HQ_GATE,p.seen2>=8?SIGN:'#d5362c',4);if(goal&&!self.city.goal?.target)pin(goal,'#ff8a1e',5);}
     for(const m of monsters)if(m.hp>0){const x=X(m.x),z=Z(m.z),r=m.boss?4:2;if(x>0&&x<w&&z>0&&z<h){c.fillStyle='#d5362c';c.beginPath();c.arc(x,z,r+1,0,7);c.fill();}}
@@ -139,6 +139,6 @@ export function objective(self,monsters=[],extra=null){
   return extra??mainQuest(p,self.body.pos,q.region,prey(self,monsters));
 }
 // 몬스터가 나보다 많이 센 곳인가. 어디든 갈 수 있으므로 이름 옆에 미리 알려 준다.
-export const risky=self=>self.place.k==='field'&&!inLight(self.body.pos)&&!inBeom(self.body.pos)&&!openSea(self.body.pos)&&regionOf(self.place.region).levels[0]>self.progress.level+4;
-export const placeName=self=>{const q=self.place;if(self.body.ride==='train'){const t=trainAt(self.body.clock,self.body.train);const name=STATIONS.find(q=>q.id===(t.station||t.next)).name;return t.station?name+'역':'다음 역 '+name;}if(q.k==='dungeon')return dungeonOf(q.id).name;if(inLight(self.body.pos))return LIGHT.name+' (안전)';if(inBeom(self.body.pos))return BEOM.name+' (안전)';if(openSea(self.body.pos))return '두 섬 사이의 바다';const r=regionOf(q.region);return self.safe?`${nearTower(self.body.pos)?'제로의 탑':r.camp.name} (안전)`:`${r.name}, 레벨 ${r.levels[0]}~${r.levels[1]}${risky(self)?' 위험!':''}`;};
+export const risky=self=>self.place.k==='field'&&!inLight(self.body.pos)&&!inBeom(self.body.pos)&&!openSea(self.body.pos)&&!overStrait(self.body.pos)&&regionOf(self.place.region).levels[0]>self.progress.level+4;
+export const placeName=self=>{const q=self.place;if(self.body.ride==='train'){const t=trainAt(self.body.clock,self.body.train);const name=STATIONS.find(q=>q.id===(t.station||t.next)).name;return t.station?name+'역':'다음 역 '+name;}if(q.k==='dungeon')return dungeonOf(q.id).name;if(inLight(self.body.pos))return LIGHT.name+' (안전)';if(inBeom(self.body.pos))return BEOM.name+' (안전)';if(openSea(self.body.pos))return '두 섬 사이의 바다';if(overStrait(self.body.pos))return '해협 대교';const r=regionOf(q.region);return self.safe?`${nearTower(self.body.pos)?'제로의 탑':r.camp.name} (안전)`:`${r.name}, 레벨 ${r.levels[0]}~${r.levels[1]}${risky(self)?' 위험!':''}`;};
 export { DUNGEONS };

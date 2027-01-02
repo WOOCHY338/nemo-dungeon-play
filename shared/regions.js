@@ -1,6 +1,7 @@
 // regions.js — 필드 구역 여섯 개. 서버와 클라이언트가 같이 쓴다.
 // 오픈 월드: 구역 사이에 벽이 없고 섬 전체를 걸어서 다닌다. 구역의 원은 그 레벨의 몬스터가 많은 곳을 뜻하고, 원 밖의 땅은 가장 가까운 구역(zoneOf)에 속한다. camp는 가게가 있는 안전한 도시(towns.js), 문은 그 구역의 던전 입구다. y는 서는 높이다.
 // 문은 도시 바로 옆에 둔다. 필드와 던전은 레벨을 올리는 순서로 번갈아 하는 것이고, 문까지 걷게 하려는 것이 아니다.
+import { onSeaBridge } from './highway.js';
 export const REGIONS=Object.freeze([
  {id:1,name:'하층 구역',levels:[1,5],center:{x:4,z:-24},radius:50,camp:{x:.5,y:67,z:.5,radius:0,name:'네온 광장'},gate:{x:-8.5,y:67,z:-19.5,facing:[0,1]}},
  {id:2,name:'무너진 우주항',levels:[7,10],center:{x:-148,z:-2},radius:50,camp:{x:-109.5,y:67,z:-3.5,radius:12,name:'궤도 정거장'},gate:{x:-109.5,y:67,z:-16.5,facing:[0,1]}},
@@ -33,10 +34,10 @@ export const atGate=(p,region)=>{const g=regionOf(region).gate;return flat(p,g)<
 export const WORLD=Object.freeze({x:0,z:-210,radius:412,x0:KOREA_ISLAND.x,x1:0});
 const axisX=x=>Math.max(WORLD.x0,Math.min(WORLD.x1,x));
 export const inWorld=(x,z)=>Math.hypot(x-axisX(x),z-WORLD.z)<=WORLD.radius;
-// 두 섬 사이의 먼바다. 하늘 차, 배, 잠수정으로만 건넌다.
+// 두 섬 사이의 먼바다. 하늘 차, 배, 잠수정으로 건너거나 해협 대교로 지나간다. 다리 위는 먼바다로 치지 않는다.
 export const SHORE=412,COAST=345;
 export const islandGap=p=>Math.min(Math.hypot(p.x-WORLD.x1,p.z-WORLD.z),Math.hypot(p.x-WORLD.x0,p.z-WORLD.z));
-export const openSea=p=>p.z<270&&islandGap(p)>COAST;
+export const openSea=p=>p.z<270&&islandGap(p)>COAST&&!onSeaBridge(p);
 export const CROSSERS=['car','boat','sub'];
 // 그 자리가 속한 구역. 도시와 던전 문 둘레는 반드시 그 구역이고, before를 주면 경계에서 이름이 자꾸 바뀌지 않게 조금 더 머문다.
 export function zoneOf(p,before=0){
@@ -51,7 +52,7 @@ export function confine(body,place){
  const {z,radius}=WORLD,push=(x,max)=>{const dx=body.pos.x-x,dz=body.pos.z-z,d=Math.hypot(dx,dz);if(d<=max)return false;body.pos.x=x+dx/d*max;body.pos.z=z+dz/d*max;return true;};
  if(push(axisX(body.pos.x),radius))return true;
  // 걷거나 오토바이로는 섬 둘레의 바다까지만 간다. 이미 먼바다에 나와 있으면 그대로 둔다.
- if(body.ride&&body.ride!=='bike')return false;const far=islandGap(body.pos);if(far<=SHORE||far>SHORE+6)return false;push(inKorea(body.pos)?WORLD.x0:WORLD.x1,SHORE);return 'sea';
+ if(body.ride&&body.ride!=='bike')return false;const far=islandGap(body.pos);if(far<=SHORE||far>SHORE+6||onSeaBridge(body.pos))return false;push(inKorea(body.pos)?WORLD.x0:WORLD.x1,SHORE);return 'sea';
 }
 // 던전 문 방향(왼쪽이 +)과 거리. 화면의 화살표에 쓴다.
 export function bearing(pos,yaw,to){const dx=to.x-pos.x,dz=to.z-pos.z,a=Math.atan2(-dx,-dz)-yaw;return {distance:Math.hypot(dx,dz),angle:Math.atan2(Math.sin(a),Math.cos(a))};}

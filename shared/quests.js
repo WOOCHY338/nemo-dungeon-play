@@ -1,6 +1,7 @@
 // quests.js — 길라잡이: 지금 할 이야기 한 가지와, 여러 사람이 맡기는 부탁들. 규칙(js/solo-game.js)이 세고 화면(js/quest-view.js, js/travel.js)이 보여 준다.
 import { REGIONS,KOREA,regionOf,openSea,inKorea } from './regions.js';
 import { dungeonOf } from './dungeons.js';
+import { overStrait } from './highway.js';
 import { TOWER_GATE,HQ_GATE,ORB_DUNGEONS,orbs } from './tower.js';
 import { BEOM,PALACE,PAGODA,CANAL,canalZ } from './beom-city.js';
 import { SCENES,SCENES2 } from './story.js';
@@ -23,9 +24,9 @@ export function mainQuest(p,pos,region,hunt=null){
  const q={part:'2부 코리아 아일랜드',done:p.seen2,all:SCENES2.length},west=!inKorea(pos),naru=regionOf(9);
  if(p.seen2>=SCENES2.length)return {...q,part:'모든 이야기',title:'이야기를 모두 봤어요',text:'두 섬을 마음껏 돌아다녀 보세요'};
  const s=SCENES2[p.seen2];if(s.need(p))return {...q,title:s.title,text:'안전한 곳에 있으면 이야기가 이어져요'};
- const sail={text:openSea(pos)?'서쪽으로 바다를 건너세요':flat(pos,PIERS.vincent)<26?'물가에서 배를 불러 타세요':'무너진 우주항 서쪽의 부두로 가세요',target:openSea(pos)?PIERS.korea:PIERS.vincent,town:p.found[8]?9:0};
+ const sail=overStrait(pos)?{text:'다리를 따라 서쪽으로 가세요',target:naru.camp}:{text:openSea(pos)?'서쪽으로 바다를 건너세요':flat(pos,PIERS.vincent)<26?'물가에서 배를 불러 타세요':'무너진 우주항 서쪽의 부두로 가세요',target:openSea(pos)?PIERS.korea:PIERS.vincent,town:p.found[8]?9:0};
  switch(s.id){
-  case 'naru':return {...q,title:'바다 건너기',...(west?{...sail,note:'배, 잠수정, 하늘 차로 건널 수 있어요'}:{text:`${toward(naru.camp.name)} 가세요`,target:naru.camp})};
+  case 'naru':return {...q,title:'바다 건너기',...(west?{...sail,note:'우주항 북쪽의 해협 대교로 달려가거나 배, 잠수정, 하늘 차로 건널 수 있어요'}:{text:`${toward(naru.camp.name)} 가세요`,target:naru.camp})};
   case 'orb1':case 'orb2':case 'orb3':{
    const n=orbs(p.done),head={...q,title:`수호 구슬 ${n}/3`};if(west)return {...head,...sail};
    const here=KOREA.find(r=>r.id===region&&ORB_DUNGEONS.includes(r.id)&&!p.done[r.id-1]),r=here??regionOf(ORB_DUNGEONS.find(id=>!p.done[id-1])),d=dungeonOf(r.id);

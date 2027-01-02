@@ -2,6 +2,7 @@
 // 게임 규칙은 서버가 정하고 여기서는 self.place에 맞춰 보여 주기만 한다.
 import * as T from '../lib/three.module.js';
 import { AREAS,WORLD } from '../shared/regions.js';
+import { GATES,TOWERS } from './sea-bridge.js';
 import { dungeonOf } from '../shared/dungeons.js';
 import { TOWER_GATE,TOWER_DUNGEON } from '../shared/tower.js';
 import { CityDecor } from './cyber.js';
@@ -76,10 +77,12 @@ class RegionView{
 function townSigns(id){
   const t=townOf(id);return [[-4.6,-6,6.4,0,1],[5.6,-4.05,10.5,0,1]].filter(([u])=>!t.plaza||u>0).map(([u,v,h,a,b],i)=>{const p=t.at(u,v);return {x:p.x,y:p.y+h,z:p.z,f:[a*t.out[0]+b*t.side[0],a*t.out[1]+b*t.side[1]],text:id*5+i*3,size:.8};});
 }
+// 해협 대교의 표지판: 양쪽 어귀와 한가운데
+function straitSigns(){const g=new T.Group(),put=(lines,p,up,scale)=>{const s=sign(lines,{width:640,scale});s.position.set(p.x,p.y+up,p.z);g.add(s);};put(['해협 대교','코리아 아일랜드까지 1킬로미터'],GATES[0],13.4,8);put(['해협 대교','빈센트 아일랜드까지 1킬로미터'],GATES[1],16.4,8);put(['해협 한가운데','왼쪽도 오른쪽도 바다예요'],TOWERS[2],34,8);return g;}
 const SHOW=100,HIDE=125; // 구역 원의 가장자리까지 이만큼 가까우면 보이고, 이만큼 멀어지면 숨긴다.
 export class Places{
   constructor({scene,world,gfx,camera,library}){
-    Object.assign(this,{scene,world,gfx,camera,library});this.decor=new CityDecor({scene,world,gfx});this.root=new T.Group();scene.add(this.root);this.time=0;this.key='';this.bars=[];this.portals=[];this.exit=null;this.edge=null;this.views=new Map();this.towerOpen=false;this.buildings=new Buildings({scene,world,gfx});this.light=this.beom=null;this.hqOpen=false;
+    Object.assign(this,{scene,world,gfx,camera,library});this.decor=new CityDecor({scene,world,gfx});this.root=new T.Group();scene.add(this.root,this.strait=straitSigns());this.time=0;this.key='';this.bars=[];this.portals=[];this.exit=null;this.edge=null;this.views=new Map();this.towerOpen=false;this.buildings=new Buildings({scene,world,gfx});this.light=this.beom=null;this.hqOpen=false;
   }
   // 마지막 던전의 문을 열거나 닫은 모습으로 바꾼다. 구역 표시가 아직 없으면 기억했다가 만들 때 쓴다.
   setTower(open){if(this.towerOpen===!!open)return;this.towerOpen=!!open;this.views.get(1)?.setTower(this.towerOpen);}
@@ -125,6 +128,7 @@ export class Places{
   hit(p){if(this.light?.hit(p)||this.beom?.hit(p))return true;for(const v of this.views.values())if(v.shown)for(const s of v.decor.ships){const q=s.g.position;if(Math.abs(q.y-p.y-1)<1.5&&Math.hypot(q.x-p.x,q.z-p.z)<1.7)return true;}return false;}
   update(dt,place,eye){
     this.cool?.();this.cool=null;this.time+=dt;updateScreens(this.time);this.camera.updateMatrixWorld();this.buildings.update(this.time,eye,!!this.edge,this.camera);for(const c of[this.light,this.beom])if(c)c.visible=!!this.edge&&c.near(eye);this.decor.update(this.time,this.camera);for(const p of this.portals)p.material.uniforms.uTime.value=this.time;
+    if(this.strait)this.strait.visible=!!this.edge;
     if(this.edge){
       this.edge.material.uniforms.uTime.value=this.time;this.edge.material.uniforms.uEye.value.copy(eye);this.edge.position.y=eye.y;let made=false;
       // 돌아다니다 만들면 화면이 멈칫하므로, 불러오는 화면이 떠 있는 첫 몇 프레임에 하나씩 모두 만들어 둔다.

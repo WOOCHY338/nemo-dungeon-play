@@ -16,15 +16,23 @@ const DOWN=[
  {town:7,corners:[[35,-336.2],[60,-343,40],[80,-378,24],[106,-378]],steps:[84,-19,-23,-27,-31,-35,-39,-43,-47,-51,-55,-59,-63,-67,-71,-75,-79,-83]},
  // 스카이웨이와 라이트 대교: 고리에서 갈라져 라이트 시티의 거리 위를 건너고, 바다 위 현수교를 크게 돌아 순환로로 내려온다
  {town:7,name:'라이트 대교',corners:BAY.map(([x,z,r=0])=>[LIGHT.x+x,LIGHT.z+z,r]),steps:BAY_STEPS},
+ // 해협 대교: 빈센트 아일랜드의 우주항 큰길에서 코리아 아일랜드의 나루와 백호산을 잇는 큰길까지 바다를 건넌다
+ {town:2,name:'해협 대교',half:6.5,corners:[[-121.5,-96],[-250,-96,200],[-620,-205,600],[-985,-134,300],[-1117.5,-134]],steps:[70,66,74,82,90,98,106,114,122,130,138,146,154,162,170,178,186,194,202,-800,-807.6,-815.2,-822.8,-830.4,-838,-845.6,-853.2,-860.8,-868.4,-876,-883.6,-891.2,-898.8,-906.4,-914,-921.6,-929.2,-936.8]},
 ];
 export const RING_HALF=6.5,RAMP_HALF=4.5;
 export const RING=makeWay({...PLAN,half:RING_HALF,closed:true});
-export const RAMPS=DOWN.map(p=>makeWay({...p,half:RAMP_HALF}));
+export const RAMPS=DOWN.map(p=>makeWay({half:RAMP_HALF,...p}));
 export const HIGHWAYS=[RING,...RAMPS];
 export const BRIDGE=RAMPS[7]; // 라이트 대교
+export const SEA_BRIDGE=RAMPS[8]; // 해협 대교
+const crossing=new Net([SEA_BRIDGE],26);
+// 해협 대교 위에 있는가. 다리 밑의 배는 세지 않는다. y가 없으면 아니라고 본다.
+export function onSeaBridge(p){if(!(p.x<-120&&p.x>-1120)||p.y===undefined)return false;const h=crossing.hits(p.x,p.z,SEA_BRIDGE.half+1.5)[0];return !!h&&p.y>h.y-2&&p.y<h.y+12;}
 const net=new Net(HIGHWAYS,26);
 // 가까운 고속도로 {n: 0이면 고리, 1~7이면 오르내리는 길, d, s, v, y}. roads.js의 Net.hits와 같다.
 export const highwaysIn=(x,z)=>net.near(x,z).length>0;
 export const highwayHits=(x,z,reach)=>net.hits(x,z,reach);
+// 해협 대교에서 바다 위로 나와 있는가(이름과 길라잡이)
+export const overStrait=p=>p.x<-222&&p.x>-1030&&onSeaBridge(p);
 // 고속도로 바깥 모서리까지의 거리(안이면 0보다 작다). 멀면 Infinity
 export function highwayGap(x,z){let best=Infinity;for(const h of net.hits(x,z,26))best=Math.min(best,h.d-h.way.half);return best;}
