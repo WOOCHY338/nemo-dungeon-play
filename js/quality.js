@@ -1,7 +1,7 @@
 // quality.js — 화질 설정(자동/고화질/기본)과 저사양 자동 끄기 판단. THREE 비의존(node 테스트 가능).
 
 export const PREF_KEY = 'nd_gfx';              // 'auto' | 'high' | 'basic'
-export const AUTO_OFF_KEY = 'nd_gfx_autooff2';  // '1' = 자동 모드가 이 기기에서 성능 때문에 기본 화질로 내린 적 있음
+export const AUTO_OFF_KEY = 'nd_gfx_autooff3';  // 게임이 크게 가벼워지면 숫자를 올려 한 번 더 시험한다. '1' = 자동 모드가 이 기기에서 성능 때문에 기본 화질로 내린 적 있음
 export const FPS_MIN = 22;        // 이 값 미만이
 export const LOW_SECONDS = 10;    // 이 시간(초) 이상 이어지면 기본 화질로 내린다
 export const WARMUP_SECONDS = 3;  // 시작·전환 직후의 로딩 부하는 재지 않는다

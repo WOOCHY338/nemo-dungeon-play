@@ -158,7 +158,7 @@ export class Ink{
     const size=r.getDrawingBufferSize(this.size),scale=full?this.lock||this.pace.scale:1,W=Math.round(size.x*scale),H=Math.round(size.y*scale),u=this.uniforms;if(W!==this.target.width||H!==this.target.height||this.low.width<5){this.target.setSize(W,H);this.flat.setSize(W,H);for(const t of[this.low,this.rough])t.setSize(Math.ceil(W*LOW),Math.ceil(H*LOW));this.blooms.forEach((b,i)=>b.setSize(Math.max(2,W>>(i+2)),Math.max(2,H>>(i+2))));this.glow.setSize(Math.max(2,W>>2),Math.max(2,H>>2));for(const t of this.streaks)t.setSize(Math.max(2,W>>4),Math.max(2,H>>3));}
     const px=Math.max(1,Math.round(H/1000));u.uTexel.value.set(px/W,px/H);u.uNear.value=camera.near;u.uFar.value=camera.far;u.uAngle.value=2*Math.tan(camera.fov*Math.PI/360)*px/H;u.uLine.value=this.on?1:0;
     if(scene.fog){u.uFogNear.value=scene.fog.near;u.uFogFar.value=scene.fog.far;}
-    if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky,this.pace.level<2||!!this.lock);if(full)gfx.uniforms.uNwWet.value=gfx.indoor?0:1;
+    if(full&&gfx._world&&!gfx.indoor)gfx.mirror?.render(gfx._world,camera,gfx.light.ambSky,this.lock?0:this.pace.level);if(full)gfx.uniforms.uNwWet.value=gfx.indoor?0:1;
     // 텍스처에 그릴 때 안개와 배경 색만 sRGB로 바뀌지 않아 까맣게 나온다. 그리는 동안만 미리 바꿔 둔다.
     const tints=[scene.fog?.color,scene.background?.isColor?scene.background:null].map((c,i,a)=>c&&a.indexOf(c)===i?c:null),keep=this.keep??=[new T.Color(),new T.Color()];tints.forEach((c,i)=>{if(c){keep[i].copy(c);c.convertLinearToSRGB();}});
     r.setRenderTarget(this.target);r.render(scene,camera);tints.forEach((c,i)=>c?.copy(keep[i]));const {calls,triangles}=r.info.render;
