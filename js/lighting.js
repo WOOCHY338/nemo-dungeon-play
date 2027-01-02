@@ -199,10 +199,9 @@ float nwSun( vec3 at, vec3 n ) {
 	vec4 p = vec4( at + n * 0.07, 1.0 );
 	float turn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 1.5708;
 	vec2 spin = vec2( cos( turn ), sin( turn ) );
-	float s = 0.0;
-	if ( uNwShadowW.x > 0.002 ) s += uNwShadowW.x * nwSunMap( uNwShadow0, ( uNwShadowM[ 0 ] * p ).xyz, spin );
-	if ( uNwShadowW.y > 0.002 ) s += uNwShadowW.y * nwSunMap( uNwShadow1, ( uNwShadowM[ 1 ] * p ).xyz, spin );
-	return s;
+	// 두 맵을 섞는 동안에도 점마다 한 장만 읽는다. 몫만큼의 점이 그 맵을 고르므로 섞은 것과 같아 보이고 값은 절반이다.
+	if ( fract( turn * 4.37 + 0.31 ) < uNwShadowW.x ) return nwSunMap( uNwShadow0, ( uNwShadowM[ 0 ] * p ).xyz, spin );
+	return nwSunMap( uNwShadow1, ( uNwShadowM[ 1 ] * p ).xyz, spin );
 }
 `;
 
@@ -271,7 +270,12 @@ export const LIGHT_GLSL = /* glsl */`
 	#else
 		float nwLeaf = 0.0;
 	#endif
-	if ( dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.06, 0.94, nwSun( vNwWorld, nwFlatN ) );
+	#if defined( NW_FACE ) || defined( NW_GLOSS )
+		bool nwDark = false;
+	#else
+		bool nwDark = max( diffuseColor.r, max( diffuseColor.g, diffuseColor.b ) ) < 0.016; // 창유리와 불 켜진 창은 햇빛을 거의 받지 않아 그림자가 있어도 보이지 않는다
+	#endif
+	if ( ! nwDark && dot( uNwLightColor, vec3( 0.333 ) ) > 0.001 && nwNL > nwDim && vFogDepth < fogFar && receiveShadow ) nwShade = smoothstep( 0.06, 0.94, nwSun( vNwWorld, nwFlatN ) );
 	// 해를 비스듬히 받을수록 서서히 어두워진다. 살과 옷은 그늘로 넘어가는 경계에 붉은 기가 얇게 남는다.
 	float nwBand = smoothstep( - 0.04, 0.45, nwNL ) * 0.5 + clamp( nwNL, 0.0, 1.0 ) * 0.5, nwOn = nwBand * nwShade;
 	reflectedLight.directDiffuse += uNwLightColor * nwOn * diffuseColor.rgb;

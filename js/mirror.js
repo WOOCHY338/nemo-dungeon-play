@@ -53,7 +53,7 @@ void main(){if(vP.y<uY-.02)discard;vec4 t=nwTile(vUv);vec3 c=mix(t.rgb*vC*uLight
     c.projectionMatrix.copy(camera.projectionMatrix); c.projectionMatrixInverse.copy(camera.projectionMatrixInverse); c.matrixWorldInverse.copy(camera.matrix).invert().multiply(_flip); c.matrixWorld.copy(c.matrixWorldInverse).invert();
     u.uNwMirrorM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); _f.setFromProjectionMatrix(_m.copy(u.uNwMirrorM.value));
     const keep = []; for (const ch of world.chunks.values()) { const a = ch.mesh, b = ch.tmesh; if (b) { keep.push([b, b.visible, b.material]); b.visible = false; } if (!a) continue; keep.push([a, a.visible, a.material]); const box = a.geometry.boundingBox; a.visible = box.max.y > y && Math.hypot((ch.cx + .5) * CHUNK - eye.x, (ch.cz + .5) * CHUNK - eye.z) < (y === this.road ? 60 : FAR + 8) && _f.intersectsBox(box); a.material = this.material; if (a.visible) this.drawn++; }
-    const color = r.getClearColor(new T.Color()), alpha = r.getClearAlpha(), on = r.shadowMap.enabled; r.shadowMap.enabled = false; r.setClearColor(0, 0); r.setRenderTarget(this.target); r.render(world.group, c); const clear = r.autoClear; r.autoClear = false; this.others(r, c, eye, light); r.autoClear = clear; r.setRenderTarget(null); r.setClearColor(color, alpha); r.shadowMap.enabled = on;
+    const color = r.getClearColor(new T.Color()), alpha = r.getClearAlpha(); r.setClearColor(0, 0); r.setRenderTarget(this.target); r.render(world.group, c); const clear = r.autoClear; r.autoClear = false; this.others(r, c, eye, light); r.autoClear = clear; r.setRenderTarget(null); r.setClearColor(color, alpha);
     for (const [o, v, m] of keep) { o.visible = v; o.material = m; }
   }
   // 거울 그림에 땅 말고도 건물과 차를 더 그린다

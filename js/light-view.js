@@ -100,7 +100,7 @@ export class LightCity{
     for(const f of this.fish){const {r,y:h,w,o}=f.userData,a=t*w+o,d=Math.sign(w);f.position.set(x+Math.sin(a)*r,y+h+Math.sin(t*.5+o)*2,z+Math.cos(a)*r);f.rotation.y=a+(d>0?0:Math.PI);}
     {const a=t*.02+1;this.ship.position.set(LIGHT.x+Math.sin(a)*88,LIGHT.floor+112+Math.sin(t*.3)*1.5,LIGHT.z+Math.cos(a)*88);this.ship.rotation.y=a;}
     this.spin.rotation.z=t*.07;for(let i=0;i<12;i++){const a=i/12*Math.PI*2+t*.07;this.cabins.setMatrixAt(i,_m.makeTranslation(Math.cos(a)*LIGHT_WHEEL.radius,Math.sin(a)*LIGHT_WHEEL.radius,0));}this.cabins.instanceMatrix.needsUpdate=true;this.cabins.material=this.metal.current;for(const m of this.metals)m.material=this.metal.current;
-    for(const [i,g]of this.holos.entries()){if(still&&g.a.clip===g.clip)continue;g.a.root.visible=Math.hypot(g.x-eye.x,g.z-eye.z)<150;if(!g.a.root.visible)continue;g.a.sample(g.clip,(t/g.t/1.5+i*.3)%1);g.a.root.rotation.y=g.turn+t*.12;}
+    for(const [i,g]of this.holos.entries()){if(still&&g.a.clip===g.clip)continue;const d=Math.hypot(g.x-eye.x,g.z-eye.z);g.a.root.visible=d<150;if(!g.a.root.visible)continue;g.a.outfit?.from(d*1.8/g.h);g.a.sample(g.clip,(t/g.t/1.5+i*.3)%1);g.a.root.rotation.y=g.turn+t*.12;}
     this.sky.update(time,t,camera,eye);
   }
 }

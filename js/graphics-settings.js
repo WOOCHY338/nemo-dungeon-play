@@ -84,6 +84,6 @@ export class GraphicsSettings {
 
   diagnostics() {
     return { preference: this.pref, quality: this.gfx.quality, distance: this.distance, dayNightOn: this.dayNightOn, timeOfDay: this.timeOfDay,
-      fogNear: this.scene.fog.near, fogFar: this.scene.fog.far, cameraFar: this.camera.far, shadows: this.renderer.shadowMap.enabled };
+      fogNear: this.scene.fog.near, fogFar: this.scene.fog.far, cameraFar: this.camera.far, shadows: this.gfx?.quality === 'high' };
   }
 }

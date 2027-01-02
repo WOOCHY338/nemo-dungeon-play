@@ -13,6 +13,7 @@ import {
 } from './lighting.js';
 import { surfaceTexture } from './surface.js';
 import { Mirror } from './mirror.js';
+import { ShadowPainter } from './shadow-painter.js';
 
 const hex = (h) => new THREE.Color(h);
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -250,20 +251,9 @@ export class Graphics {
 
     // 해(밤에는 달) 직사광 + 그림자. 빛 둘이 이웃한 두 방향(SHADOW.angleStep 단위)을 하나씩 맡고, 해 위치에 따라 세기를
     // 나눠 두 그림자를 섞는다(shadowSteps). 방향 번호가 짝수인 쪽은 suns[0], 홀수인 쪽은 suns[1]이다.
-    // 그림자 맵은 저절로 다시 그리지 않고(autoUpdate 끔) _scheduleShadows가 필요할 때 한 프레임에 한 장까지 다시 그린다.
+    // 그림자 맵은 three.js가 아니라 shadow-painter.js가 그린다. _scheduleShadows가 필요할 때 한 장씩, 여러 장면에 나눠 그린다.
     this.suns = [0, 1].map(() => {
       const sun = new THREE.DirectionalLight(0xffffff, 0);
-      sun.castShadow = true;
-      sun.shadow.autoUpdate = false;
-      sun.shadow.mapSize.set(SHADOW.size, SHADOW.size);
-      sun.shadow.bias = SHADOW.bias;
-      sun.shadow.normalBias = SHADOW.normalBias;
-      const sc = sun.shadow.camera;
-      sc.left = sc.bottom = -SHADOW.radius; sc.right = sc.top = SHADOW.radius;
-      sc.near = 1; sc.far = SHADOW.depth * 2;
-      sc.up.copy(UP_Z);
-      sc.updateProjectionMatrix();
-      if (renderer) sun.shadow.map = shadowTarget(renderer);
       sun.visible = false;
       scene.add(sun, sun.target);
       return sun;
@@ -273,8 +263,9 @@ export class Graphics {
     this._steps = shadowSteps(this.light.dir);
     this._frame = 0;
     this._texel = (2 * SHADOW.radius) / SHADOW.size;
-    if (renderer) renderer.shadowMap.type = THREE.BasicShadowMap; // 읽기는 nwSun(lighting.js)이 직접 한다
-    this.suns.forEach((sun, i) => { this.uniforms['uNwShadow' + i].value = sun.shadow.map?.depthTexture ?? null; this.uniforms.uNwShadowM.value[i] = sun.shadow.matrix; });
+    this.casters = []; // 땅 말고 그림자를 드리우는 것들(buildings.js가 채운다)
+    this.painter = renderer ? new ShadowPainter(renderer, () => shadowTarget(renderer), { radius: SHADOW.radius, depth: SHADOW.depth, up: UP_Z }) : null;
+    if (renderer) this._slots.forEach((s, i) => { s.map = shadowTarget(renderer); this.uniforms['uNwShadow' + i].value = s.map.depthTexture; });
     this.mirror = renderer ? new Mirror(renderer, atlas, this.uniforms) : null;
 
     // 조명 재질 생성기(고화질일 때만 공개). 캐릭터·손도 같은 빛을 받도록 이것으로 재질을 만든다.
@@ -329,7 +320,6 @@ export class Graphics {
     this.litFactory = hq ? this._makeLit : null;
     if (!hq) { this.handView = null; this.lightAt = null; }
     if (this.renderer) {
-      this.renderer.shadowMap.enabled = hq;
       this.renderer.toneMapping = hq ? (TONE_MAPPINGS[TONE.mapping] ?? THREE.NoToneMapping) : THREE.NoToneMapping;
       this.renderer.toneMappingExposure = hq ? TONE.exposure : 1;
     }
@@ -423,6 +413,7 @@ export class Graphics {
       if (dt > 0) { _d.subVectors(p, this._was).divideScalar(dt); if (_d.length() > 120) this._pace.set(0, 0, 0); else this._pace.lerp(_d, Math.min(1, dt * 6)); }
       this._was.copy(p); this._wasAt = now;
     }
+    if (this.painter?.job && !this._slots.some((s) => s.dirty)) { this.painter.step(); return; } // 그리던 지도부터 마저 그린다
     const due = [];
     for (let i = 0; i < 2; i++) {
       const s = this._slots[i];
@@ -443,9 +434,11 @@ export class Graphics {
       sun.position.copy(sun.target.position).addScaledVector(s.dir, SHADOW.depth);
       s.center.copy(sun.target.position);
       s.axes = this._axes(s); s.frame = this._frame; s.urgent = s.dirty = s.stale = s.close = false;
-      sun.shadow.needsUpdate = true;
+      if (!world || !this.painter) continue;
+      const list = []; for (const ch of world.chunks.values()) if (ch.mesh && this._inShadow(s.axes, ch.mesh.geometry.boundingBox)) list.push(ch.mesh);
+      for (const m of this.casters) if (m.visible && this._inShadow(s.axes, m.geometry.boundingBox)) list.push(m);
+      this.painter.begin(sun.position, sun.target.position, list, (map, matrix) => { const old = s.map; s.map = map; this.uniforms['uNwShadow' + i].value = map.depthTexture; this.uniforms.uNwShadowM.value[i].copy(matrix); return old; }, fresh.length > 0);
     }
-    if (world) this._cullCasters(world, pick.map((i) => this._slots[i]));
   }
 
   // 플레이어가 맵 중심에서 빛 방향에 수직으로 떨어진 거리
@@ -454,12 +447,7 @@ export class Graphics {
     return _d.addScaledVector(s.dir, -_d.dot(s.dir)).length();
   }
 
-  // 그림자 맵에 그릴 지형만 고른다: 청크 상자를 빛 좌표로 옮겨 그림자 카메라 사각형(±radius)과 겹치는지 본다.
-  // three.js는 경계 구로 거르는데 높이 128 청크의 경계 구는 반지름이 커서, 거르지 않으면 거의 모든 청크가 그림자 패스에 들어간다.
-  // 이번 프레임에 다시 그리는 맵(slots)의 사각형 중 하나라도 겹치면 그린다.
-  _cullCasters(world, slots) {
-    for (const ch of world.chunks.values()) if (ch.mesh) ch.mesh.castShadow = slots.some((s) => this._inShadow(s.axes, ch.mesh.geometry.boundingBox));
-  }
+  // 그림자 맵에는 상자가 그림자 카메라 사각형(±radius)과 겹치는 것만 그린다(_inShadow). 높은 청크는 경계 구가 너무 커서 상자로 거른다.
   // 그림자 카메라의 가로·세로 축과 그 축에서 잰 중심
   _axes({ dir, center }) {
     const x = new THREE.Vector3().crossVectors(UP_Z, dir).normalize(), y = new THREE.Vector3().crossVectors(dir, x);
@@ -474,17 +462,15 @@ export class Graphics {
   }
 
   // 화면 밖의 청크는 그리지 않는다. three.js는 경계 구로 거르는데 높은 청크는 구가 커서 등 뒤의 것도 남는다.
-  // 그림자 맵을 다시 그리는 프레임에는 그림자를 드리우는 청크를 남긴다.
   _cullChunks(world, camera) {
     if (!world || !camera) return;
     camera.updateMatrix(); // 카메라는 장면 바로 아래에 있어 matrix가 곧 세계 행렬이다
     _frustum.setFromProjectionMatrix(_view.multiplyMatrices(camera.projectionMatrix, _inverse.copy(camera.matrix).invert()));
-    const casting = this.quality === 'high' && !this.indoor && this.suns.some((s) => s.shadow.needsUpdate);
     const early = this._early ??= new Early(); early.begin();
     for (const ch of world.chunks.values()) {
       const m = ch.mesh, t = ch.tmesh;
       // 가까운 청크부터 그리면 뒤에 가려질 곳의 비싼 색 계산을 건너뛴다. 청크는 모두 원점에 있어 three.js가 스스로 차례를 모른다.
-      if (m) { m.visible = casting && m.castShadow || _frustum.intersectsBox(m.geometry.boundingBox); m.renderOrder = 1 + Math.round(Math.hypot((ch.cx + .5) * CHUNK - camera.position.x, (ch.cz + .5) * CHUNK - camera.position.z)); early.look(m, m.renderOrder); }
+      if (m) { m.visible = _frustum.intersectsBox(m.geometry.boundingBox); m.renderOrder = 1 + Math.round(Math.hypot((ch.cx + .5) * CHUNK - camera.position.x, (ch.cz + .5) * CHUNK - camera.position.z)); early.look(m, m.renderOrder); }
       if (t) t.visible = _frustum.intersectsBox(t.geometry.boundingBox);
     }
     early.end();
