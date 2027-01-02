@@ -53,6 +53,8 @@ import { TOWER_DUNGEON as TOWER,HQ_DUNGEON as HQ,ORB_DUNGEONS,orbs,gateAt } from
 import { ENDINGS,pendingStory } from '../shared/story.js';
 import { StoryView } from './story-view.js';
 import { Cinema } from './cinema.js';
+import { Pilot,ChaseCam,VIEWS } from './third-person.js';
+import { HeroView } from './hero-view.js';
 const $=id=>document.getElementById(id),KEY='nd-world-v1-token',NICK='nd-world-v1-name';
 const read=k=>{try{return localStorage.getItem(k);}catch{return null;}},save=(k,v)=>{try{localStorage.setItem(k,v);}catch{}};
 // The replacement starts fresh; remove only the retired dungeon's browser records.
@@ -70,6 +72,10 @@ gfx.attach(world);const spawn=world.findSpawn();player.setPosition(spawn.x,spawn
 const visuals=new CombatModels({scene,camera,world,library});
 const audio=new GameAudio({store:(()=>{try{return localStorage;}catch{return null;}})()}),effects=new Effects({scene,camera,layer:$('floats'),vignette:$('hurt-edge'),banner:$('banner')});
 const music=new Music(audio);
+// 3인칭: pilot은 키를 몸의 방향으로 바꾸고, chase는 카메라를, hero는 내 몸을 맡는다
+const pilot=new Pilot(),chase=new ChaseCam(camera,(x,y,z)=>isSolid(world.getBlock(x,y,z)),(()=>{try{return localStorage;}catch{return null;}})()),hero=new HeroView({scene,library,world});
+const steer=input=>pilot.step(STEP,player,input,{first:chase.view==='first',tilt:touching?touch.tilt:null,list,weapon:self?.progress.weapon,free:!crashView});
+const lookBy=(dx,dy)=>{chase.looked=performance.now();player.look(dx,dy);player.yaw=wrapYaw(player.yaw);if(!chase.inner(player))player.pitch=Math.max(-1.3,Math.min(.95,player.pitch));};
 // 멀리서 쏘거나 돌진하는 공격은 더 먼 곳에서도 경고음을 낸다.
 visuals.onWindup=m=>{if(m.boss||Math.hypot(m.x-player.pos.x,m.z-player.pos.z)<(m.tele?12:5))audio.play('warn');};
 visuals.onLand=(m,tele)=>landing({effects,audio,player},m,tele);
@@ -79,10 +85,10 @@ avatars.eye=camera.position;const places=new Places({scene,world,gfx,camera,libr
 canvas.addEventListener('webglcontextrestored',()=>places.buildings.again());
 const meadow=new Meadow({scene,world,gfx}),rain=new Rain(scene),farSea=new FarSea(scene);
 const traffic=new Traffic({scene,world,gfx,library,onTalk:(text,x,y,z)=>effects.label(text,x,y,z,'talk',3),onSound:(...a)=>audio.play(...a)});
-if(gfx.mirror){gfx.mirror.city=places.buildings;gfx.mirror.actors=()=>{const v=rides.now;return [...traffic.solids,...(v&&v.root.visible?[v.body,v.spin]:[])];};}
-// 탈것 화면에서 쓰는 값: s는 그림에 넘기는 상태, back은 카메라가 물러난 거리, y는 턱을 넘을 때 부드럽게 따라가는 높이, turn은 직전 기차 방향
+if(gfx.mirror){gfx.mirror.city=places.buildings;gfx.mirror.actors=()=>{const v=rides.now;return [...traffic.solids,...hero.meshes,...(v&&v.root.visible?[v.body,v.spin]:[])];};}
+// 탈것 화면에서 쓰는 값: s는 그림에 넘기는 상태, y는 턱을 넘을 때 부드럽게 따라가는 높이, turn은 직전 기차 방향
 const lineGuide=new LineGuide($('line'));
-const rideView={pass:0,s:{kind:'',x:0,y:0,z:0,heading:0,speed:0,turn:0,climb:0,boost:false,grounded:true,appearance:null,time:0},back:0,y:null,turn:null,stop:0};
+const rideView={pass:0,s:{kind:'',x:0,y:0,z:0,heading:0,speed:0,turn:0,climb:0,boost:false,grounded:true,appearance:null,time:0},y:null,turn:null,stop:0};
 // 아이폰은 손가락을 뗄 때만 소리를 켤 수 있다
 for(const type of ['pointerdown','keydown','touchend','click'])window.addEventListener(type,()=>audio.unlock(),{capture:true});
 for(const type of ['gesturestart','dblclick'])document.addEventListener(type,e=>e.preventDefault()); // 아이폰이 화면을 확대하지 않게 한다
@@ -123,7 +129,7 @@ function tellStory(now){
 }
 // 창을 열기 전에 게임을 조작하고 있었으면 창을 닫은 뒤 바로 이어서 조작한다. 브라우저가 막으면 쉬는 화면이 남는다.
 function resumeLock(){if(!relock||state!=='play'||story.open||travel.open||shop.open||quests.open||$('inventory').open||!(self?.hp>0))return;relock=false;if(dragMode){locked=true;syncPause();}else try{canvas.requestPointerLock()?.catch(()=>{});}catch{}}
-function freeze(){touch.release();keys={...EMPTY};lookKeys.clear();if(socket?.connected&&self){const m={seq:++seq,yaw:player.yaw,pitch:player.pitch,keys:{...keys}};socket.emit('input',m);pending.push(m);}}
+function freeze(){touch.release();keys={...EMPTY};lookKeys.clear();if(socket?.connected&&self){const go=steer({...EMPTY}),m={seq:++seq,yaw:go.yaw,pitch:player.pitch,keys:go.keys};socket.emit('input',m);pending.push(m);}}
 // 탈것 사고: 부서지는 모습을 잠깐 보여 준 뒤 게임 오버 화면을 띄운다.
 let crashes=0,crashView=null,crashAsk=0;
 function smash(){
@@ -141,14 +147,14 @@ function apply(s){
   const before=lastSnapshot?.self;s=mergeSnapshot(lastSnapshot,s);lastSnapshot=s;
   self=s.self;list=s.monsters;library.zeroLook=self.progress.appearance;const moved=arrive(before,self);react(before,self);
   const was={...player.pos},yaw=moved??player.yaw,pitch=moved===null?player.pitch:0;player.restore(self.body);player.yaw=yaw;player.pitch=pitch;
-  pending=pending.filter(m=>m.seq>self.ack);for(const m of pending){player.yaw=m.yaw;player.pitch=m.pitch;player.update(STEP,m.keys,world);confine(player,self.place);}player.yaw=yaw;player.pitch=pitch;
+  pending=pending.filter(m=>m.seq>self.ack);for(const m of pending){player.yaw=m.yaw;player.pitch=m.pitch;player.update(STEP,m.keys,world);confine(player,self.place);}player.yaw=yaw;player.pitch=pitch;if(moved!==null){pilot.reset(yaw);chase.snap();}
   if(Math.hypot(player.pos.x-was.x,player.pos.y-was.y,player.pos.z-was.z)>2)prev=null;
   const ids=new Set(s.players.map(p=>p.id));for(const id of avatars.map.keys())if(!ids.has(id))avatars.remove(id);
   for(const p of s.players){if(!avatars.map.has(p.id))avatars.add(p);}avatars.applyTick(s.players);
   if((self.crashes??0)>crashes){crashes=self.crashes;hurt=self.hurts;smash();}
-  if(self.hurts>hurt){hurt=self.hurts;effects.hurt();audio.play(self.hp>0?'hurt':'death');}
+  if(self.hurts>hurt){hurt=self.hurts;hero.hurt();effects.hurt();audio.play(self.hp>0?'hurt':'death');}
   if(crashView&&self.hp>0){crashView=null;rides.clear();}
-  if(self.swings>lastSwings){lastSwings=self.swings;const weapon=self.progress.weapon;swingLength=Math.min(SWING_TIME[weapon],self.progress.interval*.9);swingTime=swingLength;const {step=0,heavy=false}=self.strike??{};if(heavy)swingLength=swingTime=swingLength*1.25;audio.play({axe:'cleave',spear:'thrust',hammer:'heave'}[weapon]??'swing');if(heavy)audio.play('charged');visuals.swingArc(weapon,step,heavy);}
+  if(self.swings>lastSwings){lastSwings=self.swings;const weapon=self.progress.weapon;swingLength=Math.min(SWING_TIME[weapon],self.progress.interval*.9);swingTime=swingLength;const {step=0,heavy=false}=self.strike??{};if(heavy)swingLength=swingTime=swingLength*1.25;audio.play({axe:'cleave',spear:'thrust',hammer:'heave'}[weapon]??'swing');if(heavy)audio.play('charged');visuals.swingArc(weapon,step,heavy);hero.strike(weapon,step,heavy);}
   if(self.evades>evades){evades=self.evades;audio.play('evade');message('피했어요! 다음 공격은 바로 모아치기예요.');}
   if(self.charge>=1&&!ready)audio.play('full');ready=self.charge>=1;
   if(self.hp<=0&&locked){locked=false;freeze();document.exitPointerLock();}
@@ -271,7 +277,7 @@ const nearShop=()=>self&&self.hp>0&&self.place.k==='field'?shopNear(player.pos,s
 const nearGate=()=>self&&self.hp>0&&self.place.k==='field'?gateAt(player.pos,self.place.region):0; // 던전 번호. 없으면 0
 // 아직 들어갈 수 없는 던전이면 그 까닭을 준다
 const shutWhy=id=>id===TOWER&&self.progress.cleared<REGIONS.length?'던전 여섯 곳을 모두 깨면 열려요.':id===HQ&&self.progress.seen2<6?orbs(self.progress.done)<3?'수호 구슬 셋을 모으면 열려요.':'이야기를 조금 더 보면 열려요.':'';
-const GUN_HELP='공격을 누르면 바다 몬스터에게 포를 쏴요.',CALL_HELP={bike:'마우스로 방향을 바꾸고 Space로 뛰어요.',car:'Space로 올라가고 C로 내려가요.',boat:'물 위를 달려요. '+GUN_HELP,sub:'Space로 떠오르고 C로 가라앉아요. '+GUN_HELP};
+const GUN_HELP='공격을 누르면 바다 몬스터에게 포를 쏴요.',CALL_HELP={bike:'W로 달리고 A, D로 방향을 바꿔요. Space로 뛰어요.',car:'W로 달리고 A, D로 방향을 바꿔요. Space로 올라가고 C로 내려가요.',boat:'W로 달리고 A, D로 방향을 바꿔요. '+GUN_HELP,sub:'Space로 떠오르고 C로 가라앉아요. '+GUN_HELP};
 function openTravel(show){if(!self||self.hp<=0||state!=='play')return;relock=locked;freeze();locked=false;document.exitPointerLock();show();$('pause').hidden=true;}
 // 탈것을 부르거나, 이미 타고 있으면 내린다.
 // 내 발소리, 점프, 착지. 걷거나 달린 거리를 재서 걸음마다 울린다.
@@ -281,7 +287,7 @@ function footsteps(dt){
   if(walking&&d<3){if(ground){feet.far+=d;if(feet.far>(d/dt>5?2.1:1.6)){feet.far=0;audio.play('step',.8);}}if(feet.ground&&!ground&&player.vel.y>2)audio.play('jump');if(ground&&!feet.ground&&feet.fall<-4)audio.play('land',Math.min(1,-feet.fall/14));}
   if(!ground)feet.fall=player.vel.y;else feet.fall=0;feet.x=p.x;feet.z=p.z;feet.ground=ground;
 }
-function callRide(kind){if(!self||self.hp<=0||state!=='play')return;const off=player.ride===kind,p=self.progress;if(!off&&!p.freeRides&&!p.rides[kind].length){audio.play('refuse');message(`${josa(RIDES[kind].name,'은','는')} 도시의 제트 모터스에서 살 수 있어요.`);return;}action('ride',off?'':kind,()=>{audio.play(off?'unride':'ride');if(!off)message(touching?'화면을 밀어 방향을 바꿔요.'+(WATERCRAFT.includes(kind)?' '+GUN_HELP:''):CALL_HELP[kind]);});}
+function callRide(kind){if(!self||self.hp<=0||state!=='play')return;const off=player.ride===kind,p=self.progress;if(!off&&!p.freeRides&&!p.rides[kind].length){audio.play('refuse');message(`${josa(RIDES[kind].name,'은','는')} 도시의 제트 모터스에서 살 수 있어요.`);return;}action('ride',off?'':kind,()=>{audio.play(off?'unride':'ride');if(!off)message(touching?'스틱으로 달리고 방향도 바꿔요.'+(WATERCRAFT.includes(kind)?' '+GUN_HELP:''):CALL_HELP[kind]);});}
 for(const k of RIDE_KINDS)$('call-'+k).onclick=()=>callRide(k);$('open-quests').onclick=()=>openTravel(()=>quests.show(self));
 // F로 할 수 있는 기차 일. 던전 문과 가게가 먼저다.
 function trip(){
@@ -297,11 +303,11 @@ $('volume').value=audio.volume;$('volume-val').textContent=audio.volume;$('volum
 $('settings').addEventListener('close',()=>{settings.resetGuard();syncPause();});
 // 손가락 조작. 손가락만 있는 기기면 처음부터, 둘 다 되는 기기면 화면을 처음 만질 때 켠다.
 const press=code=>document.dispatchEvent(new KeyboardEvent('keydown',{code,bubbles:true}));
-const touch=new Touch({root:$('hud'),onKey(name,on){if(on&&(!locked||!(self?.hp>0)))return;keys[name]=on;},onLook(dx,dy){if(locked){player.look(dx,dy);player.yaw=wrapYaw(player.yaw);}},onMenu(){locked=false;freeze();syncPause();}});
+const touch=new Touch({root:$('hud'),onKey(name,on){if(on&&(!locked||!(self?.hp>0)))return;keys[name]=on;},onLook(dx,dy){if(locked)lookBy(dx,dy);},onView:()=>nextView(),onMenu(){locked=false;freeze();syncPause();}});
 let touching=false;
 function useTouch(){
   if(touching)return;touching=true;document.body.classList.add('touch-on');
-  $('controls').innerHTML=[['왼쪽 아래를 밀기','움직이기. 끝까지 밀면 달리기'],['빈 곳을 밀기','둘러보기'],['공격','누르고 있으면 계속 공격'],['모아치기','꾹 눌렀다 놓기'],['대시','공격 피하기'],['무기 그림','누를 때마다 다음 무기'],['가운데 글','던전, 가게, 기차에서 누르기']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
+  $('controls').innerHTML=[['왼쪽 아래를 밀기','움직이기. 끝까지 밀면 달리기'],['빈 곳을 밀기','둘러보기'],['시점','3인칭과 1인칭 바꾸기'],['공격','누르고 있으면 계속 공격'],['모아치기','꾹 눌렀다 놓기'],['대시','공격 피하기'],['무기 그림','누를 때마다 다음 무기'],['가운데 글','던전, 가게, 기차에서 누르기']].map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join('');
 }
 // 넓게 보이게 전체 화면으로 바꾸고 가로로 돌린다. 아이폰처럼 안 되는 기기에서는 그대로 한다.
 function fullscreen(){const el=document.documentElement;if(document.fullscreenElement||!el.requestFullscreen||new URLSearchParams(location.search).has('touch'))return;try{el.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation?.lock?.('landscape')).catch(()=>{});}catch{}}
@@ -321,6 +327,8 @@ if(navigator.serviceWorker&&(location.protocol==='https:'||new URLSearchParams(l
 }window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')useTouch();},{capture:true});
 $('prompt').addEventListener('click',()=>press('KeyF'));
 $('touch-look').value=touch.speed;$('touch-look').addEventListener('input',e=>touch.setSpeed(Number(e.target.value)));
+function setView(v){chase.set(v);$('view').value=v;if(state==='play')message(VIEWS.find(([id])=>id===v)[1]+' 시점');}
+const nextView=()=>{chase.next();setView(chase.view);};$('view').value=chase.view;$('view').addEventListener('change',e=>setView(e.target.value));
 const keyMap={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',Space:'jump',ShiftLeft:'sprint',ShiftRight:'sprint',KeyR:'charge',KeyC:'dash'};
 document.addEventListener('keydown',e=>{
   if(state!=='play'||entry.editing||$('settings').open||e.target instanceof HTMLInputElement||e.target instanceof HTMLSelectElement)return;
@@ -335,25 +343,26 @@ document.addEventListener('keydown',e=>{
   if(travel.open||shop.open)return;
   if(e.code==='KeyE'&&!e.repeat){e.preventDefault();if($('inventory').open)$('inventory').close();else inventory();return;}
   if(!locked||self?.hp<=0)return;
-  if(e.code.startsWith('Arrow')){e.preventDefault();lookKeys.add(e.code);}
+  if(e.code.startsWith('Arrow')){chase.looked=performance.now();e.preventDefault();lookKeys.add(e.code);}
   if(keyMap[e.code]){e.preventDefault();keys[keyMap[e.code]]=true;}
-  if(!e.repeat){const slot=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code);if(slot>=0)equip(WEAPONS[slot]);if(e.code==='KeyQ')action('potion');if(e.code==='KeyV')callRide('bike');if(e.code==='KeyG')callRide('car');if(e.code==='KeyB')callRide('boat');if(e.code==='KeyN')callRide('sub');}
+  if(!e.repeat){const slot=['Digit1','Digit2','Digit3','Digit4'].indexOf(e.code);if(slot>=0)equip(WEAPONS[slot]);if(e.code==='KeyQ')action('potion');if(e.code==='KeyV')callRide('bike');if(e.code==='KeyG')callRide('car');if(e.code==='KeyB')callRide('boat');if(e.code==='KeyN')callRide('sub');if(e.code==='KeyX')nextView();}
 });
 document.addEventListener('keyup',e=>{if(keyMap[e.code])keys[keyMap[e.code]]=false;lookKeys.delete(e.code);});
 canvas.addEventListener('mousedown',e=>{if(touching&&!e.movementX&&e.sourceCapabilities?.firesTouchEvents)return;if(!locked){capture();return;}if(e.button===0)keys.attack=true;if(e.button===2){if(dragMode)dragging=true;else keys.charge=true;}});
 window.addEventListener('mouseup',e=>{if(e.button===0)keys.attack=false;if(e.button===2){keys.charge=false;dragging=false;}});canvas.addEventListener('contextmenu',e=>e.preventDefault());
-document.addEventListener('mousemove',e=>{if(locked&&(!dragMode||dragging)){player.look(e.movementX,e.movementY);player.yaw=wrapYaw(player.yaw);}});
+document.addEventListener('mousemove',e=>{if(locked&&(!dragMode||dragging))lookBy(e.movementX,e.movementY);});
+let rolledAt=0;canvas.addEventListener('wheel',e=>{e.preventDefault();const now=performance.now();if(!locked||now-rolledAt<260||Math.abs(e.deltaY)<4)return;const order=['first','near','far'],i=order.indexOf(chase.view),to=order[Math.max(0,Math.min(2,i+Math.sign(e.deltaY)))];if(to===chase.view)return;rolledAt=now;setView(to);},{passive:false});
 window.addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
 let loadAt=0,aim=null,cityNews=null;
 function drawHud(){if(!self)return;hud.draw(self);{const v=self.place.k==='field'&&!player.ride&&venueAt(player.pos);$('zone').textContent=v?v.name:placeName(self);}travel.update(self);{const pin=quests.pinned(self.progress);goal=objective(self,list,pin&&self.place.k==='field'?favorGoal(pin,self.progress,player.pos):null);}aim=goal.target??null;quests.card(goal,aim?bearing(player.pos,0,aim).distance:null);if(quests.open)quests.draw(self);
   shore=self.hp>0&&self.place.k==='field'&&!player.ride&&player.pos.y<72&&!!waterNear(player,world);$('arrow').hidden=!aim;const boss=list.find(m=>(m.boss||m.big)&&m.engaged&&m.hp>0);$('boss').hidden=!boss;lineGuide.update(player,player.clock,!!boss||self.city.event==='race'||self.place.k!=='field');if(boss){$('boss-name').textContent=boss.name;$('boss-hp').max=boss.maxHp;$('boss-hp').value=boss.hp;}const gate=nearGate(),room=gate?null:nearSpot(),store=gate||room?null:nearShop(),go=gate||store||room?null:trip(),can=gate||room||store||go;$('prompt').hidden=!(can&&locked);if(can)$('prompt').innerHTML=`${touching?'':'<kbd>F</kbd> '}${gate?dungeonOf(gate).name+(shutWhy(gate)?' (잠김)':' 들어가기'):room?room.text:store?store.name+' 구경하기':go.text}`;drawRide();if(shop.open)shop.draw(self);if(self.error!==lastStatus){lastStatus=self.error;message(self.error,true);}}
-const RIDE_HELP={bike:'Shift 빠르게, Space 뛰기, V 내리기',car:'Space 위로, C 아래로, Shift 빠르게, G 내리기',boat:'Shift 빠르게, 공격 포 쏘기, B 내리기',sub:'Space 위로, C 아래로, Shift 빠르게, 공격 포 쏘기, N 내리기',train:'안을 걸어 다닐 수 있어요'};
+const RIDE_HELP={bike:'A, D 방향, Shift 빠르게, Space 뛰기, V 내리기',car:'A, D 방향, Space 위로, C 아래로, Shift 빠르게, G 내리기',boat:'A, D 방향, Shift 빠르게, 공격 포 쏘기, B 내리기',sub:'A, D 방향, Space 위로, C 아래로, Shift 빠르게, 공격 포 쏘기, N 내리기',train:'안을 걸어 다닐 수 있어요'};
 function drawRide(){
   const k=player.ride,p=self.progress;for(const id of RIDE_KINDS){const b=$('call-'+id),wet=WATERCRAFT.includes(id);b.classList.toggle('unowned',!p.freeRides&&!p.rides[id].length);b.setAttribute('aria-pressed',String(k===id));if(wet)b.hidden=!(shore||k===id);}$('hud').classList.toggle('riding',!!k);$('ride').hidden=!k||passing(k);if(!k||passing(k)){rideView.stop=0;return;}
   $('ride-speed').textContent=Math.round(Math.abs(player.speed)*9);$('ride').style.setProperty('--go',Math.min(1,Math.abs(player.speed)/(RIDES[k]?.grades.at(-1).boost??30)).toFixed(2));$('ride-name').textContent=rideSpec(player)?.name??LINES[trainAt(player.clock,player.train).line].name;$('ride-help').textContent=touching?(k==='train'?RIDE_HELP.train:'끝까지 밀면 빠르게'):RIDE_HELP[k];
   if(k==='train'){const at=trainAt(player.clock,player.train).station;if(at&&at!==rideView.stop){audio.play('arrive');const q=STATIONS.find(q=>q.id===at),other=STATIONS.find(o=>o.id===q.transfer);message(`${q.name}역이에요. F를 눌러 내릴 수 있어요.`+(other?` ${LINES[other.line].name}으로 갈아탈 수 있어요.`:''));}rideView.stop=at;}
 }
-// 오토바이와 하늘 차는 뒤에서 따라가며 보고(3인칭), 기차 안에서는 눈으로 본다(1인칭).
+// 기차와 탈것을 그린다. 카메라 자리는 third-person.js의 ChaseCam이 정한다.
 function rideCamera(dt,mix,now){
   const k=player.ride,out=!!RIDES[k],wet=WATERCRAFT.includes(k),s=rideView.s,clock=player.clock-1+mix;
   trains.update(clock,camera.position,k==='train'?player.train:-1,passDoors(player));if(passing(k)&&player.v!==rideView.pass&&(player.v===3||player.v===1))audio.play('switch');rideView.pass=player.v;
@@ -363,12 +372,13 @@ function rideCamera(dt,mix,now){
   s.kind=out?k:'';s.grade=player.grade;s.pick=self.progress.pick;s.shore=shore||openSea(player.pos);s.time=now/1000;s.appearance=self.progress.appearance;if(out){s.x=eye.x;s.y=rideView.y;s.z=eye.z;s.heading+=Math.atan2(Math.sin(player.heading-s.heading),Math.cos(player.heading-s.heading))*(1-Math.exp(-dt*25));s.speed=player.speed;s.turn=player.turn;s.climb=player.vel.y;s.boost=player.boost;s.grounded=player.onGround||eye.road;if(eye.road){const f=Math.sign(player.speed||1),dx=-Math.sin(player.heading)*f,dz=-Math.cos(player.heading)*f,a=paved(eye.x+dx,eye.z+dz,eye.y,1.2),b=paved(eye.x-dx,eye.z-dz,eye.y,1.2);s.climb=a&&b?(a.h-b.h)/2*Math.max(4,Math.abs(player.speed)):0;}}else s.heading=player.heading;
   if(out)rides.of(k,player.grade).repaint(PAINTS[self.progress.city.paint[k]??0][1]);
   rides.update(dt,s);audio.engine?.(state==='play'&&locked&&!passing(k)?k:'',Math.min(1,Math.abs(player.speed)/(rideSpec(player)?.boost??28)*(.9+player.grade*.05)),player.boost);
-  if(!out){rideView.back=0;return;}
+  if(!out)return;
   if(wet)spray(dt,s,k);else{const bike=k==='bike',hard=Math.abs(player.speed)>9?Math.max(0,Math.abs(player.turn)-.55)*1.6:0,stop=rides.brake>.5&&player.speed>7?.7:0;effects.drive(dt,{x:s.x,y:s.y,z:s.z,heading:s.heading,speed:player.speed,slide:bike?Math.min(1,Math.max(hard,stop)):0,boost:player.boost?1:0,tail:bike?1.05:2,ground:s.grounded});}
-  // 카메라와 탈것 사이에 벽이 있으면 앞으로 당긴다.
-  const d=player.dir(),big=player.grade===3,far=k==='car'?8.2:wet?big?12.5:9.6:5.6,x=eye.x,y=rideView.y+(k==='car'?2.3:k==='boat'?big?3.9:3.1:wet?2.4:2),z=eye.z;let room=far;
-  for(let q=.4;q<=far+.3;q+=.2)if(isSolid(world.getBlock(Math.floor(x-d.x*q),Math.floor(y-d.y*q),Math.floor(z-d.z*q)))){room=Math.max(.6,q-.45);break;}
-  rideView.back=room<rideView.back?room:rideView.back+(room-rideView.back)*(1-Math.exp(-dt*6));camera.position.set(x-d.x*rideView.back,y-d.y*rideView.back,z-d.z*rideView.back);
+}
+// 3인칭에서 보이는 내 몸. 탈것을 타거나, 눈으로 보거나, 카메라가 몸에 닿을 만큼 가까우면 감춘다.
+function drawHero(dt){
+  const on=self&&state!=='entry'&&!player.ride&&!crashView&&!(self.hp<=0&&self.crash)&&!cinema.playing&&chase.back>.72;$('hud').classList.toggle('third',!chase.inner(player));if(!on){hero.hide();visuals.holdSlash(null);return;}
+  const top=player._waterTop(world);hero.update(dt,{x:eye.x,y:eye.y+(eye.lag??0),z:eye.z,face:pilot.face,vx:player.vel.x,vz:player.vel.z,vy:player.vel.y,ground:player.onGround,slip:player.slipping,hp:self.hp,charge:self.charge??0,water:top>-Infinity?top:null,yaw:player.yaw,pitch:player.pitch,fight:pilot.fight>0,far:chase.back,progress:self.progress});visuals.holdSlash(hero.root);
 }
 // 배가 가르는 물보라와 잠수정의 물방울
 let foam=0;
@@ -379,12 +389,13 @@ function spray(dt,s,k){
     else{const bow=Math.random()<.55,f=bow?1.9:-2.3,w=bow?.55:.7,x=s.x+fx*f+fz*a*-w,z=s.z+fz*f-fx*a*-w;effects.bit(Math.random()<.8?'drop':'smoke',x,63.1,z,{vx:-fz*a*(1.4+v*.1)+fx*v*.3,vy:1.1+v*.07,vz:fx*a*(1.4+v*.1)+fz*v*.3,size:.1+v*.004,life:.5,color:0xeefaff,alpha:.7});}}
 }
 function drawMonsters(dt){
-  visuals.update(list,dt,player);visuals.friends(self?.allies??[],dt);const reach=player.ride?50:10;
-  let target=null,best=Infinity;const dir=player.dir(),o=player.eyePos();
+  visuals.update(list,dt,player);visuals.friends(self?.allies??[],dt,hero.root.visible?{x:eye.x,z:eye.z,yaw:pilot.face}:null);const reach=(player.ride?50:10)+chase.back,foe=pilot.foe;
+  let target=null,best=Infinity;const dir=player.dir(),o=camera.position;
   for(const m of list){if(m.hp<=0||m.boss&&!m.sea)continue;const p=visuals.monsters.get(m.id)?.position||m;
     const dx=p.x-o.x,dy=p.y+m.height*.65-o.y,dz=p.z-o.z,d=Math.hypot(dx,dy,dz);
     if(d<reach&&d<best&&(dx*dir.x+dy*dir.y+dz*dir.z)/d>.97){target=m;best=d;}
   }
+  if(foe){const m=list.find(m=>m.id===foe.id);if(m?.hp>0&&!m.boss)target=m;}
   hud.target(target,self?.progress.level??1);
 }
 // 처음 그리는 물건이 있으면 그 순간 셰이더를 만드느라 화면이 멈칫한다. 불러오는 화면 뒤에서 숨은 것까지 모두 한 번 그려 둔다.
@@ -409,7 +420,7 @@ function frame(now){requestAnimationFrame(frame);const raw=(now-last)/1000,dt=Ma
     $('load-progress').value=ready/25*100;
     loadAt||=now;if(world.centerReady(2)&&(places.buildings.built(player.pos)||now-loadAt>5000)&&warm()){state='play';loadAt=0;settings.resetGuard();$('loading').hidden=true;$('hud').hidden=false;greeting?.();greeting=null;syncPause();resumeLock();}
   }
-  if(state==='play'&&self){acc+=dt;let n=0;while(acc>=STEP&&n++<6){const input=locked&&self.hp>0&&world.centerReady(1)?{...keys}:{...EMPTY};const m={seq:++seq,yaw:player.yaw,pitch:player.pitch,keys:input};socket.emit('input',m);pending.push(m);if(self.hp>0){prev={...player.pos};const sliding=player.slipping;player.update(STEP,input,world);if(player.slipping&&!sliding&&!player.ride){audio.play('dash');effects.burst(player.pos.x,player.pos.y+.2,player.pos.z,{count:7,color:[0xc9c4ba,0xe6e2da],speed:2,size:.3,life:.5,up:.5,alpha:.55});}confine(player,self.place);}acc-=STEP;}if(pending.length>120){pending=[];player.restore(self.body);message('연결이 느려 위치를 맞추고 있어요.');}
+  if(state==='play'&&self){acc+=dt;let n=0;while(acc>=STEP&&n++<6){const input=locked&&self.hp>0&&world.centerReady(1)?{...keys}:{...EMPTY};const go=steer(input),view=player.yaw,m={seq:++seq,yaw:go.yaw,pitch:player.pitch,keys:go.keys};socket.emit('input',m);pending.push(m);if(self.hp>0){prev={...player.pos};const sliding=player.slipping;player.yaw=go.yaw;player.update(STEP,go.keys,world);player.yaw=view;if(player.slipping&&!sliding&&!player.ride){audio.play('dash');effects.burst(player.pos.x,player.pos.y+.2,player.pos.z,{count:7,color:[0xc9c4ba,0xe6e2da],speed:2,size:.3,life:.5,up:.5,alpha:.55});}confine(player,self.place);}acc-=STEP;}if(pending.length>120){pending=[];player.restore(self.body);message('연결이 느려 위치를 맞추고 있어요.');}
     frameTimes.push(raw*1000);if(frameTimes.length>6000)frameTimes.shift();
   }else acc=0;
   // 물리는 1초에 60번, 화면은 그보다 자주 그려진다. 두 계산 자리 사이를 이어 그려야 카메라가 멈칫거리지 않는다.
@@ -418,9 +429,8 @@ function frame(now){requestAnimationFrame(frame);const raw=(now-last)/1000,dt=Ma
   {const raw=eye.y;eye.road=false;if(self?.place.k==='field'&&player.ride!=='train'){eye.y=lift(eye.x,raw,eye.z);const p=paved(eye.x,eye.z,eye.y,1);eye.road=!!p&&p.out<.5&&eye.y<=p.h+.05;}}
   // 걸어서 턱을 오르내린 만큼은 눈높이가 천천히 따라간다.
   {const jump=eye.y-(eye.last??eye.y);eye.last=eye.y;eye.lag=(eye.lag??0)*Math.exp(-dt*13);if(!player.ride&&player.onGround&&Math.abs(jump)>.25&&Math.abs(jump)<1.6)eye.lag=Math.max(-1.2,Math.min(1.2,eye.lag-jump));else if(player.ride||Math.abs(jump)>=1.6)eye.lag=0;}
-  const wide=72+(reducedMotion()?0:player.slipping?7:player.ride&&player.ride!=='train'?Math.min(14,Math.abs(player.speed)*.5):0);if(Math.abs(camera.fov-wide)>.05){camera.fov+=(wide-camera.fov)*(1-Math.exp(-dt*12));camera.updateProjectionMatrix();}
-  camera.position.set(eye.x,eye.y+1.62+(eye.lag??0),eye.z);if(self)rideCamera(dt,mix,now);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');if(crashView)crashCamera(dt);effects.applyShake(camera,dt);dive();quests.point(state==='play'&&self?.place.k==='field'?aim:null,eye,now/1000);settings.update(raw,dt,state==='play'&&!entry.editing);avatars.update(dt,gfx.lightAt,(x,y,z)=>world.floorBelow(x,y,z));drawMonsters(dt);effects.sun.copy(world.matOpaque.color);effects.update(dt,innerWidth,innerHeight);places.update(dt,self?.place,camera.position);farSea.update(camera,world.matTransparent.color,self?.place.k==='field'&&!sunk&&gfx.quality==='basic');meadow.update(dt,camera.position,player.pos,1-ink.pace.level/3);rain.update(dt,camera,gfx,world,1-ink.pace.level/4);audio.rain?.(state==='play'?rain.amount*(.35+.65*rain.open):0);places.light?.life.update(dt,now/1000,self,player,eye);traffic.update(dt,{on:self?.place.k==='field'&&(state==='play'||state==='loading'&&world.centerReady(2)),run:state==='play'&&locked,pos:player.pos,riding:!!player.ride,train:player.ride==='train'?player.train:-1,clock:player.clock-1+mix,eye:camera});if(self?.hp>0&&locked&&RIDES[player.ride]&&now>crashAsk){const p={x:player.pos.x,y:player.pos.y,z:player.pos.z,heading:player.heading,speed:player.speed,kind:player.ride,grade:player.grade};const t=traffic.hit(p);if(t?.hard||!t&&Math.abs(p.speed)>=carCrashAt(rideSpec(player))&&places.hit(p)){crashAsk=now+1000;action('crash');}else if(t){crashAsk=now+350;action('bump');player.speed*=.55;audio.play('land');effects.shake(.8);effects.burst(p.x-Math.sin(p.heading),p.y+.7,p.z-Math.cos(p.heading),{count:14,color:[0xffc04a,0xfff0b8],speed:4.5,size:.035,life:.4,up:2.2,kind:'spark'});}}audio.around?.(traffic.near);footsteps(dt);if(aim)$('arrow').style.transform=`rotate(${(-bearing(player.pos,player.yaw,aim).angle).toFixed(3)}rad)`;const held=Math.min(hitStop,dt);hitStop-=held;swingTime=Math.max(0,swingTime-(dt-held*.75));const charge=self?.ready?1:self?.charge??0;visuals.updateWeapon(self,state==='play'&&self?.hp>0&&!player.ride,swingTime/swingLength,charge,dt,player);hud.moves(charge,1-player.dashWait/DASH_WAIT);if(touching)touch.update(player.ride||'',charge,1-player.dashWait/DASH_WAIT);
-  story.update(dt);$('hud').classList.toggle('film',cinema.playing);if(cinema.playing)cinema.render(dt,innerWidth/innerHeight,renderer.domElement.height);else ink.render(scene,camera);entry.render(dt);samples.push(raw);if(samples.length>60)samples.shift();if(self&&state==='play'&&now-lastMini>(touching?110:66)){lastMini=now;travel.mini($('minimap'),self,player.pos,player.yaw,list,aim);}if(now-lastHud>200){lastHud=now;drawHud();tellStory(now);places.setTower(!!self&&self.progress.cleared>=REGIONS.length);places.setHq(!!self&&self.progress.seen2>=6);music.update(document.hidden?null:trackFor(state,self,music.name));$('fps').textContent=Math.round(samples.length/samples.reduce((a,b)=>a+b,0))+' fps';}
+  if(lookKeys.size)chase.looked=now;if(state==='play'&&locked)chase.follow(dt,player,pilot,now,touching);if(self)rideCamera(dt,mix,now);chase.place(dt,eye,player,{lag:eye.lag??0,aim:self?.charge??0,calm:reducedMotion(),height:RIDES[player.ride]&&rideView.y!==null?rideView.y:eye.y});drawHero(dt);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');if(crashView)crashCamera(dt);effects.applyShake(camera,dt);dive();quests.point(state==='play'&&self?.place.k==='field'?aim:null,eye,now/1000);settings.update(raw,dt,state==='play'&&!entry.editing);avatars.update(dt,gfx.lightAt,(x,y,z)=>world.floorBelow(x,y,z));drawMonsters(dt);effects.sun.copy(world.matOpaque.color);effects.update(dt,innerWidth,innerHeight);places.update(dt,self?.place,camera.position);farSea.update(camera,world.matTransparent.color,self?.place.k==='field'&&!sunk&&gfx.quality==='basic');meadow.update(dt,camera.position,player.pos,1-ink.pace.level/3);rain.update(dt,camera,gfx,world,1-ink.pace.level/4);audio.rain?.(state==='play'?rain.amount*(.35+.65*rain.open):0);places.light?.life.update(dt,now/1000,self,player,eye);traffic.update(dt,{on:self?.place.k==='field'&&(state==='play'||state==='loading'&&world.centerReady(2)),run:state==='play'&&locked,pos:player.pos,riding:!!player.ride,train:player.ride==='train'?player.train:-1,clock:player.clock-1+mix,eye:camera});if(self?.hp>0&&locked&&RIDES[player.ride]&&now>crashAsk){const p={x:player.pos.x,y:player.pos.y,z:player.pos.z,heading:player.heading,speed:player.speed,kind:player.ride,grade:player.grade};const t=traffic.hit(p);if(t?.hard||!t&&Math.abs(p.speed)>=carCrashAt(rideSpec(player))&&places.hit(p)){crashAsk=now+1000;action('crash');}else if(t){crashAsk=now+350;action('bump');player.speed*=.55;audio.play('land');effects.shake(.8);effects.burst(p.x-Math.sin(p.heading),p.y+.7,p.z-Math.cos(p.heading),{count:14,color:[0xffc04a,0xfff0b8],speed:4.5,size:.035,life:.4,up:2.2,kind:'spark'});}}audio.around?.(traffic.near);footsteps(dt);if(aim)$('arrow').style.transform=`rotate(${(-bearing(player.pos,player.yaw,aim).angle).toFixed(3)}rad)`;const held=Math.min(hitStop,dt);hitStop-=held;swingTime=Math.max(0,swingTime-(dt-held*.75));const charge=self?.ready?1:self?.charge??0;visuals.updateWeapon(self,state==='play'&&self?.hp>0&&!player.ride&&!hero.root.visible,swingTime/swingLength,charge,dt,player);hud.moves(charge,1-player.dashWait/DASH_WAIT);if(touching)touch.update(player.ride||'',charge,1-player.dashWait/DASH_WAIT);
+  story.update(dt);$('hud').classList.toggle('film',cinema.playing);if(cinema.playing)cinema.render(dt,innerWidth/innerHeight,renderer.domElement.height);else ink.render(scene,camera);entry.render(dt);samples.push(raw);if(samples.length>60)samples.shift();if(self&&state==='play'&&now-lastMini>(touching?110:66)){lastMini=now;travel.mini($('minimap'),self,player.pos,chase.inner(player)?player.yaw:pilot.face,list,aim);}if(now-lastHud>200){lastHud=now;drawHud();tellStory(now);places.setTower(!!self&&self.progress.cleared>=REGIONS.length);places.setHq(!!self&&self.progress.seen2>=6);music.update(document.hidden?null:trackFor(state,self,music.name));$('fps').textContent=Math.round(samples.length/samples.reduce((a,b)=>a+b,0))+' fps';}
 }
 requestAnimationFrame(frame);
 entry.boot();

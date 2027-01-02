@@ -9,7 +9,7 @@ import { Beasts,BEAST_SHADE,neon } from './beasts.js';
 const BASE = new URL('../assets/models/', import.meta.url);
 const POOL=6; // 사라진 몬스터의 모델을 종마다 이만큼 남겨 두었다가 다시 쓴다
 export const STRIDE=1.24,RUN=2.8; // 걷기와 달리기 한 번(두 걸음)에 나아가는 거리(m). 이만큼 가야 디딘 발이 미끄러지지 않는다
-const ALIAS={cheer:'dance'};
+const ALIAS={cheer:'dance','attack-twohand':'attack'};
 // 그림을 눌러 담은 만큼 되돌린다(people.js의 TEXEL)
 export function lifted(m){const before=m.onBeforeCompile,key=m.customProgramCacheKey();m.onBeforeCompile=shader=>{before.call(m,shader);shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb*='+TEXEL.toFixed(2)+';');};m.customProgramCacheKey=()=>key+'-lifted';return m;}
 export class ModelLibrary {

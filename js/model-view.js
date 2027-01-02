@@ -86,14 +86,16 @@ export class CombatModels {
     const id=SPECIES[m.base]?.model??m.model,model=look?dressed(this.library,id,look):this.library.actor(m.model);return Object.assign(model,{human:false,stay:false,flies:id.endsWith('cave-bat')});
   }
   // 함께 다니는 친구들. 규칙은 1초에 스무 번 자리를 알려 주고 여기서는 그 사이를 잇는다.
-  friends(list,dt){
+  // me({x,z,yaw})가 있으면(3인칭) 내 몸과 겹치지 않게 옆으로 비켜 그린다.
+  friends(list,dt,me=null){
     const all=this.pals??=new Map();for(const [kind,a]of all)if(!list.some(f=>f.kind===kind)){a.model.dispose();this.scene.remove(a.root);all.delete(kind);}
     if(!this.library.templates.has('player'))return;
-    for(const f of list){
+    for(let f of list){
+      if(me){let dx=f.x-me.x,dz=f.z-me.z,d=Math.hypot(dx,dz);const gap=f.kind==='zero'?.95:1.6;if(d<gap){if(d<.05){const s=f.kind==='zero'?1:-1;dx=Math.cos(me.yaw)*s;dz=-Math.sin(me.yaw)*s;d=1;}f={...f,x:me.x+dx/d*gap,z:me.z+dz/d*gap};}}
       let a=all.get(f.kind);if(!a){const model=f.kind==='zero'?this.zero(true):guardian(this.library,'friend'),root=new T.Group(),{min,max}=model.entry.bounds;model.root.scale.setScalar((f.kind==='zero'?1.8:2.5)/(max[1]-min[1]));root.add(model.root);root.position.set(f.x,f.y,f.z);this.scene.add(root);a={root,model,yaw:f.yaw,clip:'idle',at:0,walk:0};all.set(f.kind,a);}
       const p=a.root.position,k=1-Math.exp(-dt*12),x=p.x,z=p.z;if(Math.hypot(f.x-p.x,f.z-p.z)>10)p.set(f.x,f.y,f.z);else{p.x+=(f.x-p.x)*k;p.y+=(lift(f.x,f.y,f.z)-p.y)*k;p.z+=(f.z-p.z)*k;}a.yaw=lerpAngle(a.yaw,f.yaw,k);a.model.root.rotation.y=a.yaw+Math.PI;
       if(a.clip!==f.clip){a.clip=f.clip;a.at=this.time;}const big=f.kind==='zero'?1:2.1;a.walk=(a.walk+Math.hypot(p.x-x,p.z-z)/((f.clip==='run'?2.7:STRIDE)*big))%1;
-      const d=Math.hypot(p.x-this.camera.position.x,p.z-this.camera.position.z);a.root.visible=d>.75;if(!a.root.visible)continue;
+      const d=Math.hypot(p.x-this.camera.position.x,p.z-this.camera.position.z);let shut=d<=.75;if(me){const cx=this.camera.position.x,cz=this.camera.position.z,ux=me.x-cx,uz=me.z-cz,l=Math.hypot(ux,uz)||1,at=((p.x-cx)*ux+(p.z-cz)*uz)/l,side=Math.abs((p.x-cx)*uz-(p.z-cz)*ux)/l;shut||=at>-.3&&at<l-.7&&side<(a.root.visible?.75:.95);}a.root.visible=!shut;if(shut)continue; // 카메라와 내 몸 사이를 가린 친구는 잠깐 감춘다
       a.model.glide(f.clip,f.clip==='walk'||f.clip==='run'?a.walk:f.clip==='attack'?Math.min(1,(this.time-a.at)/.5):(this.time/2)%1,dt);a.model.updateMaterial(bright(this.world));
     }
   }
@@ -188,12 +190,14 @@ export class CombatModels {
   }
   // 휘두른 순간. step은 규칙이 알려 준 연속 공격의 몇 번째인지(0 오른쪽, 1 왼쪽, 2 위에서), heavy는 모아치기다.
   swingArc(weapon,step=(this.combo+1)%3,heavy=false){this.combo=heavy?0:step%3;this.heavy=heavy;this.slashAt=this.time;this.slashKind=weapon;this.slash.geometry=this.slashShapes[weapon];this.slashMaterial.uniforms.uColor.value.setHex(heavy?0xffd46a:step===2?0xff7ab8:0x6fdcff);}
+  // 3인칭에서는 휘두른 자리가 카메라가 아니라 몸 앞에 그려진다
+  holdSlash(body){const to=body??this.camera;if(this.slash.parent===to)return;to.add(this.slash);this.slashMaterial.depthTest=!!body;this.slashLift=body?1.5:0;}
   updateArc(){
     const w=this.slashKind,k=(this.time-this.slashAt)/(w==='hammer'?.36:this.heavy?.36:.27),s=this.slash;s.visible=k>=0&&k<1;if(!s.visible)return;
     // 앞부분은 칼끝을 따라 그려지고 뒷부분은 꼬리부터 사라진다.
     const u=this.slashMaterial.uniforms;u.uHead.value=1.06*(1-(1-Math.min(1,k*2.2))**2);u.uTail.value=Math.max(0,(k-.2)/.8)**1.4;
     const side=this.combo===1?-1:1,spear=w==='spear',tilt=spear?0:w==='hammer'?1.25:[.3,.34,1.2][this.combo];
-    const down=tilt>1;s.position.set(spear?.22:down?.95:0,spear?-.34:down?-.35:-.82,down?.1:-.1);const big=this.heavy?1.22:1;s.scale.set(side*big,1,big);s.rotation.set(spear?.06:down?.1:.42,spear?.05:down?.42:0,-tilt*side);u.uAlpha.value=(this.heavy?.62:.44)*(1-k*k);
+    const down=tilt>1;s.position.set(spear?.22:down?.95:0,spear?-.34:down?-.35:-.82,down?.1:-.1);s.position.y+=this.slashLift??0;const big=this.heavy?1.22:1;s.scale.set(side*big,1,big);s.rotation.set(spear?.06:down?.1:.42,spear?.05:down?.42:0,-tilt*side);u.uAlpha.value=(this.heavy?.62:.44)*(1-k*k);
   }
   // swing은 1(방금 휘두름)에서 0(제자리)까지 줄어든다.
   // charge는 모아치기를 모은 정도(0~1)다.

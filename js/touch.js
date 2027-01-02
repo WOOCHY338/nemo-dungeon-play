@@ -12,12 +12,13 @@ export function stickKeys(x,y){
 const BUTTONS=[['attack','공격'],['charge','모아치기'],['dash','대시'],['jump','뛰기']];
 export class Touch{
   // onKey(이름, 눌림), onLook(가로, 세로), onMenu()
-  constructor({root,onKey,onLook,onMenu,store=(()=>{try{return localStorage;}catch{return null;}})()}){
+  constructor({root,onKey,onLook,onMenu,onView=()=>{},store=(()=>{try{return localStorage;}catch{return null;}})()}){
     Object.assign(this,{onKey,onLook,store});this.on=false;this.speed=1;try{this.speed=Math.min(2,Math.max(.4,Number(store?.getItem(LOOK_KEY))||1));}catch{}
     const make=(cls,text='',tag='div')=>Object.assign(document.createElement(tag),{className:cls,textContent:text});
     this.root=make('touch');this.look=make('touch-look');this.zone=make('touch-move');this.ring=make('touch-ring');this.knob=make('touch-knob');this.ring.append(this.knob);this.zone.append(this.ring);this.root.append(this.look,this.zone);
     this.buttons={};for(const [key,text] of BUTTONS){const b=this.buttons[key]=make('touch-button touch-'+key,'','button');b.type='button';b.append(make('',text,'span'));this.root.append(b);this.hold(b,key);}
     this.menu=make('touch-menu','Ⅱ','button');this.menu.type='button';this.menu.setAttribute('aria-label','멈추기');this.menu.addEventListener('click',onMenu);this.root.append(this.menu);
+    this.eye=make('touch-menu touch-view','시점','button');this.eye.type='button';this.eye.addEventListener('click',onView);this.root.append(this.eye);this.tilt=null; // tilt는 스틱이 기운 정도(-1~1). 놓으면 null
     root.prepend(this.root);this.stick();this.slide(this.look);
     this.root.addEventListener('contextmenu',e=>e.preventDefault());
   }
@@ -39,8 +40,8 @@ export class Touch{
     let cx=0,cy=0;const send=k=>{for(const [name,on] of Object.entries(k))this.onKey(name,on);};
     this.track(this.zone,{
       down:e=>{const b=this.zone.getBoundingClientRect(),gap=REACH+8;cx=Math.min(b.right-gap,Math.max(b.left+gap,e.clientX));cy=Math.min(b.bottom-gap,Math.max(b.top+gap,e.clientY));this.ring.style.left=cx-b.left+'px';this.ring.style.top=cy-b.top+'px';this.ring.classList.add('down');},
-      move:e=>{let x=(e.clientX-cx)/REACH,y=(e.clientY-cy)/REACH;const far=Math.hypot(x,y);if(far>1){x/=far;y/=far;}this.knob.style.transform=`translate(${x*REACH}px,${y*REACH}px)`;const k=stickKeys(x,y);this.ring.classList.toggle('run',k.sprint);send(k);},
-      up:()=>{this.ring.classList.remove('down','run');this.ring.style.left=this.ring.style.top=this.knob.style.transform='';send(stickKeys(0,0));}
+      move:e=>{let x=(e.clientX-cx)/REACH,y=(e.clientY-cy)/REACH;const far=Math.hypot(x,y);if(far>1){x/=far;y/=far;}this.knob.style.transform=`translate(${x*REACH}px,${y*REACH}px)`;const k=stickKeys(x,y);this.tilt=Math.hypot(x,y)<DEAD?null:{x,y};this.ring.classList.toggle('run',k.sprint);send(k);},
+      up:()=>{this.tilt=null;this.ring.classList.remove('down','run');this.ring.style.left=this.ring.style.top=this.knob.style.transform='';send(stickKeys(0,0));}
     });
   }
   // 창이 열리거나 멈추면 누르고 있던 것을 모두 놓는다
