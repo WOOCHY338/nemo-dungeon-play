@@ -98,7 +98,7 @@ export function guardian(library,look,material=null){
 }
 
 // ---------- 모델에 입히는 꾸밈 ----------
-// tint는 몸에 곱하는 색, parts는 [뼈, (k: Kit)=>도형]. 자리는 모델 좌표(위 +y, 앞 +z)로 적는다.
+// tint는 몸에 곱하는 색, parts는 [자리 이름, (k: Kit)=>도형]. 자리는 옛 몸의 좌표(위 +y, 앞 +z)로 적혀 있고, 새 몸의 어디에 얼마만 하게 붙일지는 beasts.bin의 anchors가 정한다.
 const lump=(k,x,y,z,w,h,d,c,o={})=>k.geo(softBox(w,h,d,o.power??4,3),c,{x,y,z,...o});
 const gat=(k,x,y,z,s=1,c=INK,band=0xd8342e)=>k.tube(x,y,z,.5*s,.04*s,c,{sides:20}).tube(x,y+.17*s,z,.2*s,.32*s,c,{sides:16,top:.17*s}).tube(x,y+.06*s,z,.212*s,.06*s,band,{sides:16}).tube(x,y-.03*s,z,.505*s,.018*s,0x2ff0e0,{sides:20,g:NEON});
 const LOOKS={
@@ -127,10 +127,10 @@ const built=new Map();
 export function dressed(library,model,look){
   const actor=library.actor(model),spec=LOOKS[look];if(!spec)return actor;const key=model+look;
   if(!built.has(look))built.set(look,spec.parts.map(([bone,make])=>{const k=new Kit();make(k);return [bone,k.build()];}));
-  const store=library.lookPairs??=new Map();if(!store.has(key)){const file=actor.entry.texture;store.set(key,[library.material(file),library.material(file)]);}
-  const pairs=store.get(key),tint=new T.Color(spec.tint),glaze=paintsLook(library.gfx),bones={};actor.root.traverse(o=>{if(o.isBone)bones[o.name.replace(/_\d+$/,'')]??=o;});
+  const store=library.lookPairs??=new Map();if(!store.has(key))store.set(key,[library.beastPair(),library.beastPair()]);
+  const pairs=store.get(key),tint=new T.Color(spec.tint).lerp(new T.Color(0xffffff),.35),glaze=paintsLook(library.gfx);
   const size=actor.root.scale.clone(),at=actor.root.position.clone(),turn=actor.root.quaternion.clone();actor.root.scale.setScalar(1);actor.root.position.set(0,0,0);actor.root.quaternion.identity();actor.sample('idle',0);actor.root.updateMatrixWorld(true);
-  const hung=built.get(look).map(([name,g])=>{const pivot=new T.Group(),mesh=new T.Mesh(g,glaze[0].basic),bone=bones[name]??actor.root;pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();pivot.add(mesh);bone.add(pivot);mesh.frustumCulled=false;mesh.receiveShadow=true;return {pivot,mesh};});
+  const hung=built.get(look).map(([name,g])=>{const pivot=new T.Group(),mesh=new T.Mesh(g,glaze[0].basic),spot=actor.anchors?.[name],bone=spot&&actor.bone(spot.bone)||actor.root;pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();if(spot)pivot.matrix.multiply(new T.Matrix4().makeTranslation(...spot.to)).scale(new T.Vector3(spot.s,spot.s,spot.s)).multiply(new T.Matrix4().makeTranslation(...spot.from.map(v=>-v)));pivot.add(mesh);bone.add(pivot);mesh.frustumCulled=false;mesh.receiveShadow=true;return {pivot,mesh};});
   actor.root.scale.copy(size);actor.root.position.copy(at);actor.root.quaternion.copy(turn);
   const plain={update:actor.updateMaterial,drop:actor.dispose};
   actor.updateMaterial=(brightness=1,hit=false)=>{const p=pairs[hit?1:0],q=glaze[hit?1:0],high=library.high;library.tint(p,brightness,hit);p.basic.color.multiply(tint);p.high.color.multiply(tint);for(const m of actor.meshes)m.material=high?p.high:p.basic;

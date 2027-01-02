@@ -31,7 +31,7 @@ function tuft(blades){
     const v=[vert(-.045,0,0,leaf),vert(.045,0,0,leaf),vert(-.034,.5,0,leaf),vert(.034,.5,0,leaf),vert(0,1,0,leaf)];ix.push(v[0],v[1],v[2],v[2],v[1],v[3],v[2],v[3],v[4]);
   }
   // 꽃 한 송이: 들꽃 포기에서만 펴지고 나머지에서는 한 점으로 접힌다
-  const leaf=[0,0,.4,1.12],c=vert(0,1,1,leaf),ring=Array.from({length:6},(_,i)=>vert(Math.cos(i*1.047)*.075,1+Math.sin(i*1.047)*.075,1,leaf));ix.unshift(...ring.flatMap((v,i)=>[c,v,ring[(i+1)%6]])); // 꽃을 맨 앞에 두어, 먼 포기는 뒤쪽 잎부터 덜 그린다
+  const leaf=[0,0,.4,1.12],c=vert(0,1,1,leaf),ring=Array.from({length:10},(_,i)=>{const r=i%2?.026:.07;return vert(Math.cos(i*.6283)*r,1+Math.sin(i*.6283)*r,.75,leaf);});ix.unshift(...ring.flatMap((v,i)=>[c,v,ring[(i+1)%10]])); // 꽃을 맨 앞에 두어, 먼 포기는 뒤쪽 잎부터 덜 그린다
   return {position:new T.Float32BufferAttribute(p,3),normal:new T.Float32BufferAttribute(n,3),aLeaf:new T.Float32BufferAttribute(l,4),index:new T.Uint16BufferAttribute(ix,1)};
 }
 const VERT_PARS=`attribute vec4 aLeaf;attribute vec4 aAt;attribute vec2 aTone;uniform float uWind,uReach;uniform vec3 uFoot,uEyeAt;varying vec3 vBlade;varying vec2 vTone;
@@ -39,7 +39,7 @@ float nwGust(vec2 p){float a=dot(p,vec2(.83,.55));return .55+.45*sin(a*.32-uWind
 `;
 const VERT=`#include <begin_vertex>
 { float seed=fract(aAt.w*7.13),turn=aLeaf.z+aAt.w*6.283,far=distance(aAt.xyz,uEyeAt);
-  float flower=step(.955,seed),petal=position.z,keep=1.0-smoothstep(uReach*.68,uReach,far+seed*6.0);
+  float flower=step(.955,seed),petal=step(.5,position.z),keep=1.0-smoothstep(uReach*.68,uReach,far+seed*6.0);
   float tall=aLeaf.w*(.44+.42*aTone.y+.2*seed)*keep,h=position.y,wide=(1.0+far*.06)*keep*mix(1.0,flower,petal);
   vec2 side=vec2(cos(turn),sin(turn)),front=vec2(-side.y,side.x),root=aAt.xz+mat2(cos(seed*6.3),sin(seed*6.3),-sin(seed*6.3),cos(seed*6.3))*aLeaf.xy*(.6+.4*keep);
   if(petal>.5){vec2 eye=normalize(uEyeAt.xz-aAt.xz+vec2(1e-4));side=vec2(-eye.y,eye.x);}
@@ -47,11 +47,11 @@ const VERT=`#include <begin_vertex>
   vec2 lean=front*(.22+.16*seed)*bend*tall+vec2(.83,.55)*(gust*.42+.07*sin(uWind*4.3+seed*40.0+turn))*bend*tall;
   vec2 away=root-uFoot.xz;float near=1.0-smoothstep(.25,1.15,length(away));near*=1.0-smoothstep(.6,1.6,abs(aAt.y-uFoot.y));lean+=normalize(away+vec2(1e-4))*near*.55*h;
   transformed=vec3(root.x+side.x*position.x*wide+lean.x,aAt.y-.03+min(h,1.0)*tall*(1.0-.35*gust*bend*.6)*(1.0-near*.6)+(petal>.5?(h-1.0)*keep*flower:0.0),root.y+side.y*position.x*wide+lean.y);
-  vBlade=vec3(h,gust,petal*flower);vTone=vec2(aTone.x,fract(seed*53.0)); }`;
+  vBlade=vec3(h,gust,position.z*flower);vTone=vec2(aTone.x,fract(seed*53.0)); }`;
 const FRAG_PARS='varying vec3 vBlade;varying vec2 vTone;\n';
 const FRAG=`{ float h=min(vBlade.x,1.0); vec3 root=vec3(.012,.075,.10),tip=mix(vec3(.03,.30,.34),vec3(.20,.13,.46),vTone.y*.9);
   vec3 c=mix(root,tip,h*h)+mix(vec3(.02,.26,.28),vec3(.34,.05,.30),vTone.y)*h*h*smoothstep(.68,1.0,vBlade.y); // 바람결을 따라 끝이 빛난다
-  if(vBlade.z>.5)c=(vTone.y<.34?vec3(.10,.95,1.0):vTone.y<.67?vec3(1.0,.10,.50):vec3(1.0,.78,.08))*1.5;
+  if(vBlade.z>.5)c=(vTone.y<.34?vec3(.10,.95,1.0):vTone.y<.67?vec3(1.0,.10,.50):vec3(1.0,.78,.08))*mix(.62,1.15,smoothstep(.74,.9,vBlade.z))+vec3(1.0,.9,.6)*smoothstep(.91,.95,vBlade.z);
   diffuseColor.rgb=c*vTone.x*uTint;
   GLOW }`;
 

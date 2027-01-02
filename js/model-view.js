@@ -114,7 +114,7 @@ export class CombatModels {
         const lift=bat?.8*scale:0;
         const height=m.height-lift,wide=Math.max(max[0]-min[0],max[2]-min[2]);
         model.root.scale.set(m.width/wide,height/(max[1]-min[1]),m.width/wide);model.root.position.y=lift-min[1]*model.root.scale.y;
-        if(zero)model.root.scale.setScalar(m.height/(max[1]-min[1])); // 사람 모습이 눌리지 않게 가로세로를 같이 줄인다
+        if(zero||model.entry.real){const k=height/(max[1]-min[1]);model.root.scale.setScalar(k);model.root.position.y=lift-min[1]*k;} // 몸이 눌리지 않게 가로세로를 같이 줄인다
         blob.scale.setScalar(m.width*.55);warning.scale.setScalar(combatOf(m).range);warning.position.y=.05;blob.position.y=.02;
         a={root,model,blob,warning,fill,id:m.model,look:m.look,generation:m.generation,phase:m.phase,hp:m.hp,phaseAt:this.time,hitAt:-10,lastSample:-1,position:new T.Vector3(m.x,m.y,m.z),yaw:m.yaw,from:{x:m.x,y:m.y,z:m.z,yaw:m.yaw},to:{x:m.x,y:m.y,z:m.z,yaw:m.yaw},toAt:this.time,span:.05,daze:null,size:model.root.scale.clone(),fling:null,landed:m.landed??0,crown:null,tele:null,missile:null,lastTele:null};this.monsters.set(m.id,a);
         if(m.boss&&!zero&&!m.sea){a.crown=this.crown(Math.max(.7,m.width*.42));root.add(a.crown);}
@@ -130,7 +130,7 @@ export class CombatModels {
       // 화면 밖의 몬스터는 자세를 계산하지도 그리지도 않는다.
       ball.center.copy(a.root.position);ball.center.y+=m.height/2;ball.radius=m.height+m.width+1.5+(m.phase==='windup'&&!m.tele?combatOf(m).range:0);const shown=view.intersectsSphere(ball);a.root.visible=a.root.matrixWorldAutoUpdate=shown;if(!shown){a.lastSample=-1;continue;}
       if(this.time-a.lastSample>=interval){{const wind=m.tele?.wind??combatOf(m).windup;a.model.sample(...this.beast(a,m,a.model.human?zeroClip(m,age,hitAge,wind,(m.tele??a.lastTele)?.kind):monsterClip(m,age,hitAge,wind)));}a.lastSample=this.time;}
-      a.model.root.visible=m.hp>0||age<.8||a.model.stay;
+      a.model.level?.(distance>(m.boss?34:17));a.model.root.visible=m.hp>0||age<.8||a.model.stay;
       a.model.updateMaterial(bright(this.world),hitAge<.09);
       a.blob.visible=this.library.high&&m.hp>0&&!m.sea;
       a.warning.visible=m.hp>0&&m.phase==='windup'&&!m.tele;if(a.warning.visible){a.warning.rotation.y=m.yaw;a.fill.scale.setScalar(Math.max(.05,Math.min(1,age/(combatOf(m).windup/60))));}
@@ -199,7 +199,7 @@ export class CombatModels {
   // charge는 모아치기를 모은 정도(0~1)다.
   updateWeapon(self,visible,swing,charge=0,dt=1/60,player=null) {
     this.wind+=((swing>0?0:charge)-this.wind)*(1-Math.exp(-dt*14));
-    this.weapon.visible=visible&&!!this.library.items;this.arm.visible=this.weapon.visible;if(!this.weapon.visible){this.hands.draw=0;return;}
+    this.weapon.visible=visible&&!!this.library.people;this.arm.visible=this.weapon.visible;if(!this.weapon.visible){this.hands.draw=0;return;}
     const p=self.progress,id=p.weapon+p.gear[p.weapon],{weapons}=this.library;
     if(id!==this.weaponId){this.weaponId=id;this.sheath.clear();this.sheath.add(weapons.make(p.weapon,p.gear[p.weapon]));this.hands.raise();}
     this.hands.dress(p.appearance,p.weapon);

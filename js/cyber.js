@@ -163,34 +163,3 @@ export class CityDecor{
     this.smoke.update(still?3:time,this.world);
   }
 }
-
-// ---------- 몬스터와 캐릭터의 기계 부품 ----------
-// 그림을 푸른 강철 쪽으로 물들인다. 원래 색은 조금 남겨 종류를 구분할 수 있게 하고, 아주 밝고 진한 색(눈, 불꽃)은 그대로 둔다.
-const RAMP=[[0,[16,16,32]],[.3,[62,62,100]],[.55,[116,126,172]],[.8,[182,204,234]],[1,[240,252,255]]];
-export function steelTexture(map,mix=.74){
-  const {width:w,height:h}=map.image,cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');c.drawImage(map.image,0,0);const img=c.getImageData(0,0,w,h),d=img.data;
-  for(let i=0;i<d.length;i+=4){
-    const r=d[i],g=d[i+1],b=d[i+2],hi=Math.max(r,g,b),sat=hi?(hi-Math.min(r,g,b))/hi:0,l=Math.min(1,(.3*r+.59*g+.11*b)/255*1.12);
-    const k=r>215&&r-b>110&&sat>.5?mix*.25:mix;let j=1;while(l>RAMP[j][0]&&j<RAMP.length-1)j++;const [a,ca]=RAMP[j-1],[e,ce]=RAMP[j],t=(l-a)/(e-a);
-    for(let q=0;q<3;q++)d[i+q]=d[i+q]*(1-k)+(ca[q]+(ce[q]-ca[q])*t)*k;
-  }
-  c.putImageData(img,0,0);const out=new T.CanvasTexture(cv);out.flipY=map.flipY;out.colorSpace=map.colorSpace;out.magFilter=out.minFilter=T.NearestFilter;out.generateMipmaps=false;out.wrapS=map.wrapS;out.wrapT=map.wrapT;map.dispose();return out;
-}
-// 뼈 하나에 붙은 꼭짓점이 처음 자세에서 차지하는 상자. 모델마다 뼈의 축이 달라서 자세를 적용한 모델 좌표(위 +y, 앞 +z)로 잰다.
-// 부위마다 뼈대가 따로인 모델(돌 경비병, 궁수, 박쥐, 플레이어)은 같은 뼈가 torso_3처럼 번호를 달고 여럿 있다.
-function boneBox(meshes,name){
-  const box=new T.Box3(),v=new T.Vector3(),same=new RegExp(`^${name}(_\\d+)?$`);let bone=null;
-  for(const m of meshes){if(!m.isSkinnedMesh||/^(Equip_|Hair_)/.test(m.name))continue;const at=m.skeleton.bones.findIndex(b=>same.test(b.name));if(at<0)continue;const {position,skinIndex,skinWeight}=m.geometry.attributes;
-    for(let i=0;i<position.count;i++){let best=0;for(let k=1;k<4;k++)if(skinWeight.getComponent(i,k)>skinWeight.getComponent(i,best))best=k;if(skinIndex.getComponent(i,best)!==at)continue;bone??=m.skeleton.bones[at].name;box.expandByPoint(m.localToWorld(m.applyBoneTransform(i,v.fromBufferAttribute(position,i))));}}
-  return {box,bone};
-}
-function attach(root,name,group){const bone=root.getObjectByName(name),pivot=new T.Group();pivot.matrixAutoUpdate=false;pivot.matrix.copy(bone.matrixWorld).invert();pivot.add(group);bone.add(pivot);}
-const settle=root=>root.updateMatrixWorld(true),boxes=new Map();
-// 몬스터 등에 안테나, 배터리, 도는 고리를 단다. 크기는 몸통에 맞춘다. 같은 종은 잰 값을 다시 쓴다.
-export function implants(actor,id){
-  settle(actor.root);let found=boxes.get(id);if(!found){for(const name of ['shell','torso','body','bell','root']){const {box,bone}=boneBox(actor.meshes,name);if(bone){found={name:bone,box};break;}}if(!found)return null;boxes.set(id,found);}
-  const {name,box:b}=found,size=b.getSize(new T.Vector3()),mid=b.getCenter(new T.Vector3()),u=Math.max(.13,Math.min(.4,Math.min(size.x,size.y)*.4)),group=new T.Group();
-  const metal=new T.Mesh(shape('kit',p=>{p.box(0,.12,-.2,1.3,.3,.8,METAL.dark).box(0,.3,-.2,1,.1,.5,METAL.green).box(.5,.8,-.3,.08,1.2,.08,METAL.light).box(.5,1.45,-.3,.2,.2,.2,METAL.copper).box(-.5,.5,-.2,.16,.6,.3,METAL.brass).box(-.5,.84,-.2,.2,.1,.34,METAL.amber);})),key=new T.Mesh(ring());
-  metal.position.set(mid.x,b.max.y,mid.z);metal.scale.setScalar(u);key.position.set(mid.x,mid.y+size.y*.1,b.min.z-u*.16);key.scale.setScalar(u);group.add(metal,key);attach(actor.root,name,group);
-  return {group,key,parts:[metal,key]};
-}

@@ -5,6 +5,7 @@
 | [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) | `assets/models/people.bin` (사람의 몸과 얼굴. 옷은 이 몸에 맞춰 `tools/people-wear.mjs`로 직접 만든 것) | Quaternius, quaternius.com | CC0 1.0 |
 | [Ultimate Modular Men](https://quaternius.com/packs/ultimatemodularcharacters.html), [Ultimate Modular Women](https://quaternius.com/packs/ultimatemodularwomen.html) | `assets/models/people.bin` (머리 모양과 헬멧) | Quaternius, quaternius.com | CC0 1.0 |
 | [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | `assets/models/people.bin` (걷기, 달리기, 서 있기, 말하기 같은 동작) | Quaternius, quaternius.com | CC0 1.0 |
+| [Ultimate Animated Animals](https://quaternius.com/packs/ultimateanimatedanimals.html), [Animated Dinosaurs](https://quaternius.com/packs/animateddinosaurs.html), [Easy Enemies](https://quaternius.com/packs/easyenemy.html), [Animated Mechs](https://quaternius.com/packs/animatedmech.html) | `assets/models/beasts.bin`, `beasts.webp` (짐승·공룡·거미·로봇 몬스터의 뼈대, 몸, 동작. 장갑판과 부품, 색, 슬라임·박쥐·펭귄·해파리·복어·문어는 `tools/beasts.mjs`로 직접 만든 것) | Quaternius, quaternius.com | CC0 1.0 |
 | [KayKit Medieval Hexagon Pack 1.0](https://github.com/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0) | `assets/models/rocks.json` (바위 다섯 개의 모양과 색) | Kay Lousberg, www.kaylousberg.com | CC0 1.0 |
 | [fflate 0.8.2](https://github.com/101arrowz/fflate) | `lib/fflate.js` (오래된 브라우저에서 눌러 담은 파일을 푼다) | Arjun Barrett | MIT |
 
