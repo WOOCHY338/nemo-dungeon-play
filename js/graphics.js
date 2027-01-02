@@ -309,7 +309,7 @@ export class Graphics {
         .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (face ? '\tvNwKind = nwKind;\n' : '') + '\tvNwNormal = objectNormal;\n#ifdef USE_INSTANCING\n\tvNwNormal = mat3( instanceMatrix ) * vNwNormal;\n#endif\n\tvNwNormal = normalize( mat3( modelMatrix ) * vNwNormal );\n#ifdef FLIP_SIDED\n\tvNwNormal = - vNwNormal;\n#endif')
         .replace('#include <fog_vertex>', '#include <fog_vertex>\n\tvec4 nwAt = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\n\tnwAt = instanceMatrix * nwAt;\n#endif\n\tvNwWorld = ( modelMatrix * nwAt ).xyz;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\n' + (hero ? '#define NW_HERO\n' : '') + LIT_PARS_GLSL + SHADOW_GLSL + (face ? FACE_PARS_GLSL : '') + SKY_BASE_GLSL)
+        .replace('#include <common>', '#include <common>\n' + (hero ? '#define NW_HERO\n' : '') + (shade?.gloss ? '#define NW_GLOSS\n' : '') + LIT_PARS_GLSL + SHADOW_GLSL + (face ? FACE_PARS_GLSL : '') + SKY_BASE_GLSL)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE_GLSL + (face && !water ? '\tnwGround( nwN, nwRough, diffuseColor.rgb );\n' : ''))
         .replace('#include <lights_fragment_begin>', LIGHT_GLSL).replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '')
         .replace('#include <opaque_fragment>', (water ? WATER_GLSL : face ? WET_GLSL : '') + '#include <opaque_fragment>')

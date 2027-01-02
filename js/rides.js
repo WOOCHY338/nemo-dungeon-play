@@ -11,7 +11,7 @@ import { lifted } from './model-library.js';
 import { bikeOf,carOf,wheelOf,LIGHTS } from './ride-models.js';
 import { boatOf,subOf,propShape,PROPS,WATER_LIGHTS,BUBBLE } from './water-models.js';
 
-const SHADE={base:.82,y:.18,z:.06}; // cyber.js가 굽는 면 음영과 같은 값
+const SHADE={base:.82,y:.18,z:.06,gloss:true}; // cyber.js가 굽는 면 음영과 같은 값
 const {green:CYAN,copper:PINK,amber:YELLOW}=METAL,DARK=0x191c2c,COAL=0x0e101b,STEEL=0x4a5474,PALE=0xa9bbdc,RED=0xff2038,WHITE=0xf2fbff,SHELL=0x272d48;
 export const NEON=1,BRAKE=2,HOT=3; // 꼭짓점의 빛 종류: 늘 켜짐, 브레이크등, 부스트 때 밝아짐
 export const WHEEL=.46,AXLE=.9;

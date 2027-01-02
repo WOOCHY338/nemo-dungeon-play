@@ -192,10 +192,10 @@ const WALL=(basic)=>`{
     // 창: 벽보다 안으로 들어가 있어 위와 옆에 그늘이 지고, 아래에는 턱이 있다
     float room=kind<1.5?2.0:kind<2.5?3.0:1.0,shop=step(4.5,kind);vec2 wide=vec2(size.x*room,size.y*(kind>3.5&&kind<4.5?.5:1.0)),r=vec2(fract(q.x/room),fract(q.y*(kind>3.5&&kind<4.5?2.0:1.0)));vec3 d=vec3(dot(wV,wT)/wide.x,wV.y/wide.y,wNV/(shop>.5?4.5:3.4));
     vec2 rim=min(f-lo,hi-f)*size;float deep=smoothstep(.0,.16,min(rim.x,(hi.y-f.y)*size.y));
-    if(blur<.95&&on+shop>.01){vec3 in3=nwRoom(r,d,h,kind>4.5?mix(vec3(1.0,.72,.45),nwNeon(floor(fract(h*13.0)*4.0)),.3)*1.1:tone<.4?vec3(1.0,.6,.28):tone<.92?mix(light,vec3(max(light.r,max(light.g,light.b))),.25)*1.5:vec3(1.0,.8,.58),shop);
+    if(blur<.95&&pane*on>.01){vec3 in3=nwRoom(r,d,h,kind>4.5?mix(vec3(1.0,.72,.45),nwNeon(floor(fract(h*13.0)*4.0)),.3)*1.1:tone<.4?vec3(1.0,.6,.28):tone<.92?mix(light,vec3(max(light.r,max(light.g,light.b))),.25)*1.5:vec3(1.0,.8,.58),shop);
       in3=mix(in3,light*.8,blind*step(.35,g.y)*(1.0-shop)*step(.3,fract(g.y*9.0))*.85);if(shop>.5){float fr=max(nwBand(fract(f.x*4.0),.0,.05,w.x*4.0),max(nwBand(f.y,.37,.4,w.y),max(nwBand(f.x,.39,.41,w.x),nwBand(f.x,.59,.61,w.x))));in3*=1.0-fr*.94;}
       else{float fr=kind<1.5?nwBand(f.x,.48,.52,w.x):kind<3.5?nwBand(fract(g.x*2.0),.0,.05,w.x*3.0):0.0;in3*=1.0-.85*fr;}light=mix(in3,light*.62,blur);}else light*=.62;
-    vec3 ref=reflect(wV,normalize(wN+wT*(nwH(floor(q)+seed)-.5)*.035+vec3(0.0,(nwH(floor(q)+seed+5.0)-.5)*.03,0.0)));float fr=min(1.0,(kind<1.5?.2:.1)+.8*pow(1.0-wNV,3.0));vec3 back=vFogDepth<190.0?nwCity(ref,vNwWorld):nwSkyBase(ref)*.5;
+    vec3 ref=reflect(wV,normalize(wN+wT*(nwH(floor(q)+seed)-.5)*.035+vec3(0.0,(nwH(floor(q)+seed+5.0)-.5)*.03,0.0)));float fr=min(1.0,(kind<1.5?.2:.1)+.8*pow(1.0-wNV,3.0));vec3 back=vec3(0.0);if(pane>.02)back=blur<.9&&vFogDepth<${HANDHELD?'60.0':'130.0'}?nwCity(ref,vNwWorld):mix(vec3(.02,.02,.05),nwSkyBase(vec3(ref.x,abs(ref.y),ref.z)),smoothstep(.1,.5,abs(ref.y)))*.6;
     float clear=pane*(shop>.5?on:1.0);if(shop>.5){glass=mix(vec3(tone2),glass,.5);}
     diffuseColor.rgb=mix(wallc,shop>.5?glass*bake:vec3(.006,.008,.016),pane*(1.0-on));diffuseColor.rgb*=1.0-pane*on;
     nwGlow+=light*pane*on*mix(.35,1.0,deep)*(1.0-fr*.7)*.95+back*fr*clear*mix(.3,1.0,deep)*(1.0-.5*on);nwLit=pane*on;
@@ -261,7 +261,8 @@ export class Buildings{
   // 도형들을 장면에 올린다.
   place(s){
     if(!s)return null;const put=(g,m,light=true)=>{spare(g);const o=new T.Mesh(g,m);o.receiveShadow=light;o.matrixAutoUpdate=false;this.root.add(o);return o;},shade=g=>{const o=put(g,this.shadeMaterial,false);o.castShadow=true;o.layers=this.shadeLayers;o.visible=false;return o;};
-    const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic):null;this.gfx.glow.fresh=true;return {mesh,board,detail,pave,glow:s.glow,shade:[shade(s.shade),...s.detail.map(d=>shade(d.shade))]};
+    const mesh=put(s.body,this.basic),board=s.board?put(s.board,shopBoard(),false):null,detail=s.detail.map(d=>put(d.g,this.basic)),pave=s.road?put(s.road,this.road.basic):null;if(pave)pave.renderOrder=-1; // 길을 땅보다 먼저 그려서 길 밑에 깔린 땅은 칠하지 않는다
+    this.gfx.glow.fresh=true;return {mesh,board,detail,pave,glow:s.glow,shade:[shade(s.shade),...s.detail.map(d=>shade(d.shade))]};
   }
   // 멀리 떠나온 구역은 지워서 메모리를 돌려준다. 돌아오면 다시 만든다. 경계를 오가며 지었다 헐었다 하지 않게 한 칸 반 더 멀어져야 지운다.
   leave(eye){for(const [key,t]of this.tiles){const [i,j]=key.split(',').map(Number);if(eye&&Math.hypot((i+.5)*TILE-eye.x,(j+.5)*TILE-eye.z)<REACH+TILE*1.5)continue;if(t)for(const o of[t.mesh,t.board,t.pave,...t.detail,...t.shade])if(o){this.root.remove(o);o.geometry.dispose();}this.tiles.delete(key);}}

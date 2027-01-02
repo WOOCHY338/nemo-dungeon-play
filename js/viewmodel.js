@@ -78,7 +78,7 @@ export class ViewModel{
     for(const [side,p]of Object.entries(this.parts)){
       _a.copy(p.wrist).applyMatrix4(this.weapon.matrix);_v.copy(ELBOW[side]);_d.copy(_a).sub(_v);const l=_d.length();_d.divideScalar(l);
       _q.setFromUnitVectors(UP,_d);p.fore.position.copy(_a);p.fore.quaternion.copy(_q);p.fore.scale.set(.8,l*.95,.8);
-      for(const o of[p.fist,p.fore])o.children[0].material=high?this.library.weapons.pair.high:this.library.weapons.pair.basic;
+      for(const o of[p.fist,p.fore])o.children[0].material=high?this.library.weapons.skin:this.library.weapons.pair.basic;
     }
   }
 }

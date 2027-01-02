@@ -151,7 +151,7 @@ export function bakedShadeGlsl(shade) {
   }
   return `float nwBakedShade( vec3 n ) { return ${f(shade.base)} + ${f(shade.y)} * n.y + ${f(shade.z)} * n.z; }\n`;
 }
-export const shadeKey = (shade) => (!shade ? 'none' : shade === 'face' ? 'face' : `${shade.base},${shade.y},${shade.z}${shade.hero ? ',hero' : ''}`);
+export const shadeKey = (shade) => (!shade ? 'none' : shade === 'face' ? 'face' : `${shade.base},${shade.y},${shade.z}${shade.hero ? ',hero' : ''}${shade.gloss ? ',gloss' : ''}`);
 
 // 조명 재질이 공유하는 uniform 선언과 함수(월드 좌표계).
 export const LIT_PARS_GLSL = /* glsl */`
@@ -228,14 +228,17 @@ void nwGround( inout vec3 n, inout float rough, inout vec3 color ) {
 	nwWide = wide;
 	color *= 1.0 + ( smoothstep( 0.45, 0.6, wide ) - 0.5 ) * 0.1 * up;
 	rough = vNwKind.z;
-	// 아스팔트와 포장돌의 결: 자잘한 알갱이, 타이어에 닳은 얼룩, 가는 금. 멀어지면 저절로 고르게 섞인다.
-	if ( up > 0.5 && vNwKind.x < 0.5 && vNwKind.z < 0.53 ) {
-		vec4 a = texture2D( uNwSurface, vNwWorld.xz * 0.9 ), b = texture2D( uNwSurface, vNwWorld.xz * 0.21 );
-		float grit = texture2D( uNwSurface, vNwWorld.xz * 2.3 ).r + texture2D( uNwSurface, vNwWorld.zx * 5.1 ).g;
-		color *= max( 0.3, 1.0 + 1.5 * ( grit - 1.0 ) + 0.5 * ( a.b - 0.5 ) ) * ( 0.62 + 0.72 * b.a );
-		n = normalize( n + vec3( a.x + b.x - 1.0, 0.0, a.y + b.y - 1.0 ) * 0.55 ); nwFine = a.xy;
+	if ( up > 0.5 && vNwKind.x < 0.5 ) nwMid = texture2D( uNwSurface, vNwWorld.xz * 0.083 ).a; // 물웅덩이 자리
+	// 가까운 면의 결. 아스팔트는 자잘한 알갱이와 닳은 얼룩, 흙과 돌과 벽은 거친 굴곡이다. 멀면 보이지 않으므로 셈하지 않는다.
+	float close = 1.0 - smoothstep( 22.0, 34.0, distance( vNwWorld, cameraPosition ) );
+	if ( close > 0.0 && vNwKind.x < 0.5 ) {
+		vec2 q = nwFlat( n, vNwWorld ); bool road = up > 0.5 && vNwKind.z < 0.53;
+		vec4 a = texture2D( uNwSurface, q * ( road ? 0.9 : 0.47 ) ), b = texture2D( uNwSurface, q * ( road ? 3.1 : 1.9 ) ); nwFine = mix( vec2( 0.5 ), a.xy, close );
+		float deep = road ? 1.0 : 0.35 + 0.65 * vNwKind.w;
+		color *= 1.0 + close * deep * ( 0.55 * ( a.a - 0.5 ) + 0.85 * ( b.r + b.g - 1.0 ) );
+		n = nwTilt( n, ( a.xy + b.xy - 1.0 ) * ( road ? 0.5 : 0.8 ) * deep * close );
 	}
-	if ( up > 0.5 && vNwKind.x < 0.5 ) nwMid = texture2D( uNwSurface, vNwWorld.xz * 0.083 ).a;
+	if ( up > 0.5 && vNwKind.z < 0.53 ) color *= 0.72 + 0.5 * nwMid;
 }
 // 물결에 모인 빛무늬. 무늬 둘이 엇갈려 흐르며 겹치는 곳만 밝다.
 float nwCaustic( vec3 p ) {
@@ -283,6 +286,15 @@ export const LIGHT_GLSL = /* glsl */`
 		if ( vNwKind.x > 0.5 && nwFlatN.y > - 0.5 ) reflectedLight.directDiffuse += ( uNwLightColor * 0.6 + uNwAmbSky * 0.8 ) * step( 0.5, nwCaustic( vNwWorld ) ) * 0.4 * diffuseColor.rgb;
 		// 매끈한 바닥과 창에는 해가 또렷한 조각으로 비친다
 		if ( nwRough < 0.45 ) reflectedLight.directDiffuse += uNwLightColor * nwShade * step( 0.965 + nwRough * 0.05, max( dot( nwN, normalize( nwV + uNwLightDir ) ), 0.0 ) ) * 0.22;
+	#endif
+	#ifdef NW_GLOSS
+		// 도장한 차체와 쇠: 하늘, 둘레의 네온, 해가 비친다. 비스듬히 볼수록 거울처럼 또렷하다.
+		vec3 nwBack = reflect( - nwV, nwN ); float nwFr = 0.07 + 0.7 * pow( 1.0 - nwNV, 4.0 );
+		vec3 nwSeen = mix( vec3( 0.012, 0.012, 0.03 ) + nwNear * 0.12, nwSkyBase( vec3( nwBack.x, max( nwBack.y, 0.0 ), nwBack.z ) ) * 0.9, smoothstep( - 0.08, 0.12, nwBack.y ) );
+		nwSeen += nwGlowAt( vNwWorld + nwBack * 4.5, vec3( 0.0 ) ) * ( 1.0 - smoothstep( 0.25, 0.75, abs( nwBack.y ) ) ) * 1.5;
+		nwSeen += uNwAmbSky * 1.6 * smoothstep( 0.55, 0.62, nwBack.y ) * ( 1.0 - smoothstep( 0.8, 0.86, nwBack.y ) ) * step( 0.25, fract( nwBack.x * 2.0 + 0.3 ) ); // 줄지어 선 등이 비친 밝은 띠
+		reflectedLight.indirectDiffuse = mix( reflectedLight.indirectDiffuse, nwSeen, nwFr );
+		reflectedLight.directDiffuse += uNwLightColor * nwShade * pow( max( dot( nwN, normalize( nwV + uNwLightDir ) ), 0.0 ), 140.0 ) * 1.6;
 	#endif
 	#ifdef NW_HERO
 		// 테두리 빛은 한쪽에만 얇고 은은하게 든다

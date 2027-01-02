@@ -56,7 +56,12 @@ const rings=(b,base,light,dark)=>{b.base(base);for(let j=0;j<4;j++)for(let i=0;i
 const pole=(b,base,light,dark,neon)=>{b.base(base);for(let i=0;i<4;i++){const x=i*B;b.rect(x+42,0,22,SIZE,dark).rect(x+10,0,9,SIZE,light).rect(x+23,0,3,SIZE,light);}for(const y of[36,164]){b.rect(0,y-9,SIZE,34,INK).rect(0,y,SIZE,16,neon,1).rect(0,y+3,SIZE,4,WHITE,1);}};
 const ends=(b,base,light,neon)=>{b.base(base);for(let j=0;j<4;j++)for(let i=0;i<4;i++)b.dot(i*B+32,j*B+32,26,INK).dot(i*B+32,j*B+32,21,light).dot(i*B+32,j*B+32,12,neon,1).dot(i*B+32,j*B+32,6,INK);};
 // 겹겹이 포갠 둥근 잎 뭉치
-function foliage(b,[deep,mid,top,tip],glow,seed){const r=mulberry32(seed);b.base(deep);for(const [n,s,c]of[[20,30,mid],[17,21,top]])for(let i=0;i<n;i++){const x=r()*SIZE,y=r()*SIZE;b.blob(x+3,y+6,s,s*.82,deep,mulberry32(i+7)).blob(x,y,s,s*.8,c,mulberry32(i+7));}for(let i=0;i<20;i++){const x=r()*SIZE,y=r()*SIZE;b.blob(x,y,7,4,tip,r,i%2?glow:0);}}
+function foliage(b,[deep,mid,top,tip],glow,seed){
+  const r=mulberry32(seed),leaf=(x,y,l,a,c,g=0)=>{const u=Math.cos(a)*l,v=Math.sin(a)*l,n=[-v*.34,u*.34];b.poly([[x-u,y-v],[x+n[0],y+n[1]],[x+u,y+v],[x-n[0],y-n[1]]],c,g);};b.base(near(deep,'#05030c',.45));
+  // 안쪽의 어두운 잎부터 바깥의 밝은 잎까지 잘게 겹친다. 뒷면은 반쯤 어두워 잎마다 결이 보인다.
+  for(const [n,c,l]of[[150,near(deep,mid,.3),15],[150,mid,13],[95,near(mid,top,.6),12],[46,top,10]])for(let i=0;i<n;i++){const x=r()*SIZE,y=r()*SIZE,a=r()*6.283,q=l*(.7+r()*.6);leaf(x+2,y+4,q,a,near(deep,'#05030c',.3));leaf(x,y,q,a,near(c,deep,r()*.35));}
+  for(let i=0;i<16;i++)leaf(r()*SIZE,r()*SIZE,6,r()*6.283,near(top,tip,.6),i%4?0:glow*.6);
+}
 function ore(b,color,light,seed){TILES.stone(b);const r=mulberry32(seed);for(let i=0;i<11;i++){const x=r()*SIZE,y=r()*SIZE,s=10+r()*12;b.poly([[x,y-s*1.4],[x+s*.8,y],[x+s*.2,y+s],[x-s*.7,y+s*.3]],INK).poly([[x,y-s*1.1],[x+s*.6,y],[x+s*.15,y+s*.75],[x-s*.5,y+s*.2]],color,.9).poly([[x,y-s*1.1],[x+s*.12,y],[x-s*.5,y+s*.2]],light,1);}}
 const metal=['#3d3a6b','#454278','#393563'];
 

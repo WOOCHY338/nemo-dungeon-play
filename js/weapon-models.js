@@ -6,7 +6,7 @@ import { reducedMotion } from './effects.js';
 import { softBox } from './toon-shape.js';
 
 export const TIER_COLORS=[0x8d979c,0xf08a24,0x3fbf4a,0xb04be0,0x37b4ff,0xff4a26,0x1fd0ae];
-export const WEAPON_SHADE={base:.86,y:.15,z:.05}; // 기본 화질의 면 음영. 고화질은 litMaterial이 이 값을 나눠 낸다.
+export const WEAPON_SHADE={base:.86,y:.15,z:.05,gloss:true}; // 기본 화질의 면 음영. 고화질은 litMaterial이 이 값을 나눠 낸다.
 const GOLD=0x8ea2cc,DARK=0x141624,WOOD=0x2a2e44,IRON=0x4a5270,STEEL=0x98a8cc,PALE=0xe2ecff,BRONZE=0x56618a,VINE=0x2c6a86,LEAF=0x26e2ff,MINT=0xc8f2ff,LILAC=0xd8c4ff,NIGHT=0x2a2450,ICE=0xb4dcff,FROST=0xeaf8ff,CHAR=0x24202e,EMBER=0xff7a3c,HOT=0xfade34,PEARL=0xe6ecff,FOAM=0xc4f6ff,DEEP=0x1f5a78,REEF=0xff2e92;
 
 // 상자를 모아 지오메트리 하나로 합친다.
@@ -167,7 +167,7 @@ export class WeaponModels{
   constructor(gfx){
     const light=texture(32,64,(x,y)=>{const r=Math.min(1,Math.hypot((x-15.5)/15.5,(y-31.5)/31.5));return [255,255,255,255*(1-r)**1.6|0];},T.LinearFilter);
     // 무기 재질은 모두가 함께 쓴다. 밝기는 월드 하나로 정해지므로 사람마다 따로 둘 필요가 없다.
-    this.pair={basic:new T.MeshBasicMaterial({vertexColors:true}),high:gfx.litMaterial({vertexColors:true},WEAPON_SHADE)};
+    this.pair={basic:new T.MeshBasicMaterial({vertexColors:true}),high:gfx.litMaterial({vertexColors:true},WEAPON_SHADE)};this.skin=gfx.litMaterial({vertexColors:true},{...WEAPON_SHADE,gloss:false,hero:true}); // 손은 쇠처럼 번들거리지 않게 따로 둔다
     this.glow=new T.MeshBasicMaterial({vertexColors:true,toneMapped:false});
     this.halo=new T.MeshBasicMaterial({map:light,vertexColors:true,transparent:true,opacity:.62,depthWrite:false,side:T.DoubleSide,toneMapped:false});
   }
